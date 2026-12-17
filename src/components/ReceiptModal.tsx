@@ -5,6 +5,7 @@ import {
   formatPaymentLabel,
   formatServiceLabel,
 } from '../utils/posLogic';
+import { getTaxRegimeLabel } from '../utils/sriConfigLogic';
 
 interface ReceiptModalProps {
   order: Order | null;
@@ -21,8 +22,13 @@ export function ReceiptModal({ order, config, onClose }: ReceiptModalProps) {
   }).format(new Date(order.createdAt));
 
   const commercialName = config?.company.commercialName || 'BRASA REAL · RICO POLLO';
+  const legalName = config?.company.legalName;
   const ruc = config?.company.ruc || '1792485631001';
-  const address = config?.company.address || 'Matriz · Fuente de Soda';
+  const address = config?.company.branchAddress || config?.company.address || 'Matriz · Fuente de Soda';
+  const logoUrl = config?.company.logoUrl;
+  const regimeLabel = config?.company.taxRegime
+    ? getTaxRegimeLabel(config.company.taxRegime, config.company.taxRegimeOther)
+    : undefined;
   const footerNote = config?.printFormat.footerNote || '¡Gracias por su preferencia!';
   const showSriKey = config?.printFormat.showSriAccessKey ?? true;
 
@@ -33,9 +39,9 @@ export function ReceiptModal({ order, config, onClose }: ReceiptModalProps) {
       aria-labelledby="receipt-modal-title"
       className="fixed inset-0 z-50 bg-[#18181B]/50 flex items-center justify-center p-4"
     >
-      <div className="bg-white border border-[#E5E2DC] rounded-xl w-full max-w-md overflow-hidden shadow-xl">
+      <div className="bg-white border border-[#E5E2DC] rounded-xl w-full max-w-md max-h-[92dvh] flex flex-col overflow-hidden shadow-xl">
         {/* Top confirmation header */}
-        <div className="px-5 py-4 border-b border-[#E5E2DC] flex items-center justify-between">
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-[#E5E2DC] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
             <CheckCircle2 className="w-5 h-5 text-[#15803D]" aria-hidden="true" />
             <h2
@@ -56,13 +62,38 @@ export function ReceiptModal({ order, config, onClose }: ReceiptModalProps) {
         </div>
 
         {/* Printable Thermal Receipt Surface */}
-        <div id="printable-receipt" className="p-6 space-y-4 font-mono text-xs text-[#18181B] max-h-[70vh] overflow-y-auto">
+        <div id="printable-receipt" className="p-4 sm:p-6 space-y-4 font-mono text-xs text-[#18181B] flex-1 min-h-0 overflow-y-auto">
           <div className="text-center border-b border-dashed border-[#D6D3CD] pb-3">
+            {logoUrl && (
+              <img
+                src={logoUrl}
+                alt={commercialName}
+                className="h-12 w-auto mx-auto mb-2 object-contain"
+              />
+            )}
             <p className="font-display text-base font-bold tracking-tight">
               {commercialName}
             </p>
+            {legalName && legalName !== commercialName && (
+              <p className="text-[10px] text-[#57534E]">{legalName}</p>
+            )}
             <p className="text-[11px] text-[#57534E] mt-0.5">RUC: {ruc}</p>
             <p className="text-[11px] text-[#57534E]">{address}</p>
+            {regimeLabel && (
+              <p className="text-[10px] font-semibold text-[#18181B] mt-0.5">
+                {regimeLabel}
+              </p>
+            )}
+            {config?.company.agenteRetencion && (
+              <p className="text-[10px] text-[#57534E]">
+                Agente de Retención Res. {config.company.agenteRetencion}
+              </p>
+            )}
+            {config?.company.contribuyenteEspecial && (
+              <p className="text-[10px] text-[#57534E]">
+                Contribuyente Especial Nro. {config.company.contribuyenteEspecial}
+              </p>
+            )}
             <p className="text-[#57534E] mt-1 tabular-nums">{formattedDate}</p>
           </div>
 
@@ -167,7 +198,7 @@ export function ReceiptModal({ order, config, onClose }: ReceiptModalProps) {
         </div>
 
         {/* Actions */}
-        <div className="px-5 py-4 bg-[#FAF9F7] border-t border-[#E5E2DC] flex items-center justify-between gap-3">
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 bg-[#FAF9F7] border-t border-[#E5E2DC] flex items-center justify-between gap-3 shrink-0">
           <button
             type="button"
             onClick={() => window.print()}

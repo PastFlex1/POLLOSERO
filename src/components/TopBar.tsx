@@ -26,7 +26,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActiveTab } from '../types/pos';
 import { formatChickenCount } from '../utils/posLogic';
 
@@ -67,6 +67,15 @@ export function TopBar({
   onOpenShiftClose,
 }: TopBarProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDrawerOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [drawerOpen]);
 
   const handleSelectTab = (tab: ActiveTab) => {
     onTabChange(tab);
@@ -141,9 +150,9 @@ export function TopBar({
   return (
     <>
       <header className="sticky top-0 z-30 bg-[#F26B21] text-white shadow-xs">
-        <div className="w-full px-3 sm:px-5 h-14 flex items-center justify-between gap-4">
+        <div className="w-full px-2.5 sm:px-5 h-14 flex items-center justify-between gap-2 sm:gap-4">
           {/* Left: Menu Drawer Toggle + Brand & Branch Subtitle */}
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
@@ -159,17 +168,18 @@ export function TopBar({
               onClick={() => handleSelectTab('caja')}
               className="text-left min-w-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-white rounded"
             >
-              <span className="block font-display text-sm sm:text-base font-bold tracking-tight leading-tight whitespace-nowrap truncate">
-                {companyName} - PUNTO DE VENTA
+              <span className="block font-display text-xs sm:text-sm md:text-base font-bold tracking-tight leading-tight whitespace-nowrap truncate">
+                {companyName}
+                <span className="hidden sm:inline"> - PUNTO DE VENTA</span>
               </span>
-              <span className="block text-[11px] text-white/85 leading-tight whitespace-nowrap truncate">
+              <span className="block text-[10px] sm:text-[11px] text-white/85 leading-tight whitespace-nowrap truncate">
                 {branchName} · {registerName}
               </span>
             </button>
           </div>
 
           {/* Right: Oven Quick Status & Register Status Button */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={() => handleSelectTab('dashboard')}
@@ -183,10 +193,13 @@ export function TopBar({
               type="button"
               onClick={() => handleSelectTab('menu')}
               aria-label={`Control de horno: ${formatChickenCount(ovenAvailable)} disponibles`}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#18181B] bg-white/95 hover:bg-white rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-[#18181B] bg-white/95 hover:bg-white rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <Flame className="w-3.5 h-3.5 text-[#EA580C]" aria-hidden="true" />
-              <span className="font-mono tabular-nums">
+              <Flame className="w-3.5 h-3.5 text-[#EA580C] shrink-0" aria-hidden="true" />
+              <span className="font-mono tabular-nums sm:hidden">
+                {ovenAvailable % 1 === 0 ? ovenAvailable : ovenAvailable.toFixed(1)}
+              </span>
+              <span className="font-mono tabular-nums hidden sm:inline">
                 Horno: {formatChickenCount(ovenAvailable)}
               </span>
             </button>
@@ -194,13 +207,14 @@ export function TopBar({
             <button
               type="button"
               onClick={onOpenShiftClose}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-semibold rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 registerOpen
                   ? 'text-[#15803D] bg-[#DCFCE7] hover:bg-white'
                   : 'text-[#B91C1C] bg-[#FEE2E2] hover:bg-white'
               }`}
             >
-              <span>{registerOpen ? 'Caja abierta' : 'Caja cerrada'}</span>
+              <span className="sm:hidden">{registerOpen ? 'Abierta' : 'Cerrada'}</span>
+              <span className="hidden sm:inline">{registerOpen ? 'Caja abierta' : 'Caja cerrada'}</span>
             </button>
           </div>
         </div>

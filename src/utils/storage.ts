@@ -1,5 +1,6 @@
 import { createInitialPosState } from '../data/seedData';
 import { PosState } from '../types/pos';
+import { normalizeTaxRegime } from './sriConfigLogic';
 
 const STORAGE_KEY = 'brasa_real_pos_state_v3';
 
@@ -20,6 +21,30 @@ export function loadPosState(): PosState {
       Array.isArray(parsed.products) &&
       Array.isArray(parsed.orders)
     ) {
+      const mergedConfig = parsed.config
+        ? {
+            ...defaults.config,
+            ...parsed.config,
+            company: {
+              ...defaults.config.company,
+              ...parsed.config.company,
+              taxRegime: normalizeTaxRegime(parsed.config.company?.taxRegime),
+            },
+            signature: {
+              ...defaults.config.signature,
+              ...parsed.config.signature,
+            },
+            admin: {
+              ...defaults.config.admin,
+              ...parsed.config.admin,
+              smtp: {
+                ...defaults.config.admin.smtp!,
+                ...parsed.config.admin?.smtp,
+              },
+            },
+          }
+        : defaults.config;
+
       return {
         ...defaults,
         ...(parsed as PosState),
@@ -33,7 +58,7 @@ export function loadPosState(): PosState {
         cashMovements: Array.isArray(parsed.cashMovements)
           ? parsed.cashMovements
           : defaults.cashMovements,
-        config: parsed.config ? { ...defaults.config, ...parsed.config } : defaults.config,
+        config: mergedConfig,
       };
     }
     return defaults;

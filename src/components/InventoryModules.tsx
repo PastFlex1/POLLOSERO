@@ -94,9 +94,9 @@ export function CategoriasView({
               return (
                 <div
                   key={cat.id}
-                  className="px-5 py-3.5 flex items-center justify-between gap-4 hover:bg-[#F9FAFB]"
+                  className="px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#F9FAFB]"
                 >
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-sm font-bold text-[#18181B]">
                       {cat.label}{' '}
                       <span className="font-mono text-xs font-normal text-[#6B7280]">

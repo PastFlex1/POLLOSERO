@@ -16,6 +16,7 @@ import {
   calculateShiftSummary,
   formatCurrency,
 } from '../utils/posLogic';
+import { validateEcuadorianId } from '../utils/sriConfigLogic';
 
 /* ==================== 1. DEVUELTAS SRI ==================== */
 interface DevueltasSriViewProps {
@@ -53,9 +54,11 @@ export function DevueltasSriView({
 
   const handleResend = (orderId: string) => {
     const cleanId = editIdent.trim().replace(/\D/g, '');
-    if (cleanId.length !== 10 && cleanId.length !== 13) {
+    const idCheck = validateEcuadorianId(cleanId);
+    if (!idCheck.valid) {
       setValidationError(
-        'La identificación debe tener exactamente 10 dígitos (Cédula) o 13 dígitos (RUC).'
+        idCheck.error ||
+          'La identificación debe ser una Cédula (10 dígitos) o RUC (13 dígitos) válido.'
       );
       return;
     }

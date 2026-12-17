@@ -215,25 +215,54 @@ export interface KardexEntry {
   note: string;
 }
 
+export type TaxRegime =
+  | 'GENERAL'
+  | 'RIMPE_EMPRENDEDOR'
+  | 'RIMPE_NEGOCIO_POPULAR'
+  | 'SIMPLIFICADO_EPS'
+  | 'AGROPECUARIO'
+  | 'BANANERO'
+  | 'ARTESANO_CALIFICADO'
+  | 'TRANSPORTE'
+  | 'CONSTRUCCION'
+  | 'ZEDE_ZONA_FRANCA'
+  | 'SECTOR_PUBLICO'
+  | 'SIN_FINES_DE_LUCRO'
+  | 'MICROEMPRESAS'
+  | 'OTRO';
+
+export type SriDocumentCode = '01' | '02' | '03' | '04' | '05' | '06' | '07';
+
 export interface CompanyConfig {
   ruc: string;
   legalName: string;
   commercialName: string;
   branchName: string;
   address: string;
+  branchAddress?: string;
   phone: string;
   email: string;
   accountingRequired: boolean;
-  taxRegime: 'RIMPE Emprendedor' | 'RIMPE Negocio Popular' | 'Régimen General';
+  taxRegime: TaxRegime;
+  taxRegimeOther?: string;
+  artesanoCalificado?: boolean;
+  agenteRetencion?: string;
+  contribuyenteEspecial?: string;
+  logoUrl?: string;
 }
 
 export interface ElectronicSignatureConfig {
   fileName: string;
   ownerName: string;
+  issuerName?: string;
+  validFrom?: string;
   validUntil: string;
   environment: 'pruebas' | 'produccion';
-  status: 'vigente' | 'por_vencer' | 'sin_cargar';
+  status: 'vigente' | 'por_vencer' | 'vencida' | 'sin_cargar';
   passwordSet: boolean;
+  fileSizeBytes?: number;
+  uploadedAt?: string;
+  encryptedPayload?: string;
 }
 
 export interface EmissionPoint {
@@ -243,6 +272,8 @@ export interface EmissionPoint {
   description: string;
   nextInvoiceSeq: number;
   nextCreditNoteSeq: number;
+  /** Last emitted counter per SRI document type ('01'..'07') */
+  sequentials?: Partial<Record<SriDocumentCode, number>>;
   active: boolean;
 }
 
@@ -289,12 +320,24 @@ export interface PrintFormatConfig {
   copies: number;
 }
 
+export interface SmtpConfig {
+  enabled: boolean;
+  host: string;
+  port: number;
+  secure: boolean;
+  user: string;
+  passwordSet: boolean;
+  fromName: string;
+  fromEmail: string;
+}
+
 export interface AdminConfig {
   kitchenPrefix: string;
   globalMinStockAlert: number;
   autoSendSri: boolean;
   pricesIncludeTax: boolean;
   activeUserId: string;
+  smtp?: SmtpConfig;
 }
 
 export interface SystemConfig {

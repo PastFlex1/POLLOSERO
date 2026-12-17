@@ -58,7 +58,7 @@ export function DashboardView({ state, onNavigate }: DashboardViewProps) {
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 min-[420px]:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
         <div className="bg-white border border-[#E5E7EB] rounded-2xl p-5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-[#6B7280]">Ventas vigentes</span>
@@ -220,10 +220,10 @@ export function DashboardView({ state, onNavigate }: DashboardViewProps) {
               <ul className="divide-y divide-[#F3F4F6] text-xs">
                 {lowStockProducts.slice(0, 5).map((p) => (
                   <li key={p.id} className="py-2 flex items-center justify-between gap-2">
-                    <span className="font-medium text-[#18181B]">
+                    <span className="font-medium text-[#18181B] min-w-0 truncate">
                       #{p.sku} · {p.name}
                     </span>
-                    <span className="font-mono tabular-nums font-bold text-[#B91C1C]">
+                    <span className="font-mono tabular-nums font-bold text-[#B91C1C] shrink-0">
                       {p.stock} / mín {p.minStock}
                     </span>
                   </li>
@@ -257,11 +257,11 @@ export function DashboardView({ state, onNavigate }: DashboardViewProps) {
               <tbody className="divide-y divide-[#F3F4F6]">
                 {state.orders.slice(0, 6).map((order) => (
                   <tr key={order.id}>
-                    <td className="py-2.5 pr-3 font-mono font-semibold text-[#18181B]">
+                    <td className="py-2.5 pr-3 font-mono font-semibold text-[#18181B] whitespace-nowrap">
                       {order.invoiceNumber}
                     </td>
-                    <td className="py-2.5 px-3 text-[#374151]">{order.customerName}</td>
-                    <td className="py-2.5 px-3">
+                    <td className="py-2.5 px-3 text-[#374151] min-w-[140px]">{order.customerName}</td>
+                    <td className="py-2.5 px-3 whitespace-nowrap">
                       <span
                         className={`font-semibold ${
                           order.sriStatus === 'autorizada'

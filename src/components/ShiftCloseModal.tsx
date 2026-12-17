@@ -92,9 +92,9 @@ export function ShiftCloseModal({
       aria-labelledby="shift-close-title"
       className="fixed inset-0 z-50 bg-[#18181B]/50 flex items-center justify-center p-4"
     >
-      <div className="bg-white border border-[#E5E2DC] rounded-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-xl">
+      <div className="bg-white border border-[#E5E2DC] rounded-xl w-full max-w-2xl max-h-[92dvh] overflow-y-auto shadow-xl">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-[#E5E2DC] flex items-center justify-between sticky top-0 bg-white z-10">
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[#E5E2DC] flex items-center justify-between sticky top-0 bg-white z-10">
           <div>
             <h2
               id="shift-close-title"
@@ -124,9 +124,9 @@ export function ShiftCloseModal({
           </button>
         </div>
 
-        <div className="p-6 space-y-6">
+        <div className="p-4 sm:p-6 space-y-5 sm:space-y-6">
           {/* Payment Breakdown Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
             <div className="bg-[#FAF9F7] border border-[#E5E2DC] rounded-lg p-3.5">
               <p className="text-xs text-[#57534E]">Efectivo</p>
               <p className="font-mono tabular-nums text-base font-bold text-[#18181B] mt-1">

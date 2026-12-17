@@ -46,9 +46,9 @@ export function OpenTicketsModal({
       aria-labelledby="open-tickets-title"
       className="fixed inset-0 z-50 bg-[#18181B]/50 flex items-center justify-center p-4"
     >
-      <div className="bg-white border border-[#E5E7EB] rounded-2xl w-full max-w-lg overflow-hidden shadow-xl">
+      <div className="bg-white border border-[#E5E7EB] rounded-2xl w-full max-w-lg max-h-[92dvh] flex flex-col overflow-hidden shadow-xl">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-[#E5E7EB] flex items-center justify-between">
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[#E5E7EB] flex items-center justify-between gap-2 shrink-0">
           <div>
             <h2
               id="open-tickets-title"
@@ -70,18 +70,18 @@ export function OpenTicketsModal({
           </button>
         </div>
 
-        <div className="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
+        <div className="p-4 sm:p-6 space-y-5 flex-1 min-h-0 overflow-y-auto">
           {/* Park Current Ticket */}
           {currentCart.length > 0 && (
             <form
               onSubmit={handleParkSubmit}
-              className="bg-[#FFF7ED] border border-[#FDBA74] rounded-xl p-4 space-y-3"
+              className="bg-[#FFF7ED] border border-[#FDBA74] rounded-xl p-3.5 sm:p-4 space-y-3"
             >
               <div className="flex items-center gap-2 text-sm font-semibold text-[#9A3412]">
                 <PauseCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>Guardar ticket actual en espera</span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
                 <label htmlFor="park-ticket-label" className="sr-only">
                   Referencia del ticket en espera
                 </label>
@@ -131,7 +131,7 @@ export function OpenTicketsModal({
                 return (
                   <div
                     key={ticket.id}
-                    className="border border-[#E5E7EB] rounded-xl p-4 flex items-center justify-between gap-4 hover:border-[#F26B21]/60 transition-colors"
+                    className="border border-[#E5E7EB] rounded-xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 hover:border-[#F26B21]/60 transition-colors"
                   >
                     <div className="min-w-0">
                       <p className="text-sm font-bold text-[#18181B] truncate">

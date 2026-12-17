@@ -8,6 +8,7 @@ import {
   Product,
   PurchaseItem,
   ServiceType,
+  SriDocumentCode,
 } from '../types/pos';
 
 export interface CartTotals {
@@ -104,13 +105,13 @@ export function generateSriAccessKey(
   dateIso: string,
   ruc: string,
   invoiceNumber: string,
-  environment: 'pruebas' | 'produccion'
+  environment: 'pruebas' | 'produccion',
+  docType: SriDocumentCode = '01'
 ): string {
   const d = new Date(dateIso);
   const dd = String(d.getDate()).padStart(2, '0');
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   const yyyy = String(d.getFullYear());
-  const docType = '01'; // Factura SRI
   const cleanRuc = ruc.replace(/\D/g, '').padEnd(13, '0').slice(0, 13);
   const envDigit = environment === 'produccion' ? '2' : '1';
   const cleanSeries = invoiceNumber.replace(/\D/g, '').padEnd(15, '0').slice(0, 15);

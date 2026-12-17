@@ -58,6 +58,7 @@ import {
   roundMoney,
 } from './utils/posLogic';
 import { clearPosState, loadPosState, savePosState } from './utils/storage';
+import { reserveNextSequential } from './utils/sriConfigLogic';
 
 export default function App() {
   const [posState, setPosState] = useState<PosState>(() => loadPosState());
@@ -244,16 +245,28 @@ export default function App() {
     const activeEp =
       posState.config.emissionPoints.find((ep) => ep.active) ??
       posState.config.emissionPoints[0];
+    const seriesPrefix = `${activeEp?.establishment ?? '001'}-${activeEp?.emissionPoint ?? '001'}-`;
+    const lastKnownInOrders = posState.orders.reduce((maxSeq, ord) => {
+      if (!ord.invoiceNumber.startsWith(seriesPrefix)) return maxSeq;
+      const num = parseInt(ord.invoiceNumber.slice(seriesPrefix.length), 10);
+      return Number.isFinite(num) && num > maxSeq ? num : maxSeq;
+    }, 0);
+
+    const reserved = activeEp
+      ? reserveNextSequential(activeEp, '01', lastKnownInOrders)
+      : null;
+    const nextSeq = reserved ? reserved.sequentialNumber : folio;
     const invoiceNumber = formatSriInvoiceNumber(
       activeEp?.establishment ?? '001',
       activeEp?.emissionPoint ?? '001',
-      activeEp?.nextInvoiceSeq ?? folio
+      nextSeq
     );
     const accessKey = generateSriAccessKey(
       nowIso,
       posState.config.company.ruc,
       invoiceNumber,
-      posState.config.signature.environment
+      posState.config.signature.environment,
+      '01'
     );
 
     const defaultTax =
@@ -340,9 +353,7 @@ export default function App() {
         config: {
           ...prev.config,
           emissionPoints: prev.config.emissionPoints.map((ep) =>
-            ep.id === activeEp?.id
-              ? { ...ep, nextInvoiceSeq: ep.nextInvoiceSeq + 1 }
-              : ep
+            ep.id === activeEp?.id && reserved ? reserved.updatedPoint : ep
           ),
         },
       };
@@ -860,7 +871,7 @@ export default function App() {
   const isConfigTab = activeTab.startsWith('config_');
 
   return (
-    <div className="min-h-screen bg-[#F4F5F7] text-[#18181B] flex flex-col">
+    <div className="min-h-dvh bg-[#F4F5F7] text-[#18181B] flex flex-col">
       <TopBar
         activeTab={activeTab}
         onTabChange={setActiveTab}
@@ -1109,7 +1120,9 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-5 right-5 z-50 bg-[#1C1917] text-white text-sm font-medium px-4 py-3 rounded-lg shadow-lg border border-[#292524]"
+          className={`fixed z-50 bg-[#1C1917] text-white text-sm font-medium px-4 py-3 rounded-xl shadow-lg border border-[#292524] left-4 right-4 sm:left-auto sm:right-5 sm:max-w-sm ${
+            activeTab === 'caja' ? 'bottom-20 lg:bottom-5' : 'bottom-5'
+          }`}
         >
           {toastMessage}
         </div>

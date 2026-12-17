@@ -391,7 +391,7 @@ export function MenuManager({
         aria-label="Lista de productos del menú"
         className="bg-white border border-[#E5E2DC] rounded-xl overflow-hidden"
       >
-        <div className="px-5 py-4 border-b border-[#E5E2DC] flex items-center justify-between">
+        <div className="px-4 sm:px-5 py-4 border-b border-[#E5E2DC] flex flex-col sm:flex-row sm:items-center justify-between gap-1">
           <h2 className="text-base font-bold text-[#18181B]">
             Catálogo activo ({products.length})
           </h2>
@@ -400,7 +400,111 @@ export function MenuManager({
           </span>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile Catalog Cards (< md) */}
+        <div className="md:hidden divide-y divide-[#F1EFEA]">
+          {products.map((product) => {
+            const isEditing = editingPriceId === product.id;
+            const catLabel =
+              categories.find((c) => c.id === product.category)?.label ??
+              product.category;
+            const lowStock = product.stock <= product.minStock;
+            return (
+              <div key={product.id} className="p-4 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-mono text-[11px] font-semibold text-[#6B7280] bg-[#F3F4F6] px-1.5 py-0.5 rounded shrink-0">
+                        #{product.sku}
+                      </span>
+                      <span className="text-[11px] text-[#57534E]">{catLabel}</span>
+                    </div>
+                    <p className="font-semibold text-sm text-[#18181B] mt-1">
+                      {product.name}
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    {isEditing ? (
+                      <div className="inline-flex items-center gap-1">
+                        <input
+                          aria-label={`Nuevo precio móvil para ${product.name}`}
+                          type="number"
+                          step="0.50"
+                          min="1"
+                          value={editingPriceValue}
+                          onChange={(e) => setEditingPriceValue(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') commitPriceEdit(product.id);
+                            if (e.key === 'Escape') setEditingPriceId(null);
+                          }}
+                          className="w-20 px-2 py-1 text-right text-sm border border-[#C2410C] rounded bg-white"
+                          autoFocus
+                        />
+                        <button
+                          type="button"
+                          onClick={() => commitPriceEdit(product.id)}
+                          className="px-2 py-1 text-xs font-semibold text-white bg-[#C2410C] rounded cursor-pointer"
+                        >
+                          OK
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="font-mono tabular-nums text-sm font-bold text-[#18181B]">
+                        {formatCurrency(product.price)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono tabular-nums">
+                      Stock:{' '}
+                      <strong className={lowStock ? 'text-[#B91C1C]' : 'text-[#18181B]'}>
+                        {product.stock}
+                      </strong>
+                      <span className="text-[#9CA3AF]">/{product.minStock}</span>
+                    </span>
+                    <span
+                      className={`font-semibold ${
+                        product.available ? 'text-[#15803D]' : 'text-[#B91C1C]'
+                      }`}
+                    >
+                      · {product.available ? 'Disponible' : 'Agotado'}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {!isEditing && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingPriceId(product.id);
+                          setEditingPriceValue(String(product.price));
+                        }}
+                        className="px-2.5 py-1.5 text-xs font-semibold text-[#57534E] bg-[#F1EFEA] rounded-md cursor-pointer"
+                      >
+                        Precio
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onToggleAvailability(product.id)}
+                      className={`px-2.5 py-1.5 text-xs font-semibold rounded-md cursor-pointer ${
+                        product.available
+                          ? 'text-[#B91C1C] bg-[#FEF2F2]'
+                          : 'text-[#15803D] bg-[#F0FDF4]'
+                      }`}
+                    >
+                      {product.available ? 'Pausar' : 'Activar'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-[#FAF9F7] border-b border-[#E5E2DC] text-xs font-semibold text-[#57534E]">

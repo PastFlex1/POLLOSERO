@@ -114,7 +114,7 @@ export function SalesHistory({
           <div
             role="tablist"
             aria-label="Filtrar por método de pago"
-            className="flex items-center gap-1 p-1 bg-[#EDEAE4] rounded-lg"
+            className="flex flex-wrap items-center gap-1 p-1 bg-[#EDEAE4] rounded-lg max-w-full"
           >
             {(
               [
@@ -189,74 +189,53 @@ export function SalesHistory({
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-[#FAF9F7] border-b border-[#E5E2DC] text-xs font-semibold text-[#57534E]">
-                  <th className="py-3 px-5">Factura SRI</th>
-                  <th className="py-3 px-4">Hora</th>
-                  <th className="py-3 px-4">Servicio y cliente</th>
-                  <th className="py-3 px-4">Resumen</th>
-                  <th className="py-3 px-4">Método</th>
-                  <th className="py-3 px-4">SRI / Estado</th>
-                  <th className="py-3 px-4 text-right">Total</th>
-                  <th className="py-3 px-5 text-right">Acciones</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#F1EFEA] text-sm">
-                {filteredOrders.map((order) => {
-                  const timeStr = new Intl.DateTimeFormat('es-MX', {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  }).format(new Date(order.createdAt));
+          <>
+            {/* Mobile Card List (< md) */}
+            <div className="md:hidden divide-y divide-[#F1EFEA]">
+              {filteredOrders.map((order) => {
+                const timeStr = new Intl.DateTimeFormat('es-MX', {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                }).format(new Date(order.createdAt));
+                const isConfirming = confirmCancelId === order.id;
 
-                  const isConfirming = confirmCancelId === order.id;
-
-                  return (
-                    <tr
-                      key={order.id}
-                      className="hover:bg-[#FAF9F7]/70 transition-colors"
-                    >
-                      <td className="py-3 px-5 font-mono tabular-nums text-xs">
-                        <span className="font-bold text-[#18181B] block">
+                return (
+                  <div key={order.id} className="p-4 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-mono text-xs font-bold text-[#18181B] truncate">
                           {order.invoiceNumber || `#${order.folio}`}
-                        </span>
-                        <span className="text-[11px] text-[#78716C]">Folio #{order.folio}</span>
-                      </td>
-                      <td className="py-3 px-4 font-mono tabular-nums text-xs text-[#57534E]">
-                        {timeStr}
-                      </td>
-                      <td className="py-3 px-4">
-                        <p className="text-sm font-medium text-[#18181B]">
-                          {formatServiceLabel(order)}
                         </p>
-                        <p className="text-xs text-[#78716C]">
+                        <p className="text-[11px] text-[#78716C] tabular-nums">
+                          Folio #{order.folio} · {timeStr} · {formatPaymentLabel(order.paymentMethod)}
+                        </p>
+                      </div>
+                      <span className="font-mono tabular-nums text-base font-bold text-[#18181B] shrink-0">
+                        {formatCurrency(order.total)}
+                      </span>
+                    </div>
+
+                    <div className="text-xs">
+                      <p className="font-semibold text-[#18181B]">
+                        {formatServiceLabel(order)} ·{' '}
+                        <span className="font-normal text-[#57534E]">
                           {order.customerName &&
                           order.customerName !== formatServiceLabel(order)
                             ? order.customerName
                             : order.serviceType === 'mesa'
                             ? 'Servicio en comedor'
                             : 'Consumidor Final'}
-                        </p>
-                      </td>
-                      <td className="py-3 px-4 max-w-xs">
-                        <p className="text-xs text-[#18181B] truncate">
-                          {order.items
-                            .map((i) => `${i.quantity}× ${i.name}`)
-                            .join(', ')}
-                        </p>
-                        {order.totalChickenUnits > 0 && (
-                          <p className="text-xs text-[#78716C] tabular-nums">
-                            {formatChickenCount(order.totalChickenUnits)}
-                          </p>
-                        )}
-                      </td>
-                      <td className="py-3 px-4 text-xs font-medium text-[#57534E]">
-                        {formatPaymentLabel(order.paymentMethod)}
-                      </td>
-                      <td className="py-3 px-4 text-xs">
+                        </span>
+                      </p>
+                      <p className="text-[#57534E] line-clamp-2 mt-0.5">
+                        {order.items.map((i) => `${i.quantity}× ${i.name}`).join(', ')}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <div className="flex items-center gap-2 text-[11px]">
                         <span
-                          className={`block font-bold ${
+                          className={`font-bold ${
                             order.sriStatus === 'autorizada'
                               ? 'text-[#15803D]'
                               : order.sriStatus === 'devuelta'
@@ -272,14 +251,13 @@ export function SalesHistory({
                             ? 'Anulada'
                             : 'Pendiente SRI'}
                         </span>
-                        <span className={`text-[11px] font-medium ${STATUS_COLORS[order.status]}`}>
+                        <span aria-hidden="true" className="text-[#D6D3CD]">·</span>
+                        <span className={`font-medium ${STATUS_COLORS[order.status]}`}>
                           {STATUS_LABELS[order.status]}
                         </span>
-                      </td>
-                      <td className="py-3 px-4 text-right font-mono tabular-nums font-semibold text-[#18181B]">
-                        {formatCurrency(order.total)}
-                      </td>
-                      <td className="py-3 px-5 text-right whitespace-nowrap space-x-2">
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
                           onClick={() => onViewReceipt(order)}
@@ -299,7 +277,7 @@ export function SalesHistory({
                               }}
                               className="px-2.5 py-1.5 text-xs font-semibold text-white bg-[#B91C1C] hover:bg-[#991B1B] rounded-md transition-colors cursor-pointer"
                             >
-                              Confirmar anulación
+                              Confirmar
                             </button>
                           ) : (
                             <button
@@ -311,13 +289,144 @@ export function SalesHistory({
                               Anular
                             </button>
                           ))}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Table (md+) */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-[#FAF9F7] border-b border-[#E5E2DC] text-xs font-semibold text-[#57534E]">
+                    <th className="py-3 px-5">Factura SRI</th>
+                    <th className="py-3 px-4">Hora</th>
+                    <th className="py-3 px-4">Servicio y cliente</th>
+                    <th className="py-3 px-4">Resumen</th>
+                    <th className="py-3 px-4">Método</th>
+                    <th className="py-3 px-4">SRI / Estado</th>
+                    <th className="py-3 px-4 text-right">Total</th>
+                    <th className="py-3 px-5 text-right">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F1EFEA] text-sm">
+                  {filteredOrders.map((order) => {
+                    const timeStr = new Intl.DateTimeFormat('es-MX', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    }).format(new Date(order.createdAt));
+
+                    const isConfirming = confirmCancelId === order.id;
+
+                    return (
+                      <tr
+                        key={order.id}
+                        className="hover:bg-[#FAF9F7]/70 transition-colors"
+                      >
+                        <td className="py-3 px-5 font-mono tabular-nums text-xs whitespace-nowrap">
+                          <span className="font-bold text-[#18181B] block">
+                            {order.invoiceNumber || `#${order.folio}`}
+                          </span>
+                          <span className="text-[11px] text-[#78716C]">Folio #{order.folio}</span>
+                        </td>
+                        <td className="py-3 px-4 font-mono tabular-nums text-xs text-[#57534E] whitespace-nowrap">
+                          {timeStr}
+                        </td>
+                        <td className="py-3 px-4">
+                          <p className="text-sm font-medium text-[#18181B]">
+                            {formatServiceLabel(order)}
+                          </p>
+                          <p className="text-xs text-[#78716C]">
+                            {order.customerName &&
+                            order.customerName !== formatServiceLabel(order)
+                              ? order.customerName
+                              : order.serviceType === 'mesa'
+                              ? 'Servicio en comedor'
+                              : 'Consumidor Final'}
+                          </p>
+                        </td>
+                        <td className="py-3 px-4 max-w-xs">
+                          <p className="text-xs text-[#18181B] truncate">
+                            {order.items
+                              .map((i) => `${i.quantity}× ${i.name}`)
+                              .join(', ')}
+                          </p>
+                          {order.totalChickenUnits > 0 && (
+                            <p className="text-xs text-[#78716C] tabular-nums">
+                              {formatChickenCount(order.totalChickenUnits)}
+                            </p>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-xs font-medium text-[#57534E] whitespace-nowrap">
+                          {formatPaymentLabel(order.paymentMethod)}
+                        </td>
+                        <td className="py-3 px-4 text-xs whitespace-nowrap">
+                          <span
+                            className={`block font-bold ${
+                              order.sriStatus === 'autorizada'
+                                ? 'text-[#15803D]'
+                                : order.sriStatus === 'devuelta'
+                                ? 'text-[#B91C1C]'
+                                : 'text-[#6B7280]'
+                            }`}
+                          >
+                            {order.sriStatus === 'autorizada'
+                              ? 'SRI Autorizada'
+                              : order.sriStatus === 'devuelta'
+                              ? 'Devuelta SRI'
+                              : order.sriStatus === 'anulada'
+                              ? 'Anulada'
+                              : 'Pendiente SRI'}
+                          </span>
+                          <span className={`text-[11px] font-medium ${STATUS_COLORS[order.status]}`}>
+                            {STATUS_LABELS[order.status]}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono tabular-nums font-semibold text-[#18181B] whitespace-nowrap">
+                          {formatCurrency(order.total)}
+                        </td>
+                        <td className="py-3 px-5 text-right whitespace-nowrap space-x-2">
+                          <button
+                            type="button"
+                            onClick={() => onViewReceipt(order)}
+                            aria-label={`Ver ticket #${order.folio}`}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#18181B] bg-[#F1EFEA] hover:bg-[#E7E4DC] rounded-md transition-colors cursor-pointer"
+                          >
+                            <ReceiptText className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Ticket</span>
+                          </button>
+                          {order.status !== 'cancelado' &&
+                            (isConfirming ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onCancelOrder(order.id);
+                                  setConfirmCancelId(null);
+                                }}
+                                className="px-2.5 py-1.5 text-xs font-semibold text-white bg-[#B91C1C] hover:bg-[#991B1B] rounded-md transition-colors cursor-pointer"
+                              >
+                                Confirmar anulación
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmCancelId(order.id)}
+                                aria-label={`Anular venta #${order.folio}`}
+                                className="px-2.5 py-1.5 text-xs font-semibold text-[#B91C1C] bg-[#FEF2F2] hover:bg-[#FEE2E2] rounded-md transition-colors cursor-pointer"
+                              >
+                                Anular
+                              </button>
+                            ))}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
     </main>

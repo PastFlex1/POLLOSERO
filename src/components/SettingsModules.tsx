@@ -4,11 +4,11 @@ import {
   Database,
   Download,
   FileKey2,
+  Mail,
   Percent,
   Plus,
   Printer,
   RotateCcw,
-  Save,
   Settings2,
   ShieldCheck,
   Store,
@@ -19,11 +19,13 @@ import { useState } from 'react';
 import {
   ActiveTab,
   AppUser,
-  EmissionPoint,
   PosState,
   SystemConfig,
 } from '../types/pos';
 import { generateSqliteDump } from '../utils/posLogic';
+import { SriCompanySection } from './SriCompanySection';
+import { SriSecuencialesSection } from './SriSecuencialesSection';
+import { SriSignatureSection } from './SriSignatureSection';
 
 type ConfigTab = Extract<
   ActiveTab,
@@ -71,17 +73,11 @@ export function SettingsModules({
 }: SettingsModulesProps) {
   const { config } = state;
 
-  // Local form states for adding emission point / user / import errors
-  const [newEst, setNewEst] = useState('001');
-  const [newPto, setNewPto] = useState('003');
-  const [newEpDesc, setNewEpDesc] = useState('');
-
   const [newUserName, setNewUserName] = useState('');
   const [newUserHandle, setNewUserHandle] = useState('');
   const [newUserEmail, setNewUserEmail] = useState('');
   const [newUserRole, setNewUserRole] = useState<AppUser['role']>('Cajero');
 
-  const [sigPassInput, setSigPassInput] = useState('');
   const [dbMessage, setDbMessage] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
 
@@ -153,9 +149,9 @@ export function SettingsModules({
         </p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Sub-Nav */}
-        <aside className="lg:col-span-3 bg-white border border-[#E5E7EB] rounded-2xl p-2.5 space-y-1">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
+        {/* Left Sub-Nav (Horizontal scroll strip on mobile/tablet, vertical sidebar on lg+) */}
+        <aside className="lg:col-span-3 min-w-0 bg-white border border-[#E5E7EB] rounded-2xl p-2 sm:p-2.5 flex lg:flex-col gap-1 overflow-x-auto no-scrollbar lg:sticky lg:top-20">
           {CONFIG_NAV.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -164,7 +160,7 @@ export function SettingsModules({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectTab(item.id)}
-                className={`w-full text-left px-3 py-2.5 rounded-xl flex items-center gap-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+                className={`whitespace-nowrap shrink-0 lg:w-full text-left px-3 py-2 sm:py-2.5 rounded-xl flex items-center gap-2 text-xs font-semibold transition-colors cursor-pointer ${
                   active
                     ? 'bg-[#FFF3EC] text-[#C2410C]'
                     : 'text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#18181B]'
@@ -181,430 +177,20 @@ export function SettingsModules({
         </aside>
 
         {/* Right Active Panel */}
-        <section className="lg:col-span-9 bg-white border border-[#E5E7EB] rounded-2xl p-6 space-y-5">
+        <section className="lg:col-span-9 min-w-0 bg-white border border-[#E5E7EB] rounded-2xl p-4 sm:p-6 space-y-5">
           {/* 1. EMPRESA */}
           {activeTab === 'config_empresa' && (
-            <div className="space-y-4">
-              <div>
-                <h2 className="text-lg font-bold text-[#18181B]">Datos de la empresa</h2>
-                <p className="text-xs text-[#6B7280]">
-                  Se utilizan en el encabezado del POS, facturas electrónicas SRI y comprobantes impresos.
-                </p>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label htmlFor="cfg-ruc" className="block text-xs font-semibold text-[#4B5563] mb-1">
-                    RUC
-                  </label>
-                  <input
-                    id="cfg-ruc"
-                    type="text"
-                    value={config.company.ruc}
-                    onChange={(e) =>
-                      onUpdateConfig((prev) => ({
-                        ...prev,
-                        company: { ...prev.company, ruc: e.target.value },
-                      }))
-                    }
-                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#D1D5DB] rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="cfg-comm" className="block text-xs font-semibold text-[#4B5563] mb-1">
-                    Nombre comercial (visible en barra superior)
-                  </label>
-                  <input
-                    id="cfg-comm"
-                    type="text"
-                    value={config.company.commercialName}
-                    onChange={(e) =>
-                      onUpdateConfig((prev) => ({
-                        ...prev,
-                        company: { ...prev.company, commercialName: e.target.value },
-                      }))
-                    }
-                    className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label htmlFor="cfg-legal" className="block text-xs font-semibold text-[#4B5563] mb-1">
-                    Razón social
-                  </label>
-                  <input
-                    id="cfg-legal"
-                    type="text"
-                    value={config.company.legalName}
-                    onChange={(e) =>
-                      onUpdateConfig((prev) => ({
-                        ...prev,
-                        company: { ...prev.company, legalName: e.target.value },
-                      }))
-                    }
-                    className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="cfg-branch" className="block text-xs font-semibold text-[#4B5563] mb-1">
-                    Sucursal / Establecimiento
-                  </label>
-                  <input
-                    id="cfg-branch"
-                    type="text"
-                    value={config.company.branchName}
-                    onChange={(e) =>
-                      onUpdateConfig((prev) => ({
-                        ...prev,
-                        company: { ...prev.company, branchName: e.target.value },
-                      }))
-                    }
-                    className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="cfg-regime" className="block text-xs font-semibold text-[#4B5563] mb-1">
-                    Régimen tributario SRI
-                  </label>
-                  <select
-                    id="cfg-regime"
-                    value={config.company.taxRegime}
-                    onChange={(e) =>
-                      onUpdateConfig((prev) => ({
-                        ...prev,
-                        company: {
-                          ...prev.company,
-                          taxRegime: e.target.value as SystemConfig['company']['taxRegime'],
-                        },
-                      }))
-                    }
-                    className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg"
-                  >
-                    <option value="RIMPE Emprendedor">RIMPE Emprendedor</option>
-                    <option value="RIMPE Negocio Popular">RIMPE Negocio Popular</option>
-                    <option value="Régimen General">Régimen General</option>
-                  </select>
-                </div>
-                <div className="sm:col-span-2">
-                  <label htmlFor="cfg-addr" className="block text-xs font-semibold text-[#4B5563] mb-1">
-                    Dirección matriz
-                  </label>
-                  <input
-                    id="cfg-addr"
-                    type="text"
-                    value={config.company.address}
-                    onChange={(e) =>
-                      onUpdateConfig((prev) => ({
-                        ...prev,
-                        company: { ...prev.company, address: e.target.value },
-                      }))
-                    }
-                    className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="cfg-phone" className="block text-xs font-semibold text-[#4B5563] mb-1">
-                    Teléfono
-                  </label>
-                  <input
-                    id="cfg-phone"
-                    type="text"
-                    value={config.company.phone}
-                    onChange={(e) =>
-                      onUpdateConfig((prev) => ({
-                        ...prev,
-                        company: { ...prev.company, phone: e.target.value },
-                      }))
-                    }
-                    className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="cfg-email" className="block text-xs font-semibold text-[#4B5563] mb-1">
-                    Correo electrónico
-                  </label>
-                  <input
-                    id="cfg-email"
-                    type="email"
-                    value={config.company.email}
-                    onChange={(e) =>
-                      onUpdateConfig((prev) => ({
-                        ...prev,
-                        company: { ...prev.company, email: e.target.value },
-                      }))
-                    }
-                    className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg"
-                  />
-                </div>
-              </div>
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#374151] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={config.company.accountingRequired}
-                  onChange={(e) =>
-                    onUpdateConfig((prev) => ({
-                      ...prev,
-                      company: { ...prev.company, accountingRequired: e.target.checked },
-                    }))
-                  }
-                />
-                <span>Obligado a llevar contabilidad</span>
-              </label>
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={() => onUpdateConfig((prev) => prev, 'Datos de empresa guardados.')}
-                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#F26B21] hover:bg-[#EA580C] rounded-xl cursor-pointer"
-                >
-                  <Save className="w-4 h-4" />
-                  <span>Guardar cambios</span>
-                </button>
-              </div>
-            </div>
+            <SriCompanySection config={config} onUpdateConfig={onUpdateConfig} />
           )}
 
           {/* 2. FIRMA ELECTRÓNICA */}
           {activeTab === 'config_firma' && (
-            <div className="space-y-4">
-              <div>
-                <h2 className="text-lg font-bold text-[#18181B]">Firma electrónica (.p12)</h2>
-                <p className="text-xs text-[#6B7280]">
-                  Certificado digital para firmar comprobantes electrónicos antes de enviar al SRI.
-                </p>
-              </div>
-
-              <div className="bg-[#F0FDF4] border border-[#BBF7D0] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <p className="text-xs font-bold text-[#15803D]">
-                    Certificado {config.signature.status.toUpperCase()} · {config.signature.fileName}
-                  </p>
-                  <p className="text-xs text-[#374151] mt-0.5">
-                    Titular: {config.signature.ownerName} · Vigente hasta: {config.signature.validUntil}
-                  </p>
-                </div>
-                <span className="font-mono text-xs font-bold px-2.5 py-1 rounded-md bg-white text-[#15803D] border border-[#BBF7D0] self-start sm:self-auto">
-                  Ambiente: {config.signature.environment.toUpperCase()}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label htmlFor="sig-file" className="block text-xs font-semibold text-[#4B5563] mb-1">
-                    Cargar nuevo archivo .p12 / .pfx
-                  </label>
-                  <input
-                    id="sig-file"
-                    type="file"
-                    accept=".p12,.pfx"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (!f) return;
-                      onUpdateConfig(
-                        (prev) => ({
-                          ...prev,
-                          signature: {
-                            ...prev.signature,
-                            fileName: f.name,
-                            status: 'vigente',
-                          },
-                        }),
-                        `Certificado "${f.name}" cargado.`
-                      );
-                    }}
-                    className="w-full text-xs text-[#4B5563] file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#FFF3EC] file:text-[#C2410C] cursor-pointer"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="sig-env" className="block text-xs font-semibold text-[#4B5563] mb-1">
-                    Ambiente SRI
-                  </label>
-                  <select
-                    id="sig-env"
-                    value={config.signature.environment}
-                    onChange={(e) =>
-                      onUpdateConfig(
-                        (prev) => ({
-                          ...prev,
-                          signature: {
-                            ...prev.signature,
-                            environment: e.target.value as 'pruebas' | 'produccion',
-                          },
-                        }),
-                        'Ambiente SRI actualizado.'
-                      )
-                    }
-                    className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg"
-                  >
-                    <option value="produccion">Producción (2)</option>
-                    <option value="pruebas">Pruebas / Certificación (1)</option>
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="sig-pass" className="block text-xs font-semibold text-[#4B5563] mb-1">
-                    Clave de certificado (.p12)
-                  </label>
-                  <input
-                    id="sig-pass"
-                    type="password"
-                    value={sigPassInput}
-                    onChange={(e) => setSigPassInput(e.target.value)}
-                    placeholder="••••••••••••"
-                    className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="sig-exp" className="block text-xs font-semibold text-[#4B5563] mb-1">
-                    Fecha de vencimiento
-                  </label>
-                  <input
-                    id="sig-exp"
-                    type="date"
-                    value={config.signature.validUntil}
-                    onChange={(e) =>
-                      onUpdateConfig((prev) => ({
-                        ...prev,
-                        signature: { ...prev.signature, validUntil: e.target.value },
-                      }))
-                    }
-                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#D1D5DB] rounded-lg"
-                  />
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  onUpdateConfig(
-                    (prev) => ({
-                      ...prev,
-                      signature: { ...prev.signature, passwordSet: true, status: 'vigente' },
-                    }),
-                    'Firma electrónica validada correctamente.'
-                  );
-                  setSigPassInput('');
-                }}
-                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#F26B21] hover:bg-[#EA580C] rounded-xl cursor-pointer"
-              >
-                <Save className="w-4 h-4" />
-                <span>Guardar y validar certificado</span>
-              </button>
-            </div>
+            <SriSignatureSection config={config} onUpdateConfig={onUpdateConfig} />
           )}
 
-          {/* 3. PUNTO DE EMISIÓN */}
+          {/* 3. PUNTO DE EMISIÓN Y SECUENCIALES */}
           {activeTab === 'config_emision' && (
-            <div className="space-y-5">
-              <div>
-                <h2 className="text-lg font-bold text-[#18181B]">Puntos de emisión SRI</h2>
-                <p className="text-xs text-[#6B7280]">
-                  Define establecimientos, puntos de emisión y secuenciales automáticos de facturación.
-                </p>
-              </div>
-
-              <div className="space-y-2.5">
-                {config.emissionPoints.map((ep) => (
-                  <div
-                    key={ep.id}
-                    className="border border-[#E5E7EB] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                  >
-                    <div>
-                      <p className="font-mono text-sm font-bold text-[#18181B]">
-                        {ep.establishment}-{ep.emissionPoint}{' '}
-                        <span className="font-sans font-semibold text-[#4B5563]">
-                          · {ep.description}
-                        </span>
-                      </p>
-                      <p className="text-xs text-[#6B7280] font-mono mt-0.5">
-                        Próxima Factura: #{String(ep.nextInvoiceSeq).padStart(9, '0')} · Nota Crédito: #
-                        {String(ep.nextCreditNoteSeq).padStart(9, '0')}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onUpdateConfig(
-                          (prev) => ({
-                            ...prev,
-                            emissionPoints: prev.emissionPoints.map((x) => ({
-                              ...x,
-                              active: x.id === ep.id,
-                            })),
-                            register: { ...prev.register, emissionPointId: ep.id },
-                          }),
-                          `Punto de emisión ${ep.establishment}-${ep.emissionPoint} activado.`
-                        )
-                      }
-                      className={`px-3 py-1.5 text-xs font-semibold rounded-lg cursor-pointer self-start sm:self-auto ${
-                        ep.active
-                          ? 'bg-[#DCFCE7] text-[#15803D]'
-                          : 'bg-[#F3F4F6] text-[#4B5563] hover:bg-[#E5E7EB]'
-                      }`}
-                    >
-                      {ep.active ? 'Activo en caja' : 'Activar'}
-                    </button>
-                  </div>
-                ))}
-              </div>
-
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (!newEpDesc.trim()) return;
-                  const ep: EmissionPoint = {
-                    id: `ep-${Date.now()}`,
-                    establishment: newEst.padStart(3, '0').slice(0, 3),
-                    emissionPoint: newPto.padStart(3, '0').slice(0, 3),
-                    description: newEpDesc.trim(),
-                    nextInvoiceSeq: 1,
-                    nextCreditNoteSeq: 1,
-                    active: false,
-                  };
-                  onUpdateConfig(
-                    (prev) => ({ ...prev, emissionPoints: [...prev.emissionPoints, ep] }),
-                    `Punto ${ep.establishment}-${ep.emissionPoint} creado.`
-                  );
-                  setNewEpDesc('');
-                }}
-                className="pt-4 border-t border-[#F3F4F6] grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end"
-              >
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-[#4B5563] mb-1">Estab.</label>
-                  <input
-                    type="text"
-                    maxLength={3}
-                    value={newEst}
-                    onChange={(e) => setNewEst(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono border border-[#D1D5DB] rounded-lg"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-[#4B5563] mb-1">Pto. Emis.</label>
-                  <input
-                    type="text"
-                    maxLength={3}
-                    value={newPto}
-                    onChange={(e) => setNewPto(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono border border-[#D1D5DB] rounded-lg"
-                  />
-                </div>
-                <div className="sm:col-span-5">
-                  <label className="block text-xs font-semibold text-[#4B5563] mb-1">Descripción</label>
-                  <input
-                    type="text"
-                    value={newEpDesc}
-                    onChange={(e) => setNewEpDesc(e.target.value)}
-                    placeholder="Ej. Caja Terraza"
-                    className="w-full px-3 py-2 text-sm border border-[#D1D5DB] rounded-lg"
-                  />
-                </div>
-                <div className="sm:col-span-3">
-                  <button
-                    type="submit"
-                    className="w-full py-2 px-3 text-xs font-semibold text-white bg-[#1C1917] hover:bg-[#292524] rounded-lg cursor-pointer"
-                  >
-                    + Agregar punto
-                  </button>
-                </div>
-              </form>
-            </div>
+            <SriSecuencialesSection config={config} onUpdateConfig={onUpdateConfig} />
           )}
 
           {/* 4. IMPUESTOS */}
@@ -1117,6 +703,136 @@ export function SettingsModules({
                   }
                 />
               </label>
+
+              {/* Correo Personal SMTP para envío RIDE/XML */}
+              <div className="pt-4 border-t border-[#E5E7EB] space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Mail className="w-4 h-4 text-[#F26B21]" aria-hidden="true" />
+                    <div>
+                      <h3 className="text-sm font-bold text-[#18181B]">
+                        Correo electrónico SMTP (Envío de RIDE y XML)
+                      </h3>
+                      <p className="text-xs text-[#6B7280]">
+                        Configura el servidor saliente para enviar comprobantes autorizados al cliente.
+                      </p>
+                    </div>
+                  </div>
+                  <input
+                    aria-label="Activar envío de correo SMTP"
+                    type="checkbox"
+                    checked={Boolean(config.admin.smtp?.enabled)}
+                    onChange={(e) =>
+                      onUpdateConfig(
+                        (prev) => ({
+                          ...prev,
+                          admin: {
+                            ...prev.admin,
+                            smtp: {
+                              host: prev.admin.smtp?.host ?? 'smtp.gmail.com',
+                              port: prev.admin.smtp?.port ?? 587,
+                              secure: prev.admin.smtp?.secure ?? false,
+                              user: prev.admin.smtp?.user ?? prev.company.email,
+                              passwordSet: prev.admin.smtp?.passwordSet ?? false,
+                              fromName: prev.admin.smtp?.fromName ?? prev.company.commercialName,
+                              fromEmail: prev.admin.smtp?.fromEmail ?? prev.company.email,
+                              enabled: e.target.checked,
+                            },
+                          },
+                        }),
+                        e.target.checked ? 'Envío SMTP activado.' : 'Envío SMTP desactivado.'
+                      )
+                    }
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#4B5563] mb-1">
+                      Servidor SMTP
+                    </label>
+                    <input
+                      type="text"
+                      value={config.admin.smtp?.host ?? ''}
+                      onChange={(e) =>
+                        onUpdateConfig((prev) => ({
+                          ...prev,
+                          admin: {
+                            ...prev.admin,
+                            smtp: { ...prev.admin.smtp!, host: e.target.value },
+                          },
+                        }))
+                      }
+                      placeholder="smtp.gmail.com"
+                      className="w-full px-3 py-2 text-sm font-mono border border-[#D1D5DB] rounded-lg"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#4B5563] mb-1">
+                      Puerto SMTP
+                    </label>
+                    <input
+                      type="number"
+                      value={config.admin.smtp?.port ?? 587}
+                      onChange={(e) =>
+                        onUpdateConfig((prev) => ({
+                          ...prev,
+                          admin: {
+                            ...prev.admin,
+                            smtp: {
+                              ...prev.admin.smtp!,
+                              port: Number(e.target.value) || 587,
+                            },
+                          },
+                        }))
+                      }
+                      className="w-full px-3 py-2 text-sm font-mono border border-[#D1D5DB] rounded-lg"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#4B5563] mb-1">
+                      Usuario / Correo remitente
+                    </label>
+                    <input
+                      type="email"
+                      value={config.admin.smtp?.fromEmail ?? ''}
+                      onChange={(e) =>
+                        onUpdateConfig((prev) => ({
+                          ...prev,
+                          admin: {
+                            ...prev.admin,
+                            smtp: {
+                              ...prev.admin.smtp!,
+                              fromEmail: e.target.value,
+                              user: e.target.value,
+                            },
+                          },
+                        }))
+                      }
+                      className="w-full px-3 py-2 text-sm border border-[#D1D5DB] rounded-lg"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#4B5563] mb-1">
+                      Nombre remitente
+                    </label>
+                    <input
+                      type="text"
+                      value={config.admin.smtp?.fromName ?? ''}
+                      onChange={(e) =>
+                        onUpdateConfig((prev) => ({
+                          ...prev,
+                          admin: {
+                            ...prev.admin,
+                            smtp: { ...prev.admin.smtp!, fromName: e.target.value },
+                          },
+                        }))
+                      }
+                      className="w-full px-3 py-2 text-sm border border-[#D1D5DB] rounded-lg"
+                    />
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 
@@ -1130,7 +846,7 @@ export function SettingsModules({
                 </p>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-3 gap-3">
                 {tableStats.map((t) => (
                   <div
                     key={t.name}

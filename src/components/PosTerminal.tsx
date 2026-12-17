@@ -8,7 +8,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { QUICK_CUT_NOTES } from '../data/seedData';
 import {
   CartItem,
@@ -108,7 +108,17 @@ export function PosTerminal({
   const [editingCustomer, setEditingCustomer] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
   const [scanCode, setScanCode] = useState('');
+  const [mobileTicketOpen, setMobileTicketOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!mobileTicketOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileTicketOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileTicketOpen]);
 
   const visibleCategories = useMemo(
     () => [
@@ -186,17 +196,17 @@ export function PosTerminal({
       : 'Lista 1 · Para llevar';
 
   return (
-    <div className="w-full min-h-[calc(100vh-3.5rem)] bg-[#F4F5F7] flex flex-col lg:flex-row">
-      {/* LEFT WORKSPACE (~70%): Categories, Search+SCAN, 5-Column Full-Bleed Tile Grid */}
+    <div className="w-full min-h-[calc(100dvh-3.5rem)] bg-[#F4F5F7] flex flex-col lg:flex-row">
+      {/* LEFT WORKSPACE (~70%): Categories, Search+SCAN, Responsive Full-Bleed Tile Grid */}
       <section
         aria-label="Catálogo de productos"
-        className="flex-1 min-w-0 px-3 sm:px-5 py-3.5 space-y-3"
+        className="flex-1 min-w-0 px-3 sm:px-5 py-3.5 pb-24 lg:pb-5 space-y-3"
       >
-        {/* Row 1: Category Filter Pills */}
+        {/* Row 1: Category Filter Pills (Horizontal swipe on mobile, wrap on sm+) */}
         <div
           role="tablist"
           aria-label="Categorías del menú"
-          className="flex flex-wrap items-center gap-2"
+          className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap sm:overflow-visible"
         >
           {visibleCategories.map((cat) => {
             const active = selectedCategory === cat.id;
@@ -207,7 +217,7 @@ export function PosTerminal({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setSelectedCategory(cat.id)}
-                className={`px-4 py-1.5 text-xs font-semibold rounded-full border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-3.5 sm:px-4 py-1.5 text-xs font-semibold rounded-full border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   active
                     ? 'bg-[#FFF3EC] border-[#F26B21] text-[#C2410C]'
                     : 'bg-white border-[#E5E7EB] text-[#4B5563] hover:border-[#D1D5DB] hover:text-[#18181B]'
@@ -220,14 +230,14 @@ export function PosTerminal({
         </div>
 
         {/* Row 2: Wide Search Input + Orange Search Button + SCAN Button */}
-        <div className="flex items-stretch gap-2">
-          <form onSubmit={handleSearchSubmit} className="flex-1 flex items-stretch gap-2">
-            <div className="relative flex-1">
+        <div className="flex items-stretch gap-2 min-w-0">
+          <form onSubmit={handleSearchSubmit} className="flex-1 min-w-0 flex items-stretch gap-2">
+            <div className="relative flex-1 min-w-0">
               <label htmlFor="pos-product-search" className="sr-only">
                 Buscar o escanear artículo por nombre o código
               </label>
               <Search
-                className="w-4 h-4 text-[#9CA3AF] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                className="w-4 h-4 text-[#9CA3AF] absolute left-3 sm:left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                 aria-hidden="true"
               />
               <input
@@ -236,8 +246,8 @@ export function PosTerminal({
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar o escanear artículo (ej. 101, Pollo, Papas...)"
-                className="w-full h-11 pl-10 pr-3 text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#18181B] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#F26B21]"
+                placeholder="Buscar o escanear (ej. 101, Pollo...)"
+                className="w-full h-11 pl-9 sm:pl-10 pr-3 text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#18181B] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#F26B21]"
               />
             </div>
             <button
@@ -253,14 +263,15 @@ export function PosTerminal({
             type="button"
             onClick={() => setScanOpen((prev) => !prev)}
             aria-expanded={scanOpen}
-            className={`px-3.5 h-11 rounded-xl border text-xs font-bold flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer ${
+            aria-label="Escanear código SKU"
+            className={`px-2.5 sm:px-3.5 h-11 rounded-xl border text-xs font-bold flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer ${
               scanOpen
                 ? 'bg-[#FFF3EC] border-[#F26B21] text-[#C2410C]'
                 : 'bg-white border-[#E5E7EB] text-[#4B5563] hover:border-[#D1D5DB]'
             }`}
           >
             <ScanBarcode className="w-4 h-4" aria-hidden="true" />
-            <span>SCAN</span>
+            <span className="hidden min-[400px]:inline">SCAN</span>
           </button>
         </div>
 
@@ -324,7 +335,7 @@ export function PosTerminal({
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3">
+          <div className="grid grid-cols-1 min-[340px]:grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-3 xl:grid-cols-5 min-[1750px]:grid-cols-6 gap-2.5 sm:gap-3">
             {filteredProducts.map((product) => {
               const isSoldOut = !product.available;
               const qtyInCart = cart
@@ -357,32 +368,32 @@ export function PosTerminal({
                   </div>
 
                   {/* Top Row: Cart Qty (Left) & Category Chip (Right) matching reference */}
-                  <div className="absolute top-2 inset-x-2 flex items-start justify-between gap-1.5 z-10">
+                  <div className="absolute top-1.5 sm:top-2 inset-x-1.5 sm:inset-x-2 flex items-start justify-between gap-1 z-10">
                     {qtyInCart > 0 ? (
-                      <span className="font-mono tabular-nums text-[11px] font-bold text-white bg-[#F26B21] px-2 py-0.5 rounded-md shadow-xs">
+                      <span className="font-mono tabular-nums text-[10px] sm:text-[11px] font-bold text-white bg-[#F26B21] px-1.5 sm:px-2 py-0.5 rounded-md shadow-xs">
                         ×{qtyInCart}
                       </span>
                     ) : (
-                      <span className="font-mono text-[10px] font-semibold text-[#4B5563] bg-white/85 px-1.5 py-0.5 rounded">
+                      <span className="font-mono text-[9px] sm:text-[10px] font-semibold text-[#4B5563] bg-white/85 px-1.5 py-0.5 rounded">
                         #{product.sku}
                       </span>
                     )}
-                    <span className="text-[10px] font-semibold text-[#C2410C] bg-white/92 px-2 py-0.5 rounded-md truncate max-w-[65%]">
+                    <span className="text-[9px] sm:text-[10px] font-semibold text-[#C2410C] bg-white/92 px-1.5 sm:px-2 py-0.5 rounded-md truncate max-w-[60%]">
                       {catLabel}
                     </span>
                   </div>
 
                   {/* Dark Bottom Scrim with Bold White Product Name & Price */}
-                  <div className="absolute inset-x-0 bottom-0 pt-10 pb-2.5 px-3 bg-gradient-to-t from-black/90 via-black/65 to-transparent z-10">
-                    <h3 className="text-[12px] font-bold uppercase tracking-tight text-white leading-tight line-clamp-2 drop-shadow-xs">
+                  <div className="absolute inset-x-0 bottom-0 pt-6 sm:pt-10 pb-2 sm:pb-2.5 px-2.5 sm:px-3 bg-gradient-to-t from-black/90 via-black/65 to-transparent z-10">
+                    <h3 className="text-[11px] sm:text-[12px] font-bold uppercase tracking-tight text-white leading-tight line-clamp-2 drop-shadow-xs">
                       {product.name}
                     </h3>
                     <div className="flex items-baseline justify-between gap-1 mt-0.5">
-                      <span className="font-mono tabular-nums text-[13px] font-bold text-white">
+                      <span className="font-mono tabular-nums text-[12px] sm:text-[13px] font-bold text-white">
                         {formatCurrency(product.price)}
                       </span>
                       {product.chickenUnits > 0 && (
-                        <span className="text-[10px] font-medium text-white/80 tabular-nums">
+                        <span className="text-[9px] sm:text-[10px] font-medium text-white/80 tabular-nums">
                           {formatChickenCount(product.chickenUnits)}
                         </span>
                       )}
@@ -401,34 +412,83 @@ export function PosTerminal({
             })}
           </div>
         )}
-
-        {/* Mobile Quick Jump to Ticket */}
-        {cart.length > 0 && (
-          <div className="lg:hidden pt-1">
-            <a
-              href="#ticket-actual"
-              className="w-full flex items-center justify-between px-4 py-3 text-sm font-semibold text-white bg-[#F26B21] rounded-xl"
-            >
-              <span>
-                Ir al Ticket ({totals.totalItems}{' '}
-                {totals.totalItems === 1 ? 'artículo' : 'artículos'})
-              </span>
-              <span className="font-mono tabular-nums">
-                {formatCurrency(totals.total)}
-              </span>
-            </a>
-          </div>
-        )}
       </section>
 
-      {/* RIGHT WORKSPACE (~30%): Dedicated Full-Height White Ticket Panel */}
+      {/* MOBILE / TABLET STICKY BOTTOM TICKET BAR (< lg) */}
+      <div className="lg:hidden fixed inset-x-0 bottom-0 z-30 bg-white/95 backdrop-blur-sm border-t border-[#E5E7EB] shadow-[0_-4px_20px_rgba(0,0,0,0.08)] px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
+        <div className="flex items-center justify-between gap-2 max-w-3xl mx-auto">
+          <button
+            type="button"
+            onClick={() => setMobileTicketOpen(true)}
+            className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer rounded-xl px-2 py-1 hover:bg-[#F3F4F6] transition-colors"
+          >
+            <span className="relative w-10 h-10 rounded-xl bg-[#FFF3EC] text-[#EA580C] flex items-center justify-center shrink-0">
+              <ShoppingCart className="w-5 h-5" aria-hidden="true" />
+              {totals.totalItems > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#F26B21] text-white font-mono text-[10px] font-bold flex items-center justify-center tabular-nums">
+                  {totals.totalItems}
+                </span>
+              )}
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[11px] font-semibold text-[#6B7280] truncate">
+                {totals.totalItems > 0
+                  ? `${totals.totalItems} art.${
+                      totals.totalChickenUnits > 0
+                        ? ` · ${formatChickenCount(totals.totalChickenUnits)}`
+                        : ''
+                    }`
+                  : 'Ticket vacío'}
+              </span>
+              <span className="block font-mono tabular-nums text-base font-bold text-[#18181B] leading-tight">
+                {formatCurrency(totals.total)}
+              </span>
+            </span>
+          </button>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setMobileTicketOpen(true)}
+              className="px-3.5 py-2.5 text-xs font-semibold text-[#18181B] bg-[#F3F4F6] hover:bg-[#E5E7EB] rounded-full transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Ver ticket
+            </button>
+            {cart.length > 0 && (
+              <button
+                type="button"
+                onClick={onOpenCheckout}
+                className="px-4 py-2.5 text-xs font-bold tracking-wide text-white bg-[#F26B21] hover:bg-[#EA580C] rounded-full transition-colors cursor-pointer whitespace-nowrap"
+              >
+                COBRAR
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Mobile Backdrop for Slide-Over Ticket Drawer */}
+      {mobileTicketOpen && (
+        <button
+          type="button"
+          aria-label="Cerrar panel de ticket"
+          onClick={() => setMobileTicketOpen(false)}
+          className="lg:hidden fixed inset-0 z-40 bg-[#18181B]/50 cursor-default"
+        />
+      )}
+
+      {/* RIGHT WORKSPACE (~30%): Persistent Sidebar on lg+, Slide-Over Drawer on < lg */}
       <aside
         id="ticket-actual"
         aria-label="Ticket actual"
-        className="w-full lg:w-[370px] xl:w-[400px] shrink-0 bg-white border-t lg:border-t-0 lg:border-l border-[#E5E7EB] flex flex-col lg:sticky lg:top-14 lg:h-[calc(100vh-3.5rem)]"
+        className={`${
+          mobileTicketOpen
+            ? 'fixed inset-y-0 right-0 z-40 flex w-full max-w-[420px] shadow-2xl'
+            : 'hidden lg:flex'
+        } lg:static lg:z-auto lg:w-[340px] xl:w-[380px] 2xl:w-[400px] lg:shadow-none shrink-0 bg-white border-l border-[#E5E7EB] flex-col lg:sticky lg:top-14 lg:h-[calc(100dvh-3.5rem)] overflow-hidden`}
       >
         {/* Ticket Header */}
-        <div className="px-4 pt-3.5 pb-2.5 flex items-start justify-between gap-2">
+        <div className="px-4 pt-3.5 pb-2.5 flex items-start justify-between gap-2 shrink-0">
           <div>
             <h2 className="font-display text-base font-bold text-[#EA580C] leading-tight">
               Ticket
@@ -443,19 +503,29 @@ export function PosTerminal({
               )}
             </p>
           </div>
-          {cart.length > 0 && (
+          <div className="flex items-center gap-1.5">
+            {cart.length > 0 && (
+              <button
+                type="button"
+                onClick={onClearCart}
+                className="text-xs font-semibold text-[#6B7280] hover:text-[#B91C1C] px-2 py-1 rounded-md hover:bg-[#FEF2F2] transition-colors cursor-pointer"
+              >
+                Limpiar
+              </button>
+            )}
             <button
               type="button"
-              onClick={onClearCart}
-              className="text-xs font-semibold text-[#6B7280] hover:text-[#B91C1C] px-2 py-1 rounded-md hover:bg-[#FEF2F2] transition-colors cursor-pointer"
+              onClick={() => setMobileTicketOpen(false)}
+              aria-label="Cerrar ticket"
+              className="lg:hidden p-1.5 text-[#6B7280] hover:text-[#18181B] rounded-lg hover:bg-[#F3F4F6] cursor-pointer"
             >
-              Limpiar
+              <X className="w-5 h-5" />
             </button>
-          )}
+          </div>
         </div>
 
         {/* Cliente / Servicio Selector Card */}
-        <div className="px-4 pb-3">
+        <div className="px-4 pb-3 shrink-0">
           <div className="bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl p-3 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
@@ -606,7 +676,7 @@ export function PosTerminal({
         </div>
 
         {/* Register Open / Running Subtotal Strip matching reference */}
-        <div className="px-4 py-2 border-y border-[#F3F4F6] flex items-center justify-between text-xs">
+        <div className="px-4 py-2 border-y border-[#F3F4F6] flex items-center justify-between text-xs shrink-0">
           <span className="font-medium text-[#15803D]">Caja abierta</span>
           <span className="font-mono tabular-nums font-semibold text-[#4B5563]">
             {formatCurrency(totals.subtotal)}
@@ -614,9 +684,9 @@ export function PosTerminal({
         </div>
 
         {/* Scrollable Ticket Items Area (Newest on Top) */}
-        <div className="flex-1 overflow-y-auto divide-y divide-[#F3F4F6] px-4">
+        <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-[#F3F4F6] px-4">
           {cart.length === 0 ? (
-            <div className="h-full min-h-[220px] flex flex-col items-center justify-center text-center px-4 py-8">
+            <div className="h-full min-h-[140px] flex flex-col items-center justify-center text-center px-4 py-6">
               <ShoppingCart
                 className="w-8 h-8 text-[#9CA3AF]"
                 strokeWidth={1.75}
@@ -767,7 +837,7 @@ export function PosTerminal({
         </div>
 
         {/* Pinned Checkout Footer matching Reference */}
-        <div className="p-4 border-t border-[#E5E7EB] bg-white space-y-3">
+        <div className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:pb-4 border-t border-[#E5E7EB] bg-white space-y-3 shrink-0">
           {cart.length > 0 && (
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
@@ -838,8 +908,11 @@ export function PosTerminal({
           <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
-              onClick={onOpenHeldTickets}
-              className="py-2.5 px-3 text-xs font-semibold text-[#374151] bg-white hover:bg-[#F9FAFB] border border-[#D1D5DB] rounded-full transition-colors whitespace-nowrap cursor-pointer"
+              onClick={() => {
+                setMobileTicketOpen(false);
+                onOpenHeldTickets();
+              }}
+              className="py-2.5 px-2.5 text-xs font-semibold text-[#374151] bg-white hover:bg-[#F9FAFB] border border-[#D1D5DB] rounded-full transition-colors truncate cursor-pointer"
             >
               {heldTicketsCount > 0
                 ? `Tickets abiertos (${heldTicketsCount})`
@@ -847,8 +920,11 @@ export function PosTerminal({
             </button>
             <button
               type="button"
-              onClick={onOpenKitchenOrders}
-              className="py-2.5 px-3 text-xs font-semibold text-[#374151] bg-white hover:bg-[#F9FAFB] border border-[#D1D5DB] rounded-full transition-colors whitespace-nowrap cursor-pointer"
+              onClick={() => {
+                setMobileTicketOpen(false);
+                onOpenKitchenOrders();
+              }}
+              className="py-2.5 px-2.5 text-xs font-semibold text-[#374151] bg-white hover:bg-[#F9FAFB] border border-[#D1D5DB] rounded-full transition-colors truncate cursor-pointer"
             >
               {pendingKitchenCount > 0
                 ? `Orden (${pendingKitchenCount})`
@@ -860,7 +936,10 @@ export function PosTerminal({
           <button
             type="button"
             disabled={cart.length === 0}
-            onClick={onOpenCheckout}
+            onClick={() => {
+              setMobileTicketOpen(false);
+              onOpenCheckout();
+            }}
             className="w-full py-3.5 px-4 text-sm font-bold tracking-wide text-white bg-[#F26B21] hover:bg-[#EA580C] active:scale-[0.99] disabled:bg-[#E8E2DC] disabled:text-[#9CA3AF] disabled:cursor-not-allowed rounded-full transition-all cursor-pointer"
           >
             COBRAR {formatCurrency(totals.total)}

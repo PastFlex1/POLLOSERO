@@ -105,9 +105,9 @@ export function CheckoutModal({
       aria-labelledby="checkout-modal-title"
       className="fixed inset-0 z-50 bg-[#18181B]/50 flex items-center justify-center p-4"
     >
-      <div className="bg-white border border-[#E5E2DC] rounded-xl w-full max-w-lg overflow-hidden shadow-xl">
+      <div className="bg-white border border-[#E5E2DC] rounded-xl w-full max-w-lg max-h-[92dvh] flex flex-col overflow-hidden shadow-xl">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-[#E5E2DC] flex items-center justify-between">
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[#E5E2DC] flex items-center justify-between shrink-0">
           <div>
             <h2
               id="checkout-modal-title"
@@ -133,7 +133,7 @@ export function CheckoutModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-5">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4 sm:space-y-5 overflow-y-auto">
           {/* Amount Due */}
           <div className="bg-[#FAF9F7] border border-[#E5E2DC] rounded-lg p-4 flex items-center justify-between">
             <span className="text-sm font-medium text-[#57534E]">
