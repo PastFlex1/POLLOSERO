@@ -1,0 +1,623 @@
+import {
+  CartItem,
+  CategoryId,
+  KardexEntry,
+  Order,
+  PaymentMethod,
+  PosState,
+  Product,
+  PurchaseItem,
+  ServiceType,
+} from '../types/pos';
+
+export interface CartTotals {
+  subtotal: number;
+  discountAmount: number;
+  total: number;
+  totalChickenUnits: number;
+  totalItems: number;
+}
+
+export function roundMoney(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+export function calculateCartTotals(
+  items: CartItem[],
+  discountPercent: number
+): CartTotals {
+  const safePercent = Math.min(
+    100,
+    Math.max(0, Number.isFinite(discountPercent) ? discountPercent : 0)
+  );
+  const subtotal = roundMoney(
+    items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0)
+  );
+  const discountAmount = roundMoney((subtotal * safePercent) / 100);
+  const total = roundMoney(Math.max(0, subtotal - discountAmount));
+  const totalChickenUnits = roundMoney(
+    items.reduce((sum, item) => sum + item.chickenUnits * item.quantity, 0)
+  );
+  const totalItems = items.reduce((sum, item) => sum + item.quantity, 0);
+
+  return {
+    subtotal,
+    discountAmount,
+    total,
+    totalChickenUnits,
+    totalItems,
+  };
+}
+
+export interface TaxBreakdown {
+  subtotalBeforeTax: number;
+  taxAmount: number;
+  grandTotal: number;
+}
+
+export function calculateInvoiceTax(
+  amountAfterDiscount: number,
+  taxRatePercent: number,
+  pricesIncludeTax: boolean
+): TaxBreakdown {
+  const safeAmount = roundMoney(Math.max(0, amountAfterDiscount));
+  const safeRate = Math.max(0, Number.isFinite(taxRatePercent) ? taxRatePercent : 0);
+
+  if (safeRate === 0) {
+    return {
+      subtotalBeforeTax: safeAmount,
+      taxAmount: 0,
+      grandTotal: safeAmount,
+    };
+  }
+
+  if (pricesIncludeTax) {
+    const base = roundMoney(safeAmount / (1 + safeRate / 100));
+    const tax = roundMoney(safeAmount - base);
+    return {
+      subtotalBeforeTax: base,
+      taxAmount: tax,
+      grandTotal: safeAmount,
+    };
+  }
+
+  const tax = roundMoney((safeAmount * safeRate) / 100);
+  return {
+    subtotalBeforeTax: safeAmount,
+    taxAmount: tax,
+    grandTotal: roundMoney(safeAmount + tax),
+  };
+}
+
+export function formatSriInvoiceNumber(
+  establishment: string,
+  emissionPoint: string,
+  sequential: number
+): string {
+  const est = establishment.replace(/\D/g, '').padStart(3, '0').slice(0, 3);
+  const pto = emissionPoint.replace(/\D/g, '').padStart(3, '0').slice(0, 3);
+  const seq = String(Math.max(1, Math.floor(sequential))).padStart(9, '0');
+  return `${est}-${pto}-${seq}`;
+}
+
+export function generateSriAccessKey(
+  dateIso: string,
+  ruc: string,
+  invoiceNumber: string,
+  environment: 'pruebas' | 'produccion'
+): string {
+  const d = new Date(dateIso);
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = String(d.getFullYear());
+  const docType = '01'; // Factura SRI
+  const cleanRuc = ruc.replace(/\D/g, '').padEnd(13, '0').slice(0, 13);
+  const envDigit = environment === 'produccion' ? '2' : '1';
+  const cleanSeries = invoiceNumber.replace(/\D/g, '').padEnd(15, '0').slice(0, 15);
+  const numericCode = String((d.getTime() % 89999999) + 10000000);
+  const emissionType = '1';
+  const base48 = `${dd}${mm}${yyyy}${docType}${cleanRuc}${envDigit}${cleanSeries}${numericCode}${emissionType}`;
+  // Modulo 11 check digit
+  let factor = 2;
+  let sum = 0;
+  for (let i = base48.length - 1; i >= 0; i--) {
+    sum += Number(base48[i]) * factor;
+    factor = factor === 7 ? 2 : factor + 1;
+  }
+  const mod = 11 - (sum % 11);
+  const checkDigit = mod === 11 ? 0 : mod === 10 ? 1 : mod;
+  return `${base48}${checkDigit}`;
+}
+
+export interface ChangeResult {
+  isValid: boolean;
+  change: number;
+  shortfall: number;
+}
+
+export function calculateChange(total: number, cashReceived: number): ChangeResult {
+  const safeTotal = roundMoney(Math.max(0, total));
+  const safeCash = roundMoney(Number.isFinite(cashReceived) ? cashReceived : 0);
+
+  if (safeCash < safeTotal) {
+    return {
+      isValid: false,
+      change: 0,
+      shortfall: roundMoney(safeTotal - safeCash),
+    };
+  }
+
+  return {
+    isValid: true,
+    change: roundMoney(safeCash - safeTotal),
+    shortfall: 0,
+  };
+}
+
+export interface CheckoutInput {
+  items: CartItem[];
+  serviceType: ServiceType;
+  tableNumber?: number;
+  customerName: string;
+  deliveryAddress: string;
+  paymentMethod: PaymentMethod;
+  cashReceived: number;
+  discountPercent: number;
+  availableChickens: number;
+}
+
+export interface ValidationResult {
+  valid: boolean;
+  errors: string[];
+}
+
+export function validateCheckout(input: CheckoutInput): ValidationResult {
+  const errors: string[] = [];
+
+  if (input.items.length === 0) {
+    errors.push('Agrega al menos un producto al pedido antes de cobrar.');
+  }
+
+  const totals = calculateCartTotals(input.items, input.discountPercent);
+
+  if (totals.totalChickenUnits > input.availableChickens) {
+    errors.push(
+      `No hay suficientes pollos en horno (requiere ${formatChickenCount(
+        totals.totalChickenUnits
+      )}, disponibles: ${formatChickenCount(input.availableChickens)}).`
+    );
+  }
+
+  if (input.serviceType === 'mesa') {
+    if (!input.tableNumber || input.tableNumber < 1) {
+      errors.push('Selecciona un número de mesa válido.');
+    }
+  }
+
+  if (input.serviceType === 'domicilio') {
+    if (!input.customerName.trim()) {
+      errors.push('Ingresa el nombre del cliente para el pedido a domicilio.');
+    }
+    if (!input.deliveryAddress.trim()) {
+      errors.push('Ingresa la dirección de entrega para el pedido a domicilio.');
+    }
+  }
+
+  if (input.paymentMethod === 'efectivo') {
+    const changeCheck = calculateChange(totals.total, input.cashReceived);
+    if (!changeCheck.isValid) {
+      errors.push(
+        `El efectivo recibido es insuficiente. Faltan ${formatCurrency(changeCheck.shortfall)}.`
+      );
+    }
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+  };
+}
+
+export interface NewProductInput {
+  name: string;
+  description: string;
+  category: CategoryId;
+  price: number;
+  chickenUnits: number;
+}
+
+export function validateNewProduct(input: NewProductInput): ValidationResult {
+  const errors: string[] = [];
+
+  if (!input.name.trim() || input.name.trim().length < 2) {
+    errors.push('El nombre del producto debe tener al menos 2 caracteres.');
+  }
+
+  if (!Number.isFinite(input.price) || input.price <= 0) {
+    errors.push('El precio debe ser mayor a $0.00.');
+  }
+
+  if (
+    !Number.isFinite(input.chickenUnits) ||
+    input.chickenUnits < 0 ||
+    input.chickenUnits > 10
+  ) {
+    errors.push('La equivalencia en pollos debe estar entre 0 y 10.');
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+  };
+}
+
+export interface ShiftSummary {
+  cashSales: number;
+  cardSales: number;
+  transferSales: number;
+  totalSales: number;
+  completedCount: number;
+  cancelledCount: number;
+  totalChickensSold: number;
+  expectedCash: number;
+}
+
+export function calculateShiftSummary(
+  orders: Order[],
+  openingFloat: number
+): ShiftSummary {
+  let cashSales = 0;
+  let cardSales = 0;
+  let transferSales = 0;
+  let completedCount = 0;
+  let cancelledCount = 0;
+  let totalChickensSold = 0;
+
+  for (const order of orders) {
+    if (order.status === 'cancelado') {
+      cancelledCount += 1;
+      continue;
+    }
+
+    completedCount += 1;
+    totalChickensSold += order.totalChickenUnits;
+
+    if (order.paymentMethod === 'efectivo') {
+      cashSales += order.total;
+    } else if (order.paymentMethod === 'tarjeta') {
+      cardSales += order.total;
+    } else if (order.paymentMethod === 'transferencia') {
+      transferSales += order.total;
+    }
+  }
+
+  const safeFloat = roundMoney(
+    Math.max(0, Number.isFinite(openingFloat) ? openingFloat : 0)
+  );
+  const roundedCash = roundMoney(cashSales);
+  const roundedCard = roundMoney(cardSales);
+  const roundedTransfer = roundMoney(transferSales);
+  const totalSales = roundMoney(roundedCash + roundedCard + roundedTransfer);
+
+  return {
+    cashSales: roundedCash,
+    cardSales: roundedCard,
+    transferSales: roundedTransfer,
+    totalSales,
+    completedCount,
+    cancelledCount,
+    totalChickensSold: roundMoney(totalChickensSold),
+    expectedCash: roundMoney(safeFloat + roundedCash),
+  };
+}
+
+export interface DiscrepancyResult {
+  difference: number;
+  status: 'cuadrado' | 'sobrante' | 'faltante';
+}
+
+export function calculateCashDiscrepancy(
+  expectedCash: number,
+  countedCash: number
+): DiscrepancyResult {
+  const diff = roundMoney(countedCash - expectedCash);
+  if (Math.abs(diff) < 0.01) {
+    return { difference: 0, status: 'cuadrado' };
+  }
+  if (diff > 0) {
+    return { difference: diff, status: 'sobrante' };
+  }
+  return { difference: diff, status: 'faltante' };
+}
+
+export interface PurchaseTotals {
+  subtotal: number;
+  taxAmount: number;
+  total: number;
+}
+
+export function calculatePurchaseTotals(
+  items: PurchaseItem[],
+  taxRatePercent: number
+): PurchaseTotals {
+  const subtotal = roundMoney(
+    items.reduce((sum, i) => sum + i.quantity * i.unitCost, 0)
+  );
+  const safeRate = Math.max(0, Number.isFinite(taxRatePercent) ? taxRatePercent : 0);
+  const taxAmount = roundMoney((subtotal * safeRate) / 100);
+  return {
+    subtotal,
+    taxAmount,
+    total: roundMoney(subtotal + taxAmount),
+  };
+}
+
+export interface StockAdjustmentResult {
+  newStock: number;
+  qtyIn: number;
+  qtyOut: number;
+}
+
+export function applyStockAdjustment(
+  currentStock: number,
+  mode: 'entrada' | 'salida' | 'merma' | 'conteo',
+  quantity: number
+): StockAdjustmentResult {
+  const safeCurrent = Math.max(0, Number.isFinite(currentStock) ? currentStock : 0);
+  const safeQty = Math.max(0, Number.isFinite(quantity) ? quantity : 0);
+
+  if (mode === 'entrada') {
+    return {
+      newStock: roundMoney(safeCurrent + safeQty),
+      qtyIn: roundMoney(safeQty),
+      qtyOut: 0,
+    };
+  }
+  if (mode === 'salida' || mode === 'merma') {
+    const actualOut = roundMoney(Math.min(safeCurrent, safeQty));
+    return {
+      newStock: roundMoney(Math.max(0, safeCurrent - safeQty)),
+      qtyIn: 0,
+      qtyOut: actualOut,
+    };
+  }
+  // conteo físico: sets exact stock
+  const diff = roundMoney(safeQty - safeCurrent);
+  return {
+    newStock: roundMoney(safeQty),
+    qtyIn: diff > 0 ? diff : 0,
+    qtyOut: diff < 0 ? roundMoney(Math.abs(diff)) : 0,
+  };
+}
+
+export function formatCurrency(amount: number): string {
+  const safe = Number.isFinite(amount) ? amount : 0;
+  return new Intl.NumberFormat('es-EC', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(safe);
+}
+
+export function formatChickenCount(units: number): string {
+  const rounded = roundMoney(units);
+  if (rounded === 1) return '1 pollo';
+  if (rounded === 0.5) return '½ pollo';
+  if (rounded === 0.25) return '¼ pollo';
+  return `${
+    rounded % 1 === 0 ? rounded.toFixed(0) : rounded.toFixed(2).replace(/0$/, '')
+  } pollos`;
+}
+
+export function formatServiceLabel(
+  order: Pick<Order, 'serviceType' | 'tableNumber'>
+): string {
+  if (order.serviceType === 'mesa') {
+    return `Mesa ${order.tableNumber ?? 1}`;
+  }
+  if (order.serviceType === 'domicilio') {
+    return 'Domicilio';
+  }
+  return 'Para llevar';
+}
+
+export function formatPaymentLabel(method: PaymentMethod): string {
+  if (method === 'efectivo') return 'Efectivo';
+  if (method === 'tarjeta') return 'Tarjeta';
+  return 'Transferencia';
+}
+
+function escapeCsvCell(value: string | number): string {
+  const str = String(value);
+  if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+export function ordersToCsv(orders: Order[]): string {
+  const header = [
+    'Folio',
+    'FacturaSRI',
+    'EstadoSRI',
+    'Fecha',
+    'Servicio',
+    'Cliente',
+    'Articulos',
+    'Pollos',
+    'Metodo',
+    'Total',
+    'Estado',
+  ];
+
+  const rows = orders.map((order) => [
+    `#${order.folio}`,
+    order.invoiceNumber || '',
+    order.sriStatus || 'autorizada',
+    order.createdAt,
+    formatServiceLabel(order),
+    order.customerName || 'Consumidor Final',
+    order.items.map((i) => `${i.quantity}x ${i.name}`).join(' | '),
+    order.totalChickenUnits,
+    formatPaymentLabel(order.paymentMethod),
+    order.total.toFixed(2),
+    order.status,
+  ]);
+
+  return [header, ...rows]
+    .map((row) => row.map(escapeCsvCell).join(','))
+    .join('\n');
+}
+
+export function kardexToCsv(entries: KardexEntry[]): string {
+  const header = [
+    'Fecha',
+    'SKU',
+    'Producto',
+    'Movimiento',
+    'Referencia',
+    'Entrada',
+    'Salida',
+    'SaldoAnterior',
+    'SaldoNuevo',
+    'CostoUnitario',
+    'Nota',
+  ];
+
+  const rows = entries.map((e) => [
+    e.createdAt,
+    e.productSku,
+    e.productName,
+    e.type,
+    e.reference,
+    e.qtyIn,
+    e.qtyOut,
+    e.previousStock,
+    e.newStock,
+    e.unitCost.toFixed(2),
+    e.note,
+  ]);
+
+  return [header, ...rows]
+    .map((row) => row.map(escapeCsvCell).join(','))
+    .join('\n');
+}
+
+function sqlQuote(val: string | number | boolean | undefined): string {
+  if (val === undefined || val === null) return 'NULL';
+  if (typeof val === 'number') return String(val);
+  if (typeof val === 'boolean') return val ? '1' : '0';
+  return `'${String(val).replace(/'/g, "''")}'`;
+}
+
+export function generateSqliteDump(state: PosState): string {
+  const lines: string[] = [
+    '-- Respaldo SQLite3 generado por el sistema POS',
+    `-- Empresa: ${state.config.company.commercialName} (RUC ${state.config.company.ruc})`,
+    `-- Fecha: ${new Date().toISOString()}`,
+    'PRAGMA foreign_keys = ON;',
+    'BEGIN TRANSACTION;',
+    '',
+    'CREATE TABLE IF NOT EXISTS categories (id TEXT PRIMARY KEY, label TEXT NOT NULL, active INTEGER NOT NULL);',
+    'CREATE TABLE IF NOT EXISTS products (id TEXT PRIMARY KEY, sku TEXT NOT NULL, name TEXT NOT NULL, category TEXT NOT NULL, price REAL NOT NULL, cost REAL NOT NULL, stock REAL NOT NULL, min_stock REAL NOT NULL, available INTEGER NOT NULL);',
+    'CREATE TABLE IF NOT EXISTS customers (id TEXT PRIMARY KEY, id_type TEXT NOT NULL, identification TEXT NOT NULL, name TEXT NOT NULL, email TEXT, phone TEXT, address TEXT);',
+    'CREATE TABLE IF NOT EXISTS suppliers (id TEXT PRIMARY KEY, ruc TEXT NOT NULL, name TEXT NOT NULL, contact_name TEXT, phone TEXT, email TEXT);',
+    'CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, folio INTEGER NOT NULL, invoice_number TEXT NOT NULL, sri_status TEXT NOT NULL, created_at TEXT NOT NULL, customer_name TEXT NOT NULL, payment_method TEXT NOT NULL, total REAL NOT NULL, status TEXT NOT NULL);',
+    'CREATE TABLE IF NOT EXISTS purchases (id TEXT PRIMARY KEY, invoice_number TEXT NOT NULL, supplier_name TEXT NOT NULL, created_at TEXT NOT NULL, total REAL NOT NULL, status TEXT NOT NULL);',
+    'CREATE TABLE IF NOT EXISTS kardex (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, product_sku TEXT NOT NULL, product_name TEXT NOT NULL, type TEXT NOT NULL, reference TEXT NOT NULL, qty_in REAL NOT NULL, qty_out REAL NOT NULL, new_stock REAL NOT NULL);',
+    '',
+  ];
+
+  for (const c of state.categories) {
+    lines.push(
+      `INSERT OR REPLACE INTO categories VALUES (${sqlQuote(c.id)}, ${sqlQuote(c.label)}, ${sqlQuote(c.active)});`
+    );
+  }
+  for (const p of state.products) {
+    lines.push(
+      `INSERT OR REPLACE INTO products VALUES (${sqlQuote(p.id)}, ${sqlQuote(p.sku)}, ${sqlQuote(p.name)}, ${sqlQuote(p.category)}, ${sqlQuote(p.price)}, ${sqlQuote(p.cost)}, ${sqlQuote(p.stock)}, ${sqlQuote(p.minStock)}, ${sqlQuote(p.available)});`
+    );
+  }
+  for (const cu of state.customers) {
+    lines.push(
+      `INSERT OR REPLACE INTO customers VALUES (${sqlQuote(cu.id)}, ${sqlQuote(cu.idType)}, ${sqlQuote(cu.identification)}, ${sqlQuote(cu.name)}, ${sqlQuote(cu.email)}, ${sqlQuote(cu.phone)}, ${sqlQuote(cu.address)});`
+    );
+  }
+  for (const s of state.suppliers) {
+    lines.push(
+      `INSERT OR REPLACE INTO suppliers VALUES (${sqlQuote(s.id)}, ${sqlQuote(s.ruc)}, ${sqlQuote(s.name)}, ${sqlQuote(s.contactName)}, ${sqlQuote(s.phone)}, ${sqlQuote(s.email)});`
+    );
+  }
+  for (const o of state.orders) {
+    lines.push(
+      `INSERT OR REPLACE INTO orders VALUES (${sqlQuote(o.id)}, ${sqlQuote(o.folio)}, ${sqlQuote(o.invoiceNumber)}, ${sqlQuote(o.sriStatus)}, ${sqlQuote(o.createdAt)}, ${sqlQuote(o.customerName)}, ${sqlQuote(o.paymentMethod)}, ${sqlQuote(o.total)}, ${sqlQuote(o.status)});`
+    );
+  }
+  for (const pu of state.purchases) {
+    lines.push(
+      `INSERT OR REPLACE INTO purchases VALUES (${sqlQuote(pu.id)}, ${sqlQuote(pu.invoiceNumber)}, ${sqlQuote(pu.supplierName)}, ${sqlQuote(pu.createdAt)}, ${sqlQuote(pu.total)}, ${sqlQuote(pu.status)});`
+    );
+  }
+  for (const k of state.kardex) {
+    lines.push(
+      `INSERT OR REPLACE INTO kardex VALUES (${sqlQuote(k.id)}, ${sqlQuote(k.createdAt)}, ${sqlQuote(k.productSku)}, ${sqlQuote(k.productName)}, ${sqlQuote(k.type)}, ${sqlQuote(k.reference)}, ${sqlQuote(k.qtyIn)}, ${sqlQuote(k.qtyOut)}, ${sqlQuote(k.newStock)});`
+    );
+  }
+
+  lines.push('', 'COMMIT;');
+  return lines.join('\n');
+}
+
+export function findProductByScanCode(
+  products: Product[],
+  rawCode: string
+): Product | undefined {
+  const normalized = rawCode.trim().toLowerCase();
+  if (!normalized) return undefined;
+
+  const bySku = products.find(
+    (p) => p.available && p.sku.toLowerCase() === normalized
+  );
+  if (bySku) return bySku;
+
+  const byExactName = products.find(
+    (p) => p.available && p.name.toLowerCase() === normalized
+  );
+  if (byExactName) return byExactName;
+
+  return undefined;
+}
+
+export function addProductToCartTop(
+  cart: CartItem[],
+  product: Product,
+  idFactory: () => string = () =>
+    `ci-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+): CartItem[] {
+  if (!product.available) return cart;
+
+  const existingIndex = cart.findIndex(
+    (item) => item.productId === product.id && item.note === ''
+  );
+
+  if (existingIndex >= 0) {
+    const existing = cart[existingIndex];
+    const updated: CartItem = { ...existing, quantity: existing.quantity + 1 };
+    return [updated, ...cart.filter((_, idx) => idx !== existingIndex)];
+  }
+
+  return [
+    {
+      cartItemId: idFactory(),
+      productId: product.id,
+      name: product.name,
+      unitPrice: product.price,
+      quantity: 1,
+      chickenUnits: product.chickenUnits,
+      note: '',
+      supportsCutNotes: product.supportsCutNotes,
+    },
+    ...cart,
+  ];
+}

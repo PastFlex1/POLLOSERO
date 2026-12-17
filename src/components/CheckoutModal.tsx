@@ -1,0 +1,288 @@
+import { Banknote, CreditCard, Smartphone, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { CartItem, PaymentMethod, ServiceType } from '../types/pos';
+import {
+  calculateCartTotals,
+  calculateChange,
+  formatCurrency,
+  validateCheckout,
+} from '../utils/posLogic';
+
+interface CheckoutModalProps {
+  open: boolean;
+  items: CartItem[];
+  serviceType: ServiceType;
+  tableNumber: number;
+  customerName: string;
+  deliveryAddress: string;
+  discountPercent: number;
+  availableChickens: number;
+  onClose: () => void;
+  onConfirmPayment: (payload: {
+    paymentMethod: PaymentMethod;
+    cashReceived?: number;
+    changeGiven?: number;
+  }) => void;
+}
+
+const PAYMENT_OPTIONS: {
+  id: PaymentMethod;
+  label: string;
+  icon: typeof Banknote;
+}[] = [
+  { id: 'efectivo', label: 'Efectivo', icon: Banknote },
+  { id: 'tarjeta', label: 'Tarjeta', icon: CreditCard },
+  { id: 'transferencia', label: 'Transferencia', icon: Smartphone },
+];
+
+export function CheckoutModal({
+  open,
+  items,
+  serviceType,
+  tableNumber,
+  customerName,
+  deliveryAddress,
+  discountPercent,
+  availableChickens,
+  onClose,
+  onConfirmPayment,
+}: CheckoutModalProps) {
+  const totals = calculateCartTotals(items, discountPercent);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('efectivo');
+  const [cashInput, setCashInput] = useState<string>('');
+  const [errors, setErrors] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (open) {
+      setPaymentMethod('efectivo');
+      setCashInput(totals.total > 0 ? totals.total.toFixed(2) : '');
+      setErrors([]);
+    }
+  }, [open, totals.total]);
+
+  if (!open) return null;
+
+  const parsedCash = parseFloat(cashInput) || 0;
+  const changeResult = calculateChange(totals.total, parsedCash);
+
+  const quickAmounts = Array.from(
+    new Set([
+      totals.total,
+      ...[100, 200, 500, 1000].filter((bill) => bill >= totals.total),
+    ])
+  ).slice(0, 4);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const validation = validateCheckout({
+      items,
+      serviceType,
+      tableNumber,
+      customerName,
+      deliveryAddress,
+      paymentMethod,
+      cashReceived: parsedCash,
+      discountPercent,
+      availableChickens,
+    });
+
+    if (!validation.valid) {
+      setErrors(validation.errors);
+      return;
+    }
+
+    onConfirmPayment({
+      paymentMethod,
+      cashReceived: paymentMethod === 'efectivo' ? parsedCash : undefined,
+      changeGiven: paymentMethod === 'efectivo' ? changeResult.change : undefined,
+    });
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="checkout-modal-title"
+      className="fixed inset-0 z-50 bg-[#18181B]/50 flex items-center justify-center p-4"
+    >
+      <div className="bg-white border border-[#E5E2DC] rounded-xl w-full max-w-lg overflow-hidden shadow-xl">
+        {/* Header */}
+        <div className="px-6 py-4 border-b border-[#E5E2DC] flex items-center justify-between">
+          <div>
+            <h2
+              id="checkout-modal-title"
+              className="text-lg font-bold text-[#18181B]"
+            >
+              Cobrar pedido
+            </h2>
+            <p className="text-xs text-[#57534E]">
+              {serviceType === 'mesa'
+                ? `Mesa ${tableNumber}`
+                : serviceType === 'domicilio'
+                ? `Domicilio · ${customerName || 'Sin nombre'}`
+                : `Para llevar · ${customerName || 'Mostrador'}`}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar ventana de cobro"
+            className="p-2 text-[#57534E] hover:text-[#18181B] rounded-lg hover:bg-[#F1EFEA] cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-6 space-y-5">
+          {/* Amount Due */}
+          <div className="bg-[#FAF9F7] border border-[#E5E2DC] rounded-lg p-4 flex items-center justify-between">
+            <span className="text-sm font-medium text-[#57534E]">
+              Total a cobrar
+            </span>
+            <span className="font-mono tabular-nums text-2xl font-bold text-[#18181B]">
+              {formatCurrency(totals.total)}
+            </span>
+          </div>
+
+          {/* Payment Method */}
+          <div className="space-y-2">
+            <span className="block text-xs font-semibold text-[#57534E]">
+              Método de pago
+            </span>
+            <div className="grid grid-cols-3 gap-2">
+              {PAYMENT_OPTIONS.map((opt) => {
+                const Icon = opt.icon;
+                const active = paymentMethod === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setPaymentMethod(opt.id);
+                      setErrors([]);
+                    }}
+                    className={`flex flex-col items-center justify-center gap-1.5 py-3 px-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#1C1917] text-white border-[#1C1917]'
+                        : 'bg-white text-[#57534E] border-[#E5E2DC] hover:border-[#A8A29E] hover:text-[#18181B]'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" aria-hidden="true" />
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Cash Calculator */}
+          {paymentMethod === 'efectivo' && (
+            <div className="space-y-3">
+              <div>
+                <label
+                  htmlFor="checkout-cash-input"
+                  className="block text-xs font-semibold text-[#57534E] mb-1.5"
+                >
+                  Efectivo recibido
+                </label>
+                <input
+                  id="checkout-cash-input"
+                  type="number"
+                  step="0.50"
+                  min="0"
+                  value={cashInput}
+                  onChange={(e) => {
+                    setCashInput(e.target.value);
+                    setErrors([]);
+                  }}
+                  className="w-full px-3.5 py-2.5 text-lg font-mono tabular-nums font-semibold bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] focus:outline-none focus:border-[#C2410C]"
+                />
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {quickAmounts.map((amt, index) => (
+                  <button
+                    key={amt}
+                    type="button"
+                    onClick={() => {
+                      setCashInput(amt.toFixed(2));
+                      setErrors([]);
+                    }}
+                    className="px-3 py-1.5 text-xs font-mono tabular-nums font-semibold bg-[#F1EFEA] hover:bg-[#E7E4DC] text-[#18181B] rounded-md transition-colors cursor-pointer"
+                  >
+                    {index === 0 ? `Exacto (${formatCurrency(amt)})` : formatCurrency(amt)}
+                  </button>
+                ))}
+              </div>
+
+              <div
+                className={`rounded-lg p-3.5 flex items-center justify-between border ${
+                  changeResult.isValid
+                    ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#15803D]'
+                    : 'bg-[#FEF2F2] border-[#FECACA] text-[#B91C1C]'
+                }`}
+              >
+                <span className="text-sm font-semibold">
+                  {changeResult.isValid ? 'Cambio a devolver' : 'Faltante'}
+                </span>
+                <span
+                  data-testid="checkout-change-amount"
+                  className="font-mono tabular-nums text-lg font-bold"
+                >
+                  {formatCurrency(
+                    changeResult.isValid
+                      ? changeResult.change
+                      : changeResult.shortfall
+                  )}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {paymentMethod === 'tarjeta' && (
+            <p className="text-xs text-[#57534E] bg-[#FAF9F7] border border-[#E5E2DC] rounded-lg p-3">
+              Verifica la aprobación en tu terminal bancaria antes de confirmar el cobro.
+            </p>
+          )}
+
+          {paymentMethod === 'transferencia' && (
+            <p className="text-xs text-[#57534E] bg-[#FAF9F7] border border-[#E5E2DC] rounded-lg p-3">
+              Confirma la recepción del comprobante SPEI por {formatCurrency(totals.total)}.
+            </p>
+          )}
+
+          {/* Validation Errors */}
+          {errors.length > 0 && (
+            <div
+              role="alert"
+              className="bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-3 space-y-1"
+            >
+              {errors.map((err) => (
+                <p key={err} className="text-xs font-medium text-[#B91C1C]">
+                  {err}
+                </p>
+              ))}
+            </div>
+          )}
+
+          {/* Footer Actions */}
+          <div className="pt-2 flex items-center justify-end gap-3">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2.5 text-sm font-semibold text-[#57534E] hover:text-[#18181B] bg-[#F1EFEA] hover:bg-[#E7E4DC] rounded-lg transition-colors cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              className="px-5 py-2.5 text-sm font-semibold text-white bg-[#C2410C] hover:bg-[#9A3412] rounded-lg transition-colors cursor-pointer"
+            >
+              Confirmar Pago
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

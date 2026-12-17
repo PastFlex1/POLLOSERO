@@ -1,0 +1,6 @@
+{
+  "name": "Brasa Real — POS Asadero de Pollos",
+  "description": "Punto de venta especializado para asadero de pollos con control de horno, comandas de cocina, cobro rápido y corte de caja.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
