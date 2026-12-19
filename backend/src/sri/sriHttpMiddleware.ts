@@ -1,5 +1,7 @@
-import crypto from 'crypto';
 import type { IncomingMessage, ServerResponse } from 'http';
+import type { DatabaseSync } from 'node:sqlite';
+import { authenticate } from '../auth/middleware.ts';
+import type { Role } from '../auth/sessions.ts';
 import {
   checkSriAuthorization,
   deleteCertificateFromVault,
@@ -115,27 +117,30 @@ function validateEmissionPayload(body: unknown, kind: 'invoice' | 'credit-note')
   }
 }
 
+const ADMIN_ONLY: Role[] = ['Administrador'];
+const EMITTERS: Role[] = ['Administrador', 'Cajero'];
+
 /**
- * Autorización: los endpoints sensibles (certificado, emisión, pruebas) solo se
- * aceptan con el token SRI_API_TOKEN (Authorization: Bearer ...) o, si no hay
- * token configurado, únicamente desde la propia máquina (loopback, sin proxy).
+ * Autorización por sesión: toda ruta /api/sri/* exige un token Bearer válido.
+ * Gestión del certificado (POST/DELETE): solo Administrador. Emisión y consulta de
+ * autorización: Administrador o Cajero. Consultas, metadatos del certificado y prueba
+ * de conexión: cualquier usuario con sesión.
  */
-function isAuthorized(req: IncomingMessage): boolean {
-  const token = process.env.SRI_API_TOKEN;
-  if (token) {
-    const header = String(req.headers.authorization || '');
-    const given = header.startsWith('Bearer ') ? header.slice(7) : '';
-    const a = Buffer.from(given);
-    const b = Buffer.from(token);
-    return a.length === b.length && crypto.timingSafeEqual(a, b);
+function requiredRoles(pathname: string, method: string | undefined): Role[] | 'any' {
+  if (pathname === '/api/sri/certificate' && (method === 'POST' || method === 'DELETE')) {
+    return ADMIN_ONLY;
   }
-  const addr = req.socket?.remoteAddress || '';
-  const loopback = addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
-  const proxied = Boolean(req.headers['x-forwarded-for'] || req.headers['forwarded']);
-  return loopback && !proxied;
+  if (
+    pathname === '/api/sri/emit-invoice' ||
+    pathname === '/api/sri/emit-credit-note' ||
+    pathname === '/api/sri/check-authorization'
+  ) {
+    return EMITTERS;
+  }
+  return 'any';
 }
 
-export function createSriApiMiddleware() {
+export function createSriApiMiddleware(db: DatabaseSync) {
   return async (
     req: IncomingMessage & { body?: unknown },
     res: ServerResponse,
@@ -150,13 +155,14 @@ export function createSriApiMiddleware() {
       return;
     }
 
-    if (!isAuthorized(req)) {
-      sendJson(res, 401, {
-        ok: false,
-        success: false,
-        found: false,
-        error: 'No autorizado.',
-      });
+    const user = authenticate(db, req);
+    if (!user) {
+      sendJson(res, 401, { ok: false, success: false, found: false, error: 'No autorizado' });
+      return;
+    }
+    const roles = requiredRoles(pathname, req.method);
+    if (roles !== 'any' && !roles.includes(user.role)) {
+      sendJson(res, 403, { ok: false, success: false, error: 'Permiso denegado' });
       return;
     }
 

@@ -3,17 +3,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { DatabaseSync } from 'node:sqlite';
+import { createAuthRouter } from './routes/auth.ts';
 import { createSriApiMiddleware } from './sri/sriHttpMiddleware.ts';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 export function createApp(
-  _db: DatabaseSync,
+  db: DatabaseSync,
   mountRoutes?: (app: express.Express) => void,
 ): express.Express {
   const app = express();
   app.use(express.json({ limit: '5mb' }));
-  app.use(createSriApiMiddleware());
+  app.use(createAuthRouter(db));
+  app.use(createSriApiMiddleware(db));
   mountRoutes?.(app);
 
   app.use('/api', (_req, res) => {
