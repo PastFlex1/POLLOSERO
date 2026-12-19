@@ -5,7 +5,8 @@ import { createServer } from 'node:net';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { createInitialPosState } from '../../src/data/seedData';
@@ -125,11 +126,16 @@ function killTree(p: ChildProcess) {
   else p.kill();
 }
 
-async function startApi(file: string, port: number): Promise<ChildProcess> {
-  const child = spawn(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'backend/src/index.ts'], {
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+/** Lanza la API y la registra en `children` antes de esperar, para que siempre se limpie. */
+async function startApi(file: string, port: number, children: ChildProcess[]): Promise<ChildProcess> {
+  const child = spawn(process.execPath, [join(ROOT, 'node_modules/tsx/dist/cli.mjs'), join(ROOT, 'backend/src/index.ts')], {
+    cwd: ROOT,
     env: { ...process.env, DB_PATH: file, API_PORT: String(port), HOST: '127.0.0.1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+  children.push(child);
   let log = '';
   child.stdout!.on('data', (d) => (log += d));
   child.stderr!.on('data', (d) => (log += d));
@@ -153,8 +159,8 @@ test('dos procesos de la API sobre el mismo archivo: 40 ventas en paralelo sin d
   try {
     const [pa, pb] = [await freePort(), await freePort()];
     // Se arrancan en serie: la siembra de documentos del primer arranque no debe competir.
-    children.push(await startApi(file, pa));
-    children.push(await startApi(file, pb));
+    await startApi(file, pa, children);
+    await startApi(file, pb, children);
     const a = `http://127.0.0.1:${pa}`;
     const b = `http://127.0.0.1:${pb}`;
     const [tokA, tokB] = [await tokenFor(a, 'caja1', '1111'), await tokenFor(b, 'caja2', '2222')];
