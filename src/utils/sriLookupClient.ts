@@ -1,5 +1,6 @@
 import type { SriConsultarResult } from '../../backend/src/sri/sriLookupService';
 import { TaxRegime } from '../types/pos';
+import { apiFetch } from '../api/client';
 
 export type { SriConsultarResult };
 
@@ -53,7 +54,7 @@ export async function lookupSriIdentification(
       : `/api/sri/consultar?identificacion=${encodeURIComponent(trimmed)}`;
 
   try {
-    const res = await fetch(endpoint, {
+    const res = await apiFetch(endpoint, {
       method: 'GET',
       headers: { Accept: 'application/json' },
     });

@@ -27,7 +27,7 @@ interface ShiftCloseModalProps {
   shiftClosures: ShiftClosure[];
   config: SystemConfig;
   onOpeningFloatChange: (val: number) => void;
-  onRegisterClosure: (payload: CloseShiftPayload) => ShiftClosure | null;
+  onRegisterClosure: (payload: CloseShiftPayload) => ShiftClosure | null | Promise<ShiftClosure | null>;
   onGoToFullCaja: () => void;
   onClose: () => void;
 }
@@ -101,7 +101,7 @@ export function ShiftCloseModal({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isValidCounted) {
       setError('Ingresa el monto de efectivo contado en caja.');
@@ -112,7 +112,7 @@ export function ShiftCloseModal({
       return;
     }
     setError('');
-    onRegisterClosure({
+    const closure = await onRegisterClosure({
       countedCash: parsedCounted,
       actualTransferCounted: safeTransfer,
       actualCardCounted: safeCard,
@@ -120,7 +120,7 @@ export function ShiftCloseModal({
       notes: notes.trim() || undefined,
       closeRegister: false,
     });
-    setSavedNotice(true);
+    if (closure) setSavedNotice(true);
   };
 
   const statusText =

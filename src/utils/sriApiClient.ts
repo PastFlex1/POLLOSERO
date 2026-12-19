@@ -5,6 +5,7 @@ import {
   SystemConfig,
 } from '../types/pos';
 import { roundMoney } from './posLogic';
+import { apiFetch } from '../api/client';
 
 export interface ServerCertificateMeta {
   fileName: string;
@@ -168,7 +169,7 @@ export function buildSriLineItems(params: {
 
 export async function getServerSriCertificate(): Promise<ServerCertificateMeta | null> {
   try {
-    const res = await fetch('/api/sri/certificate');
+    const res = await apiFetch('/api/sri/certificate');
     if (!res.ok) return null;
     const data = await res.json();
     return data.certificate || null;
@@ -182,7 +183,7 @@ export async function uploadServerSriCertificate(params: {
   p12Base64: string;
   password: string;
 }): Promise<{ ok: boolean; certificate?: ServerCertificateMeta; error?: string }> {
-  const res = await fetch('/api/sri/certificate', {
+  const res = await apiFetch('/api/sri/certificate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(params),
@@ -191,7 +192,7 @@ export async function uploadServerSriCertificate(params: {
 }
 
 export async function deleteServerSriCertificate(): Promise<boolean> {
-  const res = await fetch('/api/sri/certificate', { method: 'DELETE' });
+  const res = await apiFetch('/api/sri/certificate', { method: 'DELETE' });
   const data = await res.json();
   return Boolean(data?.ok);
 }
@@ -199,7 +200,7 @@ export async function deleteServerSriCertificate(): Promise<boolean> {
 export async function testSriServerConnection(
   ambiente: '1' | '2'
 ): Promise<{ ok: boolean; message: string; endpoint?: string }> {
-  const res = await fetch('/api/sri/test-connection', {
+  const res = await apiFetch('/api/sri/test-connection', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ambiente }),
@@ -235,7 +236,7 @@ export async function emitFacturaToSri(params: {
     targetTotal: order.total,
   });
 
-  const res = await fetch('/api/sri/emit-invoice', {
+  const res = await apiFetch('/api/sri/emit-invoice', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -307,7 +308,7 @@ export async function emitNotaCreditoToSri(params: {
     targetTotal: creditNote.total,
   });
 
-  const res = await fetch('/api/sri/emit-credit-note', {
+  const res = await apiFetch('/api/sri/emit-credit-note', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -341,7 +342,7 @@ export async function checkSriAuthorizationByKey(
   ambiente: '1' | '2',
   signedXml?: string
 ): Promise<SriEmissionClientResponse> {
-  const res = await fetch('/api/sri/check-authorization', {
+  const res = await apiFetch('/api/sri/check-authorization', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ claveAcceso, ambiente, signedXml }),

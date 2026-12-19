@@ -2,8 +2,28 @@ import { createInitialPosState } from '../data/seedData';
 import { PosState } from '../types/pos';
 import { normalizeTaxRegime } from './sriConfigLogic';
 
-const STORAGE_KEY = 'brasa_real_pos_state_v3';
+/**
+ * Estado que la versión anterior guardaba en el localStorage de cada navegador.
+ * Hoy los datos viven en el servidor; esto solo se usa para "Importar datos de este navegador"
+ * (POST /api/import). La clave no se borra.
+ */
+export const LEGACY_STORAGE_KEY = 'brasa_real_pos_state_v3';
+const STORAGE_KEY = LEGACY_STORAGE_KEY;
 
+/** true si este navegador tiene un estado v3 válido guardado por la versión anterior. */
+export function hasLegacyPosState(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as Partial<PosState>;
+    return Boolean(parsed && parsed.version === 3 && Array.isArray(parsed.products) && Array.isArray(parsed.orders));
+  } catch {
+    return false;
+  }
+}
+
+/** Lee y normaliza el estado guardado por la versión anterior (valores por omisión si falta). */
 export function loadPosState(): PosState {
   if (typeof window === 'undefined') {
     return createInitialPosState();
@@ -87,24 +107,4 @@ export function loadPosState(): PosState {
   } catch {
     return createInitialPosState();
   }
-}
-
-export function savePosState(state: PosState): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // Ignore storage quota issues in restricted environments
-  }
-}
-
-export function clearPosState(): PosState {
-  if (typeof window !== 'undefined') {
-    try {
-      window.localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // Ignore storage errors
-    }
-  }
-  return createInitialPosState();
 }

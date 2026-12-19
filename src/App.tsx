@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { api, logout, type Session } from './api/client';
+import { useServerState, type ServerState } from './api/useServerState';
 import { CheckoutModal } from './components/CheckoutModal';
 import { CreditNotesView } from './components/CreditNotesView';
 import { DashboardView } from './components/DashboardView';
@@ -9,6 +11,7 @@ import {
   PromocionesView,
 } from './components/InventoryModules';
 import { KitchenBoard } from './components/KitchenBoard';
+import { LoginScreen } from './components/LoginScreen';
 import { MenuManager } from './components/MenuManager';
 import { OpenTicketsModal } from './components/OpenTicketsModal';
 import { PosTerminal } from './components/PosTerminal';
@@ -28,6 +31,7 @@ import {
   ActiveTab,
   CartItem,
   CashMovementType,
+  AppUser,
   CashShift,
   CreditNote,
   Customer,
@@ -49,25 +53,103 @@ import {
 import {
   addProductToCartTop,
   applyStockAdjustment,
-  calculateCartTotals,
-  calculateCashDiscrepancy,
-  calculateInvoiceTax,
   calculatePurchaseTotals,
-  formatSriInvoiceNumber,
   generateSriAccessKey,
   roundMoney,
 } from './utils/posLogic';
-import { computeShiftSummary } from './utils/cashShift';
-import { clearPosState, loadPosState, savePosState } from './utils/storage';
+import { hasLegacyPosState, loadPosState } from './utils/storage';
 import {
   checkSriAuthorizationByKey,
   emitFacturaToSri,
   emitNotaCreditoToSri,
 } from './utils/sriApiClient';
-import { formatSriDocumentNumber, reserveNextSequential } from './utils/sriConfigLogic';
+
+const errorMessage = (err: unknown, fallback: string) =>
+  (err as Error)?.message || fallback;
 
 export default function App() {
-  const [posState, setPosState] = useState<PosState>(() => loadPosState());
+  const [session, setSession] = useState<Session | null>(() => api.getSession());
+
+  useEffect(() => {
+    // Cualquier 401 de la API (token vencido, usuario desactivado) vuelve al login.
+    api.setUnauthorizedHandler(() => setSession(null));
+    return () => api.setUnauthorizedHandler(undefined);
+  }, []);
+
+  if (!session) return <LoginScreen onLoggedIn={setSession} />;
+
+  return (
+    <PosApp
+      key={session.token}
+      session={session}
+      onLogout={async () => {
+        await logout();
+        setSession(null);
+      }}
+    />
+  );
+}
+
+/** Carga el estado del servidor y muestra el POS cuando está listo. */
+function PosApp({ session, onLogout }: { session: Session; onLogout: () => void }) {
+  const errorHandler = useRef<(msg: string) => void>(() => {});
+  const server = useServerState({ onError: (msg) => errorHandler.current(msg) });
+
+  if (!server.state) {
+    return (
+      <div className="min-h-dvh bg-[#F4F5F7] text-[#18181B] flex items-center justify-center p-4">
+        <div className="w-full max-w-sm bg-white border border-[#E5E7EB] rounded-2xl shadow-sm p-6 space-y-4 text-center">
+          {server.status === 'error' ? (
+            <>
+              <p className="font-display text-lg font-bold">No se pudo cargar el sistema</p>
+              <p className="text-xs text-[#6B7280]">{server.error}</p>
+              <div className="flex gap-2 justify-center">
+                <button
+                  type="button"
+                  onClick={() => void server.reload()}
+                  className="px-4 py-2.5 text-xs font-bold text-white bg-[#F26B21] hover:bg-[#EA580C] rounded-xl cursor-pointer"
+                >
+                  Reintentar
+                </button>
+                <button
+                  type="button"
+                  onClick={onLogout}
+                  className="px-4 py-2.5 text-xs font-semibold text-[#18181B] bg-white border border-[#D1D5DB] hover:bg-[#F3F4F6] rounded-xl cursor-pointer"
+                >
+                  Cerrar sesión
+                </button>
+              </div>
+            </>
+          ) : (
+            <p className="text-sm font-medium text-[#6B7280]">Cargando datos del servidor…</p>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <PosMain
+      posState={server.state}
+      server={server}
+      session={session}
+      onLogout={onLogout}
+      errorHandler={errorHandler}
+    />
+  );
+}
+
+interface PosMainProps {
+  posState: PosState;
+  server: ServerState;
+  session: Session;
+  onLogout: () => void;
+  errorHandler: { current: (msg: string) => void };
+}
+
+function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainProps) {
+  // Cambios optimistas: se aplican en memoria y el hook los guarda en el servidor.
+  const setPosState = server.updateState;
   const [activeTab, setActiveTab] = useState<ActiveTab>('caja');
 
   // Active Ticket (Draft Order) state
@@ -89,10 +171,6 @@ export default function App() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    savePosState(posState);
-  }, [posState]);
-
-  useEffect(() => {
     if (!toastMessage) return;
     const timer = window.setTimeout(() => setToastMessage(null), 3200);
     return () => window.clearTimeout(timer);
@@ -101,10 +179,42 @@ export default function App() {
   const showToast = (msg: string) => {
     setToastMessage(msg);
   };
+  errorHandler.current = showToast;
 
-  const activeUser =
-    posState.config.users.find((u) => u.id === posState.config.admin.activeUserId) ??
-    posState.config.users[0];
+  const checkoutBusy = useRef(false);
+  const [legacyImportAvailable, setLegacyImportAvailable] = useState<boolean>(() => hasLegacyPosState());
+  const [importing, setImporting] = useState(false);
+
+  // Usuario de la sesión (el servidor valida su rol en cada operación).
+  const activeUser: AppUser = posState.config.users.find((u) => u.id === session.user.id) ?? {
+    id: session.user.id,
+    name: session.user.name,
+    username: session.user.username ?? '',
+    email: session.user.email ?? '',
+    role: session.user.role,
+    active: session.user.active,
+  };
+
+  const showImportBanner =
+    legacyImportAvailable && session.user.role === 'Administrador' && posState.orders.length === 0;
+
+  const handleImportLegacy = async (state: PosState = loadPosState()) => {
+    if (importing) return;
+    setImporting(true);
+    try {
+      const counts = await server.importState(state);
+      setLegacyImportAvailable(false);
+      showToast(
+        `Datos importados: ${counts.orders ?? 0} ventas, ${counts.creditNotes ?? 0} notas de crédito, ${
+          counts.kardex ?? 0
+        } movimientos de kardex.`
+      );
+    } catch (err) {
+      showToast(errorMessage(err, 'No se pudo importar los datos.'));
+    } finally {
+      setImporting(false);
+    }
+  };
 
   // Cart Handlers
   const handleAddProductToCart = (product: Product) => {
@@ -236,144 +346,40 @@ export default function App() {
   };
 
   // Complete Checkout (SRI Invoice / Nota de Venta + Stock & Kardex deduction)
-  const handleConfirmPayment = ({
+  const handleConfirmPayment = async ({
     paymentMethod,
     documentType = '01',
     cashReceived,
-    changeGiven,
   }: {
     paymentMethod: PaymentMethod;
     documentType?: '01' | '02';
     cashReceived?: number;
     changeGiven?: number;
   }) => {
-    const totals = calculateCartTotals(cart, discountPercent);
-    const folio = posState.nextFolio;
-    const nowIso = new Date().toISOString();
-
-    const activeEp =
-      posState.config.emissionPoints.find((ep) => ep.active) ??
-      posState.config.emissionPoints[0];
-    const est = activeEp?.establishment ?? '001';
-    const pto = activeEp?.emissionPoint ?? '001';
-    const seriesPrefix =
-      documentType === '02' ? `${pto}-${est}-` : `${est}-${pto}-`;
-    const lastKnownInOrders = posState.orders.reduce((maxSeq, ord) => {
-      if ((ord.documentType ?? '01') !== documentType) return maxSeq;
-      if (!ord.invoiceNumber.startsWith(seriesPrefix)) return maxSeq;
-      const num = parseInt(ord.invoiceNumber.slice(seriesPrefix.length), 10);
-      return Number.isFinite(num) && num > maxSeq ? num : maxSeq;
-    }, 0);
-
-    const reserved = activeEp
-      ? reserveNextSequential(activeEp, documentType, lastKnownInOrders)
-      : null;
-    const nextSeq = reserved ? reserved.sequentialNumber : folio;
-    const invoiceNumber =
-      documentType === '02'
-        ? formatSriDocumentNumber(est, pto, nextSeq, '02')
-        : formatSriInvoiceNumber(est, pto, nextSeq);
-    const accessKey =
-      documentType === '01'
-        ? generateSriAccessKey(
-            nowIso,
-            posState.config.company.ruc,
-            invoiceNumber,
-            posState.config.signature.environment,
-            '01'
-          )
-        : '';
-
-    const defaultTax =
-      posState.config.taxes.find((t) => t.isDefault) ?? posState.config.taxes[0];
-    const taxRate = defaultTax?.rate ?? 15;
-    const taxBreakdown = calculateInvoiceTax(
-      totals.total,
-      taxRate,
-      posState.config.admin.pricesIncludeTax
-    );
-
-    const matchedCustomer = posState.customers.find((c) => c.id === selectedCustomerId);
-
-    const newOrder: Order = {
-      id: `ord-${folio}-${Date.now()}`,
-      folio,
-      documentType,
-      invoiceNumber,
-      accessKey,
-      sriStatus: documentType === '02' ? 'autorizada' : 'pendiente',
-      createdAt: nowIso,
-      serviceType,
-      tableNumber: serviceType === 'mesa' ? tableNumber : undefined,
-      customerId: matchedCustomer?.id,
-      customerIdentification: matchedCustomer?.identification ?? '9999999999999',
-      customerName:
-        customerName.trim() ||
-        (serviceType === 'mesa'
-          ? `Mesa ${tableNumber}`
-          : matchedCustomer?.name ?? 'CONSUMIDOR FINAL'),
-      customerEmail: matchedCustomer?.email,
-      customerPhone: customerPhone.trim() || matchedCustomer?.phone || undefined,
-      deliveryAddress:
-        serviceType === 'domicilio' ? deliveryAddress.trim() : undefined,
-      items: cart,
-      subtotal: totals.subtotal,
-      discountPercent,
-      discountAmount: totals.discountAmount,
-      subtotalBeforeTax: taxBreakdown.subtotalBeforeTax,
-      taxRate,
-      taxAmount: taxBreakdown.taxAmount,
-      total: taxBreakdown.grandTotal,
-      totalChickenUnits: totals.totalChickenUnits,
-      paymentMethod,
-      cashReceived,
-      changeGiven,
-      status: 'preparando',
-    };
-
-    setPosState((prev) => {
-      const newKardexEntries: KardexEntry[] = [];
-      const updatedProducts = prev.products.map((prod) => {
-        const soldQty = cart
-          .filter((ci) => ci.productId === prod.id)
-          .reduce((sum, ci) => sum + ci.quantity, 0);
-        if (soldQty <= 0) return prod;
-        const nextStock = roundMoney(Math.max(0, prod.stock - soldQty));
-        newKardexEntries.push({
-          id: `kdx-${Date.now()}-${prod.sku}`,
-          createdAt: nowIso,
-          productId: prod.id,
-          productSku: prod.sku,
-          productName: prod.name,
-          type: 'venta',
-          reference: `${documentType === '02' ? 'NV' : 'FACT'} ${invoiceNumber}`,
-          qtyIn: 0,
-          qtyOut: soldQty,
-          previousStock: prod.stock,
-          newStock: nextStock,
-          unitCost: prod.cost,
-          note: `Venta ${newOrder.customerName}`,
-        });
-        return { ...prod, stock: nextStock };
+    if (checkoutBusy.current || cart.length === 0) return;
+    checkoutBusy.current = true;
+    let newOrder: Order;
+    try {
+      // Folio, secuencial SRI, clave de acceso, totales, stock, kardex y horno los calcula el servidor.
+      newOrder = await server.createOrder({
+        documentType,
+        items: cart.map((ci) => ({ productId: ci.productId, quantity: ci.quantity, note: ci.note })),
+        discountPercent,
+        serviceType,
+        tableNumber: serviceType === 'mesa' ? tableNumber : undefined,
+        customerId: selectedCustomerId || undefined,
+        customerName: customerName.trim() || undefined,
+        customerPhone: customerPhone.trim() || undefined,
+        deliveryAddress: serviceType === 'domicilio' ? deliveryAddress.trim() : undefined,
+        paymentMethod,
+        cashReceived: paymentMethod === 'efectivo' ? cashReceived : undefined,
       });
-
-      return {
-        ...prev,
-        products: updatedProducts,
-        orders: [newOrder, ...prev.orders],
-        kardex: [...newKardexEntries, ...prev.kardex],
-        nextFolio: prev.nextFolio + 1,
-        ovenAvailable: roundMoney(
-          Math.max(0, prev.ovenAvailable - totals.totalChickenUnits)
-        ),
-        config: {
-          ...prev.config,
-          emissionPoints: prev.config.emissionPoints.map((ep) =>
-            ep.id === activeEp?.id && reserved ? reserved.updatedPoint : ep
-          ),
-        },
-      };
-    });
+    } catch (err) {
+      showToast(errorMessage(err, 'No se pudo registrar la venta.'));
+      return;
+    } finally {
+      checkoutBusy.current = false;
+    }
 
     setCheckoutOpen(false);
     if (posState.config.register.autoPrintReceipt) {
@@ -383,7 +389,7 @@ export default function App() {
     showToast(
       `${
         documentType === '02' ? 'Nota de Venta' : 'Factura'
-      } ${invoiceNumber} cobrada y enviada a cocina.`
+      } ${newOrder.invoiceNumber} cobrada y enviada a cocina.`
     );
 
     if (documentType === '01' && posState.config.admin.autoSendSri) {
@@ -606,68 +612,25 @@ export default function App() {
     taxAmount: number;
     total: number;
   }) => {
-    const nowIso = new Date().toISOString();
-    const activeEp =
-      posState.config.emissionPoints.find((ep) => ep.active) ??
-      posState.config.emissionPoints[0];
-    const est = activeEp?.establishment ?? '001';
-    const pto = activeEp?.emissionPoint ?? '001';
-    const seriesPrefix = `${est}-${pto}-`;
-    const lastKnownNc = posState.creditNotes.reduce((maxSeq, cn) => {
-      if (!cn.creditNoteNumber.startsWith(seriesPrefix)) return maxSeq;
-      const num = parseInt(cn.creditNoteNumber.slice(seriesPrefix.length), 10);
-      return Number.isFinite(num) && num > maxSeq ? num : maxSeq;
-    }, 0);
-
-    const reserved = activeEp
-      ? reserveNextSequential(activeEp, '04', lastKnownNc)
-      : null;
-    const seq = reserved ? reserved.sequentialNumber : lastKnownNc + 1;
-    const creditNoteNumber = formatSriDocumentNumber(est, pto, seq, '04');
-    const accessKey = generateSriAccessKey(
-      nowIso,
-      posState.config.company.ruc,
-      creditNoteNumber,
-      posState.config.signature.environment,
-      '04'
+    // Devolución total: sin items (el servidor usa las cifras de la factura). Parcial: líneas y cantidades.
+    const order = payload.affectedOrder;
+    const isTotal = order.items.every((line) =>
+      payload.items.some((it) => it.cartItemId === line.cartItemId && it.quantity >= line.quantity)
     );
-
-    const newNc: CreditNote = {
-      id: `nc-${Date.now()}`,
-      creditNoteNumber,
-      accessKey,
-      sriStatus: 'pendiente',
-      createdAt: nowIso,
-      affectedOrderId: payload.affectedOrder.id,
-      affectedInvoiceNumber: payload.affectedOrder.invoiceNumber,
-      affectedInvoiceDate: payload.affectedOrder.createdAt,
-      customerIdentification:
-        payload.affectedOrder.customerIdentification || '9999999999999',
-      customerName: payload.affectedOrder.customerName || 'CONSUMIDOR FINAL',
-      customerEmail: payload.affectedOrder.customerEmail,
-      reason: payload.reason,
-      items: payload.items,
-      subtotalBeforeTax: payload.subtotalBeforeTax,
-      taxRate: payload.taxRate,
-      taxAmount: payload.taxAmount,
-      total: payload.total,
-    };
-
-    setPosState((prev) => ({
-      ...prev,
-      creditNotes: [newNc, ...prev.creditNotes],
-      orders: prev.orders.map((o) =>
-        o.id === payload.affectedOrder.id
-          ? { ...o, creditNoteId: newNc.id, creditNoteNumber: newNc.creditNoteNumber }
-          : o
-      ),
-      config: {
-        ...prev.config,
-        emissionPoints: prev.config.emissionPoints.map((ep) =>
-          ep.id === activeEp?.id && reserved ? reserved.updatedPoint : ep
-        ),
-      },
-    }));
+    let newNc: CreditNote;
+    try {
+      newNc = await server.createCreditNote({
+        orderId: order.id,
+        reason: payload.reason,
+        items: isTotal
+          ? undefined
+          : payload.items.map((it) => ({ cartItemId: it.cartItemId, quantity: it.quantity })),
+      });
+    } catch (err) {
+      showToast(errorMessage(err, 'No se pudo emitir la Nota de Crédito.'));
+      return;
+    }
+    const creditNoteNumber = newNc.creditNoteNumber;
 
     try {
       const res = await emitNotaCreditoToSri({
@@ -1047,181 +1010,67 @@ export default function App() {
     }));
   };
 
-  const handleOpenRegister = (
-    openingAmount: number,
-    note: string,
-    openedBy?: string
-  ) => {
-    const nowIso = new Date().toISOString();
-    const seqNum = posState.nextShiftSeq ?? posState.shiftClosures.length + 1;
-    const shiftNumber = `T-${String(seqNum).padStart(3, '0')}`;
-    const opener = openedBy?.trim() || activeUser?.name || 'Cajero';
-    const openingMov = {
-      id: `cm-${Date.now()}`,
-      createdAt: nowIso,
-      type: 'apertura' as const,
-      amount: roundMoney(openingAmount),
-      reason: note,
-      userName: opener,
-    };
-    const nextShift: CashShift = {
-      id: `shift-${Date.now()}`,
-      shiftNumber,
-      status: 'open',
-      openedAt: nowIso,
-      openedBy: opener,
-      openedById: activeUser?.id,
-      openingCash: roundMoney(openingAmount),
-      openingNote: note,
-      movements: [openingMov],
-    };
-
-    setPosState((prev) => ({
-      ...prev,
-      registerOpen: true,
-      registerOpenedAt: nowIso,
-      openingFloat: roundMoney(openingAmount),
-      currentShift: nextShift,
-      nextShiftSeq: seqNum + 1,
-      cashMovements: [openingMov, ...prev.cashMovements],
-    }));
-    showToast(`Turno ${shiftNumber} abierto correctamente.`);
+  const handleOpenRegister = async (openingAmount: number, note: string) => {
+    try {
+      const shift = await server.openShift({ openingCash: roundMoney(openingAmount), note });
+      showToast(`Turno ${shift.shiftNumber} abierto correctamente.`);
+    } catch (err) {
+      showToast(errorMessage(err, 'No se pudo abrir el turno.'));
+    }
   };
 
-  const handleAddCashMovement = (
+  const handleAddCashMovement = async (
     type: Extract<CashMovementType, 'ingreso' | 'retiro' | 'deposito_banco'>,
     amount: number,
     reason: string
   ) => {
-    const movement = {
-      id: `cm-${Date.now()}`,
-      createdAt: new Date().toISOString(),
-      type,
-      amount: roundMoney(amount),
-      reason,
-      userName: activeUser?.name ?? 'Cajero',
-    };
-    setPosState((prev) => {
-      const current = prev.currentShift ?? activeShift;
-      return {
-        ...prev,
-        currentShift: {
-          ...current,
-          movements: [...(current.movements || []), movement],
-        },
-        cashMovements: [movement, ...prev.cashMovements],
-      };
-    });
-    const label =
-      type === 'deposito_banco'
-        ? 'depósito bancario'
-        : type === 'retiro'
-        ? 'retiro'
-        : 'ingreso';
-    showToast(`Movimiento de ${label} registrado en caja.`);
+    try {
+      await server.addCashMovement(activeShift.id, { type, amount: roundMoney(amount), reason });
+      const label =
+        type === 'deposito_banco'
+          ? 'depósito bancario'
+          : type === 'retiro'
+          ? 'retiro'
+          : 'ingreso';
+      showToast(`Movimiento de ${label} registrado en caja.`);
+    } catch (err) {
+      showToast(errorMessage(err, 'No se pudo registrar el movimiento.'));
+    }
   };
 
-  const handleRemoveCashMovement = (movementId: string) => {
-    setPosState((prev) => {
-      const current = prev.currentShift ?? activeShift;
-      return {
-        ...prev,
-        currentShift: {
-          ...current,
-          movements: (current.movements || []).filter((m) => m.id !== movementId),
-        },
-        cashMovements: prev.cashMovements.filter((m) => m.id !== movementId),
-      };
-    });
-    showToast('Movimiento eliminado del turno.');
+  const handleRemoveCashMovement = async (movementId: string) => {
+    try {
+      await server.removeCashMovement(activeShift.id, movementId);
+      showToast('Movimiento eliminado del turno.');
+    } catch (err) {
+      showToast(errorMessage(err, 'No se pudo eliminar el movimiento.'));
+    }
   };
 
-  const handleRegisterShiftClosure = (payload: CloseShiftPayload): ShiftClosure | null => {
-    const closedAt = new Date().toISOString();
-    const shiftSnapshot: CashShift = {
-      ...activeShift,
-      closedAt: payload.closeRegister ? closedAt : undefined,
-    };
-    const { summary } = computeShiftSummary(
-      shiftSnapshot,
-      posState.orders,
-      posState.purchases
-    );
-    const countedCash = roundMoney(payload.countedCash);
-    const discrepancy = calculateCashDiscrepancy(summary.expectedCash, countedCash);
-    const transferDiff = roundMoney(payload.actualTransferCounted - summary.expectedTransfer);
-    const cardDiff = roundMoney(payload.actualCardCounted - summary.expectedCard);
-    const countedTotal = roundMoney(
-      countedCash + payload.actualTransferCounted + payload.actualCardCounted
-    );
-    const totalDiff = roundMoney(countedTotal - summary.expectedTotal);
-
-    const closure: ShiftClosure = {
-      id: `shift-${Date.now()}`,
-      shiftNumber: activeShift.shiftNumber,
-      openedAt: activeShift.openedAt,
-      openedBy: activeShift.openedBy,
-      closedAt,
-      cashierName: payload.closedBy || activeUser?.name,
-      closedBy: payload.closedBy || activeUser?.name,
-      openingFloat: summary.openingCash,
-      cashSales: summary.cashSales,
-      cardSales: summary.cardSales,
-      transferSales: summary.transferSales,
-      totalSales: summary.grossSales,
-      completedOrders: summary.invoicesCount,
-      chickensSold: summary.chickensSold,
-      expectedCash: summary.expectedCash,
-      countedCash,
-      difference: discrepancy.difference,
-      expectedTransfer: summary.expectedTransfer,
-      actualTransferCounted: roundMoney(payload.actualTransferCounted),
-      transferDiscrepancy: transferDiff,
-      expectedCard: summary.expectedCard,
-      actualCardCounted: roundMoney(payload.actualCardCounted),
-      cardDiscrepancy: cardDiff,
-      totalDiscrepancy: totalDiff,
-      closingDenominations: payload.closingDenominations,
-      notes: payload.notes,
-      closingSummary: summary,
-      movements: activeShift.movements,
-      status:
-        Math.abs(totalDiff) < 0.01 && discrepancy.status === 'cuadrado'
-          ? 'cuadrado'
-          : totalDiff > 0
-          ? 'sobrante'
-          : 'faltante',
-    };
-
-    setPosState((prev) => ({
-      ...prev,
-      registerOpen: payload.closeRegister ? false : prev.registerOpen,
-      currentShift: payload.closeRegister
-        ? {
-            ...activeShift,
-            status: 'closed',
-            closedAt,
-            closedBy: closure.closedBy,
-            notes: payload.notes,
-            actualCashCounted: countedCash,
-            actualTransferCounted: closure.actualTransferCounted,
-            actualCardCounted: closure.actualCardCounted,
-            discrepancy: discrepancy.difference,
-            transferDiscrepancy: transferDiff,
-            cardDiscrepancy: cardDiff,
-            totalDiscrepancy: totalDiff,
-            closingDenominations: payload.closingDenominations,
-            closingSummary: summary,
-          }
-        : prev.currentShift,
-      shiftClosures: [closure, ...prev.shiftClosures],
-    }));
-    showToast(
-      payload.closeRegister
-        ? `Caja ${activeShift.shiftNumber} cerrada y acta registrada.`
-        : `Corte parcial ${activeShift.shiftNumber} registrado.`
-    );
-    return closure;
+  const handleRegisterShiftClosure = async (
+    payload: CloseShiftPayload
+  ): Promise<ShiftClosure | null> => {
+    try {
+      // Totales esperados, diferencias y acta los calcula el servidor con las ventas del turno.
+      const { closure } = await server.closeShift(activeShift.id, {
+        countedCash: roundMoney(payload.countedCash),
+        actualTransferCounted: roundMoney(payload.actualTransferCounted),
+        actualCardCounted: roundMoney(payload.actualCardCounted),
+        closedBy: payload.closedBy || activeUser?.name,
+        notes: payload.notes,
+        closingDenominations: payload.closingDenominations,
+        closeRegister: payload.closeRegister,
+      });
+      showToast(
+        payload.closeRegister
+          ? `Caja ${closure.shiftNumber} cerrada y acta registrada.`
+          : `Corte parcial ${closure.shiftNumber} registrado.`
+      );
+      return closure;
+    } catch (err) {
+      showToast(errorMessage(err, 'No se pudo registrar el cierre.'));
+      return null;
+    }
   };
 
   // Config updates & DB operations
@@ -1259,7 +1108,26 @@ export default function App() {
         branchName={posState.config.company.branchName}
         registerName={posState.config.register.registerName}
         onOpenShiftClose={() => setShiftModalOpen(true)}
+        userName={activeUser.name}
+        userRole={session.user.role}
+        onLogout={onLogout}
       />
+
+      {showImportBanner && (
+        <div className="bg-[#FFF3EC] border-b border-[#FED7AA] px-4 sm:px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <p className="text-xs text-[#9A3412]">
+            Este navegador tiene datos de la versión anterior (guardados localmente) y el servidor aún no tiene ventas.
+          </p>
+          <button
+            type="button"
+            onClick={() => void handleImportLegacy()}
+            disabled={importing}
+            className="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold text-white bg-[#F26B21] hover:bg-[#EA580C] disabled:opacity-60 rounded-xl cursor-pointer"
+          >
+            {importing ? 'Importando…' : 'Importar datos de este navegador'}
+          </button>
+        </div>
+      )}
 
       <div className="flex-1">
         {activeTab === 'dashboard' && (
@@ -1458,13 +1326,14 @@ export default function App() {
             onSelectTab={setActiveTab}
             onUpdateConfig={handleUpdateConfig}
             onImportBackup={(imported) => {
-              setPosState({ ...imported, version: 3 });
-              showToast('Respaldo importado y aplicado.');
+              // Solo se admite en un servidor sin ventas (POST /api/import responde 409 si ya hay datos).
+              void handleImportLegacy({ ...imported, version: 3 });
             }}
             onResetDatabase={() => {
-              setPosState(clearPosState());
               handleClearCart();
-              showToast('Base de datos local restablecida.');
+              showToast(
+                'Los datos están en el servidor compartido: el restablecimiento desde el navegador no está disponible.'
+              );
             }}
           />
         )}

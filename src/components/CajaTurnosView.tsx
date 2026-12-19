@@ -68,7 +68,7 @@ interface CajaTurnosViewProps {
     reason: string
   ) => void;
   onRemoveCashMovement: (movementId: string) => void;
-  onCloseRegister: (payload: CloseShiftPayload) => ShiftClosure | null;
+  onCloseRegister: (payload: CloseShiftPayload) => ShiftClosure | null | Promise<ShiftClosure | null>;
 }
 
 const emptyDenoms = (): Record<string, number> => {
@@ -231,7 +231,7 @@ export function CajaTurnosView({
     setMovReason('');
   };
 
-  const handleCloseSubmit = (e: React.FormEvent) => {
+  const handleCloseSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setCloseError('');
     if (!isSquare && !closeNotes.trim()) {
@@ -252,7 +252,7 @@ export function CajaTurnosView({
       return;
     }
 
-    const closure = onCloseRegister({
+    const closure = await onCloseRegister({
       countedCash,
       actualTransferCounted: countedTransfer,
       actualCardCounted: countedCard,

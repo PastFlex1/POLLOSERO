@@ -13,6 +13,7 @@ import {
   FolderTree,
   History,
   LayoutDashboard,
+  LogOut,
   Menu,
   Percent,
   Printer,
@@ -42,6 +43,9 @@ interface TopBarProps {
   branchName: string;
   registerName: string;
   onOpenShiftClose: () => void;
+  userName?: string;
+  userRole?: string;
+  onLogout?: () => void;
 }
 
 interface NavGroup {
@@ -66,6 +70,9 @@ export function TopBar({
   branchName,
   registerName,
   onOpenShiftClose,
+  userName,
+  userRole,
+  onLogout,
 }: TopBarProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
 
@@ -218,6 +225,19 @@ export function TopBar({
               <span className="sm:hidden">{registerOpen ? 'Abierta' : 'Cerrada'}</span>
               <span className="hidden sm:inline">{registerOpen ? 'Caja abierta' : 'Caja cerrada'}</span>
             </button>
+
+            {onLogout && (
+              <button
+                type="button"
+                onClick={onLogout}
+                title={userName ? `Cerrar sesión de ${userName}${userRole ? ` (${userRole})` : ''}` : 'Cerrar sesión'}
+                aria-label="Cerrar sesión"
+                className="inline-flex items-center gap-1.5 px-2 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-white bg-white/15 hover:bg-white/25 rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                <span className="hidden lg:inline max-w-[10rem] truncate">{userName ?? 'Salir'}</span>
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -319,6 +339,19 @@ export function TopBar({
                 <Calculator className="w-4 h-4" aria-hidden="true" />
                 <span>Arqueo / Corte de Caja</span>
               </button>
+              {onLogout && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDrawerOpen(false);
+                    onLogout();
+                  }}
+                  className="mt-2 w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 text-xs font-bold text-[#374151] bg-white border border-[#D1D5DB] hover:bg-[#F3F4F6] rounded-xl transition-colors cursor-pointer"
+                >
+                  <LogOut className="w-4 h-4" aria-hidden="true" />
+                  <span>Cerrar sesión{userName ? ` · ${userName}` : ''}</span>
+                </button>
+              )}
             </div>
           </aside>
         </div>
