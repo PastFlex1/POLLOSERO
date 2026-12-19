@@ -88,6 +88,8 @@ export function createDocsRouter(db: DatabaseSync): Router {
         orders: entitiesSince(db, 'orders', since),
         creditNotes: entitiesSince(db, 'credit_notes', since),
         shifts: entitiesSince(db, 'shifts', since),
+        shiftClosures: entitiesSince(db, 'shift_closures', since),
+        kardex: entitiesSince(db, 'kardex', since),
       });
     } finally {
       db.exec('COMMIT');

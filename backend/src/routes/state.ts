@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { createInitialPosState } from '../../../src/data/seedData';
 import type { PosState } from '../../../src/types/pos';
 import { requireAuth } from '../auth/middleware.ts';
-import { currentCursor, getDoc, redactDoc } from '../db/docs.ts';
+import { currentCursor, docRevs, getDoc, redactDoc } from '../db/docs.ts';
 
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -89,7 +89,7 @@ export function createStateRouter(db: DatabaseSync): Router {
   router.get('/api/state', requireAuth(db), (_req, res) => {
     db.exec('BEGIN');
     try {
-      res.json({ cursor: currentCursor(db), state: buildState(db) });
+      res.json({ cursor: currentCursor(db), revs: docRevs(db), state: buildState(db) });
     } finally {
       db.exec('COMMIT');
     }

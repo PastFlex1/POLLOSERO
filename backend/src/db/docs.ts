@@ -97,7 +97,19 @@ export function docsSince(db: DatabaseSync, since: number): Record<string, { rev
   return out;
 }
 
-export function entitiesSince(db: DatabaseSync, table: 'orders' | 'credit_notes' | 'shifts', since: number): unknown[] {
+/** Revisión actual de cada documento (0 si nunca se escribió). */
+export function docRevs(db: DatabaseSync): Record<DocName, number> {
+  const out = Object.fromEntries(DOC_NAMES.map((n) => [n, 0])) as Record<DocName, number>;
+  const rows = db.prepare('SELECT name, rev FROM docs').all() as { name: string; rev: number }[];
+  for (const r of rows) if (isDocName(r.name)) out[r.name] = r.rev;
+  return out;
+}
+
+export function entitiesSince(
+  db: DatabaseSync,
+  table: 'orders' | 'credit_notes' | 'shifts' | 'kardex' | 'shift_closures',
+  since: number,
+): unknown[] {
   const rows = db
     .prepare(`SELECT json FROM ${table} WHERE change_seq > ? ORDER BY change_seq, rowid`)
     .all(since) as { json: string }[];

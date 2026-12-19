@@ -6,6 +6,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { createAuthRouter } from './routes/auth.ts';
 import { createDocsRouter } from './routes/docs.ts';
 import { createImportRouter, importBodyParser } from './routes/import.ts';
+import { createKardexRouter } from './routes/kardex.ts';
 import { createOrdersRouter } from './routes/orders.ts';
 import { createShiftsRouter } from './routes/shifts.ts';
 import { createStateRouter } from './routes/state.ts';
@@ -24,6 +25,7 @@ export function createApp(
   app.use(createAuthRouter(db));
   app.use(createDocsRouter(db));
   app.use(createOrdersRouter(db));
+  app.use(createKardexRouter(db));
   app.use(createShiftsRouter(db));
   app.use(createStateRouter(db));
   app.use(createImportRouter(db));

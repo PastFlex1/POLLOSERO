@@ -122,6 +122,12 @@ const MIGRATIONS: string[] = [
   CREATE INDEX idx_credit_notes_change_seq ON credit_notes(change_seq);
   CREATE INDEX idx_shifts_change_seq ON shifts(change_seq);
   `,
+  `
+  ALTER TABLE kardex ADD COLUMN change_seq INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE shift_closures ADD COLUMN change_seq INTEGER NOT NULL DEFAULT 0;
+  CREATE INDEX idx_kardex_change_seq ON kardex(change_seq);
+  CREATE INDEX idx_shift_closures_change_seq ON shift_closures(change_seq);
+  `,
 ];
 
 export function migrate(db: DatabaseSync): void {

@@ -370,9 +370,11 @@ export function createOrder(db: DatabaseSync, rawInput: unknown, _user: SessionU
     );
     for (const ci of cart) insItem.run(order.id, ci.productId, ci.quantity, ci.unitPrice, JSON.stringify(ci));
     const insKdx = db.prepare(
-      'INSERT INTO kardex (product_id, type, quantity, reference, created_at, json) VALUES (?, ?, ?, ?, ?, ?)',
+      'INSERT INTO kardex (product_id, type, quantity, reference, created_at, json, change_seq) VALUES (?, ?, ?, ?, ?, ?, ?)',
     );
-    for (const k of kardex) insKdx.run(k.productId, k.type, k.qtyOut, k.reference, k.createdAt, JSON.stringify(k));
+    for (const k of kardex) {
+      insKdx.run(k.productId, k.type, k.qtyOut, k.reference, k.createdAt, JSON.stringify(k), nextCounter(db, 'change_seq'));
+    }
 
     return order;
   });

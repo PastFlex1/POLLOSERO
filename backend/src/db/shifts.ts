@@ -279,11 +279,12 @@ export function closeShift(
             : 'faltante',
     };
     const storedClosure = JSON.parse(JSON.stringify(closure)) as ShiftClosure;
-    db.prepare('INSERT INTO shift_closures (id, shift_id, closed_at, json) VALUES (?, ?, ?, ?)').run(
+    db.prepare('INSERT INTO shift_closures (id, shift_id, closed_at, json, change_seq) VALUES (?, ?, ?, ?, ?)').run(
       closure.id,
       shift.id,
       closedAt,
       JSON.stringify(storedClosure),
+      nextCounter(db, 'change_seq'),
     );
 
     let out = shift;

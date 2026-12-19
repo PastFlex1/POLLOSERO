@@ -113,14 +113,14 @@ test('roles de escritura por documento', async () => {
 test('sync: since=cursor actual devuelve vacío; since=0 devuelve docs', async () => {
   await withServer(async ({ base, caja }) => {
     const empty = (await (await sync(base, caja)).json()) as any;
-    assert.deepEqual(empty, { cursor: 0, docs: {}, orders: [], creditNotes: [], shifts: [] });
+    assert.deepEqual(empty, { cursor: 0, docs: {}, orders: [], creditNotes: [], shifts: [], shiftClosures: [], kardex: [] });
     await put(base, caja, 'customers', [1], 0);
     await put(base, caja, 'oven', [2], 0);
     const all = (await (await sync(base, caja, '?since=0')).json()) as any;
     assert.equal(all.cursor, 2);
     assert.deepEqual(all.docs, { customers: { rev: 1, value: [1] }, oven: { rev: 1, value: [2] } });
     const none = (await (await sync(base, caja, `?since=${all.cursor}`)).json()) as any;
-    assert.deepEqual(none, { cursor: 2, docs: {}, orders: [], creditNotes: [], shifts: [] });
+    assert.deepEqual(none, { cursor: 2, docs: {}, orders: [], creditNotes: [], shifts: [], shiftClosures: [], kardex: [] });
     await put(base, caja, 'customers', [1, 3], 1);
     const delta = (await (await sync(base, caja, '?since=2')).json()) as any;
     assert.equal(delta.cursor, 3);
