@@ -3,6 +3,7 @@ import {
   CreditCard,
   Database,
   Download,
+  KeyRound,
   FileKey2,
   Mail,
   Percent,
@@ -16,6 +17,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useState } from 'react';
+import { apiFetch } from '../api/client';
 import {
   ActiveTab,
   AppUser,
@@ -65,6 +67,96 @@ const CONFIG_NAV: { id: ConfigTab; label: string; icon: typeof Building2 }[] = [
   { id: 'config_sqlite', label: 'Base de Datos (SQLite3)', icon: Database },
 ];
 
+/** Panel para que el Administrador asigne o cambie el PIN (4 a 8 dígitos) de un usuario. */
+function PinAssigner({ user, onClose }: { user: AppUser; onClose: () => void }) {
+  const [pin, setPin] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!/^\d{4,8}$/.test(pin)) {
+      setMessage({ ok: false, text: 'El PIN debe tener entre 4 y 8 dígitos numéricos.' });
+      return;
+    }
+    if (pin !== confirm) {
+      setMessage({ ok: false, text: 'La confirmación no coincide con el PIN.' });
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await apiFetch(`/api/users/${encodeURIComponent(user.id)}/pin`, {
+        method: 'POST',
+        body: JSON.stringify({ pin }),
+      });
+      if (res.ok) {
+        setMessage({ ok: true, text: `PIN de ${user.name} actualizado.` });
+        setPin('');
+        setConfirm('');
+      } else if (res.status === 400) {
+        setMessage({ ok: false, text: 'PIN no válido: use entre 4 y 8 dígitos.' });
+      } else if (res.status === 403) {
+        setMessage({ ok: false, text: 'Solo el Administrador puede asignar PIN.' });
+      } else if (res.status === 404) {
+        setMessage({ ok: false, text: 'El usuario aún no existe en el servidor. Espere unos segundos o recargue e intente de nuevo.' });
+      } else if (res.status !== 401) {
+        setMessage({ ok: false, text: 'No se pudo asignar el PIN. Intente de nuevo.' });
+      }
+    } catch {
+      setMessage({ ok: false, text: 'No se pudo conectar con el servidor.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="w-full sm:basis-full bg-[#F9FAFB] border border-[#E5E7EB] rounded-lg p-3 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+      <div className="sm:col-span-4">
+        <label className="block text-xs font-semibold text-[#4B5563] mb-1">PIN (4 a 8 dígitos)</label>
+        <input
+          type="password"
+          inputMode="numeric"
+          autoComplete="new-password"
+          maxLength={8}
+          value={pin}
+          onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+          className="w-full px-3 py-2 text-sm border border-[#D1D5DB] rounded-lg"
+        />
+      </div>
+      <div className="sm:col-span-4">
+        <label className="block text-xs font-semibold text-[#4B5563] mb-1">Confirmar PIN</label>
+        <input
+          type="password"
+          inputMode="numeric"
+          autoComplete="new-password"
+          maxLength={8}
+          value={confirm}
+          onChange={(e) => setConfirm(e.target.value.replace(/\D/g, ''))}
+          className="w-full px-3 py-2 text-sm border border-[#D1D5DB] rounded-lg"
+        />
+      </div>
+      <div className="sm:col-span-4 flex gap-2">
+        <button
+          type="submit"
+          disabled={busy}
+          className="flex-1 py-2 px-3 text-xs font-semibold text-white bg-[#F26B21] hover:bg-[#EA580C] disabled:opacity-60 rounded-lg cursor-pointer"
+        >
+          Guardar PIN
+        </button>
+        <button type="button" onClick={onClose} className="py-2 px-3 text-xs font-semibold text-[#374151] bg-[#F3F4F6] rounded-lg cursor-pointer">
+          Cerrar
+        </button>
+      </div>
+      {message && (
+        <p role="status" className={`sm:col-span-12 text-xs font-semibold ${message.ok ? 'text-[#15803D]' : 'text-[#B91C1C]'}`}>
+          {message.text}
+        </p>
+      )}
+    </form>
+  );
+}
+
 export function SettingsModules({
   activeTab,
   state,
@@ -79,6 +171,7 @@ export function SettingsModules({
   const [newUserHandle, setNewUserHandle] = useState('');
   const [newUserEmail, setNewUserEmail] = useState('');
   const [newUserRole, setNewUserRole] = useState<AppUser['role']>('Cajero');
+  const [pinUserId, setPinUserId] = useState<string | null>(null);
 
   const [dbMessage, setDbMessage] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
@@ -420,7 +513,7 @@ export function SettingsModules({
                   return (
                     <div
                       key={u.id}
-                      className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white"
+                      className="px-4 py-3 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 bg-white"
                     >
                       <div>
                         <p className="text-sm font-bold text-[#18181B]">
@@ -434,6 +527,14 @@ export function SettingsModules({
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setPinUserId(pinUserId === u.id ? null : u.id)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg cursor-pointer bg-[#F3F4F6] text-[#374151] hover:bg-[#E5E7EB]"
+                        >
+                          <KeyRound className="w-3.5 h-3.5" />
+                          <span>Asignar PIN</span>
+                        </button>
                         <button
                           type="button"
                           onClick={() =>
@@ -454,6 +555,7 @@ export function SettingsModules({
                           {isCurrent ? 'En turno' : 'Usar turno'}
                         </button>
                       </div>
+                      {pinUserId === u.id && <PinAssigner user={u} onClose={() => setPinUserId(null)} />}
                     </div>
                   );
                 })}
