@@ -92,6 +92,33 @@ test('validateCheckout enforces delivery info, stock availability, and sufficien
 
   assert.equal(validPickup.valid, true);
   assert.equal(validPickup.errors.length, 0);
+
+  const missingTransferDetails = validateCheckout({
+    items: sampleCart,
+    serviceType: 'para_llevar',
+    customerName: 'Ana',
+    deliveryAddress: '',
+    paymentMethod: 'transferencia',
+    cashReceived: 0,
+    discountPercent: 0,
+    availableChickens: 5,
+  });
+  assert.equal(missingTransferDetails.valid, false);
+  assert.equal(missingTransferDetails.errors.length, 2);
+
+  const validTransfer = validateCheckout({
+    items: sampleCart,
+    serviceType: 'para_llevar',
+    customerName: 'Ana',
+    deliveryAddress: '',
+    paymentMethod: 'transferencia',
+    paymentBank: 'Banco Pichincha',
+    paymentReference: 'TRF-90281',
+    cashReceived: 0,
+    discountPercent: 0,
+    availableChickens: 5,
+  });
+  assert.equal(validTransfer.valid, true);
 });
 
 test('validateNewProduct rejects empty names and invalid prices', () => {

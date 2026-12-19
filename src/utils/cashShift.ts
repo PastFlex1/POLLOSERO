@@ -142,11 +142,15 @@ export function computeShiftSummary(
         transferEff = total;
       }
 
+      const bankRef = [o.paymentBank, o.paymentReference ? `#${o.paymentReference}` : '']
+        .filter(Boolean)
+        .join(' · ');
+
       tx.push({
         id: `sale-${o.id}`,
         date: o.createdAt,
         kind: 'venta',
-        label: `${o.invoiceNumber || `#${o.folio}`} · ${o.customerName}`,
+        label: `${o.invoiceNumber || `#${o.folio}`} · ${o.customerName}${bankRef ? ` · ${bankRef}` : ''}`,
         method:
           o.paymentMethod === 'efectivo'
             ? 'Efectivo'

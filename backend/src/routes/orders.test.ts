@@ -243,6 +243,31 @@ test('createOrder sin pricesIncludeTax definido desglosa el IVA 15% sin aumentar
   assert.equal(o.taxAmount, 2.61);
 });
 
+test('transferencia exige banco y numero de comprobante en factura y nota de venta', () => {
+  const db = memDb();
+  assert.throws(
+    () => createOrder(db, baseInput({ paymentMethod: 'transferencia' }), ADMIN),
+    (e: any) => e instanceof OrderError && e.status === 400,
+  );
+  assert.throws(
+    () => createOrder(db, baseInput({ paymentMethod: 'transferencia', paymentBank: 'Banco Pichincha' }), ADMIN),
+    (e: any) => e instanceof OrderError && e.status === 400,
+  );
+  const tr = createOrder(
+    db,
+    baseInput({
+      documentType: '02',
+      paymentMethod: 'transferencia',
+      paymentBank: 'Deuna! (Banco Pichincha)',
+      paymentReference: 'DN-884120',
+    }),
+    ADMIN,
+  );
+  assert.equal(tr.paymentBank, 'Deuna! (Banco Pichincha)');
+  assert.equal(tr.paymentReference, 'DN-884120');
+  assert.equal(tr.documentType, '02');
+});
+
 test('piso del secuencial: config sequentials y, sin contador aún, números ya presentes en orders', () => {
   const cfg = structuredClone(CONFIG) as any;
   cfg.emissionPoints[1].sequentials = { '01': 41 };

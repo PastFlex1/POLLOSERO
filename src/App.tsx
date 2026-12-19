@@ -356,10 +356,14 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
   const handleConfirmPayment = async ({
     paymentMethod,
     documentType = '01',
+    paymentBank,
+    paymentReference,
     cashReceived,
   }: {
     paymentMethod: PaymentMethod;
     documentType?: '01' | '02';
+    paymentBank?: string;
+    paymentReference?: string;
     cashReceived?: number;
     changeGiven?: number;
   }) => {
@@ -379,6 +383,8 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
         customerPhone: customerPhone.trim() || undefined,
         deliveryAddress: serviceType === 'domicilio' ? deliveryAddress.trim() : undefined,
         paymentMethod,
+        paymentBank,
+        paymentReference,
         cashReceived: paymentMethod === 'efectivo' ? cashReceived : undefined,
       });
     } catch (err) {

@@ -63,6 +63,8 @@ export interface NewOrderInput {
   customerPhone?: string;
   deliveryAddress?: string;
   paymentMethod: PaymentMethod;
+  paymentBank?: string;
+  paymentReference?: string;
   cashReceived?: number;
 }
 
@@ -121,6 +123,8 @@ function parseOrderInput(raw: unknown): NewOrderInput {
     discountPercent: discount,
     serviceType: serviceType as ServiceType,
     paymentMethod: paymentMethod as PaymentMethod,
+    paymentBank: optString(raw, 'paymentBank')?.trim() || undefined,
+    paymentReference: optString(raw, 'paymentReference')?.trim() || undefined,
     tableNumber: typeof tableNumber === 'number' ? tableNumber : undefined,
     cashReceived: typeof cashReceived === 'number' ? cashReceived : undefined,
     customerId: optString(raw, 'customerId'),
@@ -286,6 +290,15 @@ export function createOrder(db: DatabaseSync, rawInput: unknown, _user: SessionU
       changeGiven = change.change;
     }
 
+    if (input.paymentMethod === 'transferencia') {
+      if (!input.paymentBank?.trim()) {
+        throw new OrderError(400, 'Selecciona el banco o plataforma de la transferencia.');
+      }
+      if (!input.paymentReference?.trim()) {
+        throw new OrderError(400, 'Ingresa el número de comprobante de la transferencia.');
+      }
+    }
+
     const maxFolio = (db.prepare('SELECT MAX(folio) AS m FROM orders').get() as { m: number | null }).m ?? 0;
     const folio = nextCounter(db, 'folio', maxFolio);
     const { est, pto, seq } = reserveSequential(db, config, input.documentType);
@@ -327,6 +340,8 @@ export function createOrder(db: DatabaseSync, rawInput: unknown, _user: SessionU
       total: tax.grandTotal,
       totalChickenUnits: totals.totalChickenUnits,
       paymentMethod: input.paymentMethod,
+      paymentBank: input.paymentBank?.trim() || undefined,
+      paymentReference: input.paymentReference?.trim() || undefined,
       cashReceived,
       changeGiven,
       status: 'preparando',

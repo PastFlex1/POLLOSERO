@@ -42,6 +42,8 @@ export interface NewOrderInput {
   customerPhone?: string;
   deliveryAddress?: string;
   paymentMethod: PaymentMethod;
+  paymentBank?: string;
+  paymentReference?: string;
   cashReceived?: number;
 }
 

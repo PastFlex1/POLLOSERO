@@ -179,6 +179,22 @@ export function ReceiptModal({ order, config, onClose }: ReceiptModalProps) {
                 {formatCurrency(order.cashReceived ?? order.total)}
               </span>
             </div>
+            {order.paymentBank && (
+              <div className="flex justify-between gap-4 text-[11px] text-[#57534E]">
+                <span>Banco / Entidad:</span>
+                <span className="text-right font-medium text-[#18181B]">
+                  {order.paymentBank}
+                </span>
+              </div>
+            )}
+            {order.paymentReference && (
+              <div className="flex justify-between gap-4 text-[11px] text-[#57534E]">
+                <span>Nro. Comprobante:</span>
+                <span className="text-right font-mono font-semibold text-[#18181B]">
+                  {order.paymentReference}
+                </span>
+              </div>
+            )}
             {order.paymentMethod === 'efectivo' && (
               <div className="flex justify-between font-semibold">
                 <span>Cambio</span>

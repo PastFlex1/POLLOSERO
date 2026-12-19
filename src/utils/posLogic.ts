@@ -168,6 +168,8 @@ export interface CheckoutInput {
   customerName: string;
   deliveryAddress: string;
   paymentMethod: PaymentMethod;
+  paymentBank?: string;
+  paymentReference?: string;
   cashReceived: number;
   discountPercent: number;
   availableChickens: number;
@@ -216,6 +218,15 @@ export function validateCheckout(input: CheckoutInput): ValidationResult {
       errors.push(
         `El efectivo recibido es insuficiente. Faltan ${formatCurrency(changeCheck.shortfall)}.`
       );
+    }
+  }
+
+  if (input.paymentMethod === 'transferencia') {
+    if (!input.paymentBank?.trim()) {
+      errors.push('Selecciona el banco o plataforma de la transferencia.');
+    }
+    if (!input.paymentReference?.trim()) {
+      errors.push('Ingresa el número de comprobante de la transferencia.');
     }
   }
 

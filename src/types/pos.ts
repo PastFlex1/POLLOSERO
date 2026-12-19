@@ -91,6 +91,8 @@ export interface Order {
   total: number;
   totalChickenUnits: number;
   paymentMethod: PaymentMethod;
+  paymentBank?: string;
+  paymentReference?: string;
   cashReceived?: number;
   changeGiven?: number;
   status: OrderStatus;

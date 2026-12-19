@@ -1,6 +1,10 @@
-import { Banknote, CreditCard, Smartphone, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Banknote, Building2, CreditCard, Plus, Smartphone, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { CartItem, PaymentMethod, ServiceType } from '../types/pos';
+import {
+  CARD_NETWORK_CHIPS,
+  useFinancialInstitutions,
+} from '../utils/financialInstitutions';
 import {
   calculateCartTotals,
   calculateChange,
@@ -8,6 +12,7 @@ import {
   formatCurrency,
   validateCheckout,
 } from '../utils/posLogic';
+import { CustomSelect } from './ui/CustomSelect';
 
 interface CheckoutModalProps {
   open: boolean;
@@ -26,6 +31,8 @@ interface CheckoutModalProps {
   onConfirmPayment: (payload: {
     paymentMethod: PaymentMethod;
     documentType: '01' | '02';
+    paymentBank?: string;
+    paymentReference?: string;
     cashReceived?: number;
     changeGiven?: number;
   }) => void;
@@ -37,8 +44,8 @@ const PAYMENT_OPTIONS: {
   icon: typeof Banknote;
 }[] = [
   { id: 'efectivo', label: 'Efectivo', icon: Banknote },
-  { id: 'tarjeta', label: 'Tarjeta', icon: CreditCard },
   { id: 'transferencia', label: 'Transferencia', icon: Smartphone },
+  { id: 'tarjeta', label: 'Tarjeta', icon: CreditCard },
 ];
 
 export function CheckoutModal({
@@ -61,15 +68,33 @@ export function CheckoutModal({
   const [documentType, setDocumentType] = useState<'01' | '02'>(defaultDocumentType);
   const effectiveTaxRate = documentType === '02' ? 0 : taxRate;
   const taxBreakdown = calculateInvoiceTax(totals.total, effectiveTaxRate, pricesIncludeTax);
+  const { institutions, addCustomInstitution } = useFinancialInstitutions();
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('efectivo');
   const [cashInput, setCashInput] = useState<string>('');
+  const [paymentBank, setPaymentBank] = useState<string>('');
+  const [paymentReference, setPaymentReference] = useState<string>('');
+  const [addingCustomBank, setAddingCustomBank] = useState(false);
+  const [customBankName, setCustomBankName] = useState('');
   const [errors, setErrors] = useState<string[]>([]);
+
+  const transferInstitutions = useMemo(
+    () => institutions.filter((inst) => inst.methods.includes('transfer')),
+    [institutions]
+  );
+  const featuredTransferBanks = useMemo(
+    () => transferInstitutions.filter((inst) => inst.featured).slice(0, 8),
+    [transferInstitutions]
+  );
 
   useEffect(() => {
     if (open) {
       setDocumentType(defaultDocumentType);
       setPaymentMethod('efectivo');
       setCashInput(taxBreakdown.grandTotal > 0 ? taxBreakdown.grandTotal.toFixed(2) : '');
+      setPaymentBank('');
+      setPaymentReference('');
+      setAddingCustomBank(false);
+      setCustomBankName('');
       setErrors([]);
     }
   }, [open, taxBreakdown.grandTotal, defaultDocumentType]);
@@ -95,6 +120,9 @@ export function CheckoutModal({
       customerName,
       deliveryAddress,
       paymentMethod,
+      paymentBank: paymentMethod === 'transferencia' ? paymentBank : paymentBank || undefined,
+      paymentReference:
+        paymentMethod === 'transferencia' ? paymentReference : paymentReference || undefined,
       cashReceived: parsedCash,
       discountPercent,
       availableChickens,
@@ -108,6 +136,11 @@ export function CheckoutModal({
     onConfirmPayment({
       paymentMethod,
       documentType,
+      paymentBank: paymentMethod !== 'efectivo' && paymentBank.trim() ? paymentBank.trim() : undefined,
+      paymentReference:
+        paymentMethod !== 'efectivo' && paymentReference.trim()
+          ? paymentReference.trim()
+          : undefined,
       cashReceived: paymentMethod === 'efectivo' ? parsedCash : undefined,
       changeGiven: paymentMethod === 'efectivo' ? changeResult.change : undefined,
     });
@@ -306,15 +339,171 @@ export function CheckoutModal({
           )}
 
           {paymentMethod === 'tarjeta' && (
-            <p className="text-xs text-[#57534E] bg-[#FAF9F7] border border-[#E5E2DC] rounded-lg p-3">
-              Verifica la aprobación en tu terminal bancaria antes de confirmar el cobro.
-            </p>
+            <div className="space-y-2.5 bg-[#FAF9F7] border border-[#E5E2DC] rounded-lg p-3.5">
+              <p className="text-xs text-[#57534E]">
+                Verifica la aprobación en tu terminal bancaria (Datafast / Medianet) antes de confirmar el cobro.
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {CARD_NETWORK_CHIPS.slice(0, 6).map((chip) => {
+                  const active = paymentBank === chip;
+                  return (
+                    <button
+                      key={chip}
+                      type="button"
+                      onClick={() => setPaymentBank(active ? '' : chip)}
+                      className={`px-2 py-1 text-[11px] font-semibold rounded-md border transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#1C1917] text-white border-[#1C1917]'
+                          : 'bg-white text-[#57534E] border-[#E5E2DC] hover:border-[#A8A29E]'
+                      }`}
+                    >
+                      {chip}
+                    </button>
+                  );
+                })}
+              </div>
+              <div>
+                <label
+                  htmlFor="checkout-card-reference"
+                  className="block text-[11px] font-semibold text-[#57534E] mb-1"
+                >
+                  Nro. de voucher / lote (opcional)
+                </label>
+                <input
+                  id="checkout-card-reference"
+                  type="text"
+                  value={paymentReference}
+                  onChange={(e) => setPaymentReference(e.target.value)}
+                  placeholder="Ej. Lote 004 · Aut. 849201"
+                  className="w-full px-3 py-2 text-xs font-mono bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] focus:outline-none focus:border-[#C2410C]"
+                />
+              </div>
+            </div>
           )}
 
           {paymentMethod === 'transferencia' && (
-            <p className="text-xs text-[#57534E] bg-[#FAF9F7] border border-[#E5E2DC] rounded-lg p-3">
-              Confirma la recepción de la transferencia bancaria o Deuna! por {formatCurrency(taxBreakdown.grandTotal)}.
-            </p>
+            <div className="space-y-3 bg-[#FAF9F7] border border-[#E5E2DC] rounded-lg p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#18181B] flex items-center gap-1.5">
+                  <Building2 className="w-3.5 h-3.5 text-[#C2410C]" aria-hidden="true" />
+                  <span>Banco o plataforma de transferencia *</span>
+                </span>
+                <span className="text-[11px] font-mono font-bold text-[#18181B]">
+                  {formatCurrency(taxBreakdown.grandTotal)}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {featuredTransferBanks.map((inst) => {
+                  const active = paymentBank === inst.name;
+                  return (
+                    <button
+                      key={inst.id}
+                      type="button"
+                      onClick={() => {
+                        setPaymentBank(inst.name);
+                        setErrors([]);
+                      }}
+                      className={`px-2.5 py-1 text-[11px] font-semibold rounded-md border transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#FFF3EC] border-[#F26B21] text-[#C2410C]'
+                          : 'bg-white border-[#E5E2DC] text-[#57534E] hover:border-[#A8A29E]'
+                      }`}
+                    >
+                      {inst.name}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="space-y-1.5">
+                <CustomSelect
+                  id="checkout-transfer-bank"
+                  ariaLabel="Banco o cooperativa de la transferencia"
+                  size="sm"
+                  searchable
+                  searchPlaceholder="Buscar banco, cooperativa, Deuna!, Peigo..."
+                  placeholder="Elegir banco, cooperativa o billetera..."
+                  value={paymentBank}
+                  onChange={(val) => {
+                    setPaymentBank(val);
+                    setErrors([]);
+                  }}
+                  options={transferInstitutions.map((inst) => ({
+                    value: inst.name,
+                    label: inst.name,
+                    sublabel: inst.categoryLabel,
+                    badge: inst.featured ? 'Popular' : undefined,
+                  }))}
+                />
+
+                {!addingCustomBank ? (
+                  <button
+                    type="button"
+                    onClick={() => setAddingCustomBank(true)}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#C2410C] hover:underline cursor-pointer"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>¿No está en la lista? Agregar entidad financiera</span>
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-1.5 pt-1">
+                    <input
+                      type="text"
+                      value={customBankName}
+                      onChange={(e) => setCustomBankName(e.target.value)}
+                      placeholder="Nombre del banco o cooperativa"
+                      className="flex-1 px-2.5 py-1.5 text-xs bg-white border border-[#D6D3CD] rounded-lg focus:outline-none focus:border-[#C2410C]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const saved = addCustomInstitution(customBankName);
+                        if (saved) {
+                          setPaymentBank(saved);
+                          setCustomBankName('');
+                          setAddingCustomBank(false);
+                          setErrors([]);
+                        }
+                      }}
+                      className="px-3 py-1.5 text-xs font-semibold text-white bg-[#1C1917] rounded-lg cursor-pointer"
+                    >
+                      Usar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddingCustomBank(false);
+                        setCustomBankName('');
+                      }}
+                      className="px-2 py-1.5 text-xs text-[#57534E] cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="checkout-transfer-reference"
+                  className="block text-xs font-semibold text-[#57534E] mb-1"
+                >
+                  Número de comprobante / referencia *
+                </label>
+                <input
+                  id="checkout-transfer-reference"
+                  type="text"
+                  value={paymentReference}
+                  onChange={(e) => {
+                    setPaymentReference(e.target.value);
+                    setErrors([]);
+                  }}
+                  placeholder="Ej. 004829173 o Nro. de operación"
+                  className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] focus:outline-none focus:border-[#C2410C]"
+                />
+              </div>
+            </div>
           )}
 
           {/* Validation Errors */}

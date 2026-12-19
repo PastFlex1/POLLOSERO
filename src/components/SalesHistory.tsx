@@ -241,6 +241,8 @@ export function SalesHistory({
                         </p>
                         <p className="text-[11px] text-[#78716C] tabular-nums">
                           Folio #{order.folio} · {timeStr} · {formatPaymentLabel(order.paymentMethod)}
+                          {order.paymentBank ? ` (${order.paymentBank})` : ''}
+                          {order.paymentReference ? ` · #${order.paymentReference}` : ''}
                         </p>
                       </div>
                       <span className="font-mono tabular-nums text-base font-bold text-[#18181B] shrink-0">
@@ -438,7 +440,14 @@ export function SalesHistory({
                           )}
                         </td>
                         <td className="py-3 px-4 text-xs font-medium text-[#57534E] whitespace-nowrap">
-                          {formatPaymentLabel(order.paymentMethod)}
+                          <span className="block">{formatPaymentLabel(order.paymentMethod)}</span>
+                          {(order.paymentBank || order.paymentReference) && (
+                            <span className="block text-[11px] text-[#78716C] font-normal">
+                              {[order.paymentBank, order.paymentReference ? `#${order.paymentReference}` : '']
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </span>
+                          )}
                         </td>
                         <td className="py-3 px-4 text-xs whitespace-nowrap">
                           <span
