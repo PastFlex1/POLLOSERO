@@ -10,8 +10,8 @@ import {
   parsePkcs12Certificate,
   parseRecepcionSoapResponse,
   signSriXmlWithP12,
-} from '../../server/sriElectronicService';
-import { buildSriLineItems } from './sriApiClient';
+} from './sriElectronicService';
+import { buildSriLineItems } from '../../../src/utils/sriApiClient';
 
 function createTestPkcs12Base64(password: string) {
   const keys = forge.pki.rsa.generateKeyPair(2048);

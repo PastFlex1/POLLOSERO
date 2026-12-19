@@ -3,22 +3,12 @@ import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
-import {createSriApiMiddleware} from './server/sriHttpMiddleware';
 
 export default defineConfig(() => {
   return {
     plugins: [
       react(),
       tailwindcss(),
-      {
-        name: 'sri-lookup-api',
-        configureServer(server) {
-          server.middlewares.use(createSriApiMiddleware());
-        },
-        configurePreviewServer(server) {
-          server.middlewares.use(createSriApiMiddleware());
-        },
-      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.
@@ -50,6 +40,7 @@ export default defineConfig(() => {
       },
     },
     server: {
+      proxy: {'/api': 'http://127.0.0.1:3001'},
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',

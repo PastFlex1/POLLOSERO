@@ -4,7 +4,8 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --port=3000 --host=0.0.0.0",
+    "dev": "node scripts/dev.mjs",
+    "start": "tsx backend/src/index.ts",
     "dev:api": "tsx watch backend/src/index.ts",
     "dev:web": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",

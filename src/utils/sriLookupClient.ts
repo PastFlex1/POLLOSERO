@@ -1,4 +1,4 @@
-import type { SriConsultarResult } from '../../server/sriLookupService';
+import type { SriConsultarResult } from '../../backend/src/sri/sriLookupService';
 import { TaxRegime } from '../types/pos';
 
 export type { SriConsultarResult };

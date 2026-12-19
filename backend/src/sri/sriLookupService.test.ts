@@ -3,8 +3,8 @@ import test from 'node:test';
 import {
   consultarIdentificacionSriBackend,
   consultarRucSriBackend,
-} from '../../server/sriLookupService';
-import { mapSriRegimeString } from './sriLookupClient';
+} from './sriLookupService';
+import { mapSriRegimeString } from '../../../src/utils/sriLookupClient';
 
 test('mapSriRegimeString maps SRI text values to TaxRegime enum', () => {
   assert.equal(mapSriRegimeString('RIMPE - NEGOCIO POPULAR'), 'RIMPE_NEGOCIO_POPULAR');

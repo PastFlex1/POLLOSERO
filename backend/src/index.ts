@@ -1,0 +1,12 @@
+import { openDb } from './db/connection.ts';
+import { createApp } from './app.ts';
+
+const PORT = Number(process.env.API_PORT) || 3001;
+const HOST = process.env.HOST || '127.0.0.1';
+
+const db = openDb();
+const app = createApp(db);
+
+app.listen(PORT, HOST, () => {
+  console.log(`Brasa Real POS API escuchando en http://${HOST}:${PORT}`);
+});

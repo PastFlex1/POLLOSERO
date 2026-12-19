@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import forge from 'node-forge';
 
 export type SriEnvCode = '1' | '2';
@@ -126,7 +127,7 @@ interface StoredVaultRecord {
   meta: SriCertificateMeta;
 }
 
-const VAULT_DIR = path.resolve(process.cwd(), 'server', '.sri-vault');
+const VAULT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'data', '.sri-vault');
 const VAULT_KEY_PATH = path.join(VAULT_DIR, 'vault.key');
 const VAULT_CERT_PATH = path.join(VAULT_DIR, 'cert.enc.json');
 
