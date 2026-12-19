@@ -130,9 +130,10 @@ const MIGRATIONS: string[] = [
   `,
 ];
 
-export function migrate(db: DatabaseSync): void {
+/** Aplica las migraciones pendientes hasta `target` (por defecto, todas). */
+export function migrate(db: DatabaseSync, target: number = MIGRATIONS.length): void {
   const row = db.prepare('PRAGMA user_version').get() as { user_version: number };
-  for (let v = row.user_version; v < MIGRATIONS.length; v++) {
+  for (let v = row.user_version; v < Math.min(target, MIGRATIONS.length); v++) {
     db.exec('BEGIN IMMEDIATE');
     try {
       db.exec(MIGRATIONS[v]);
