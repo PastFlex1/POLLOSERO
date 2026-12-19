@@ -70,12 +70,16 @@ export function seedUsers(db: DatabaseSync): { username: string; pin: string } |
   const insert = db.prepare(
     'INSERT INTO users (id, username, name, email, role, active, pin_hash) VALUES (?, ?, ?, ?, ?, ?, ?)',
   );
-  const users = readConfigUsers(db);
-  const admin = users.find((u) => u.role === 'Administrador' && u.active && u.username);
-  const pin = randomPin();
-
   db.exec('BEGIN IMMEDIATE');
   try {
+    // Se vuelve a contar con el bloqueo tomado: otro proceso pudo sembrar mientras esperábamos.
+    if ((db.prepare('SELECT COUNT(*) AS n FROM users').get() as { n: number }).n > 0) {
+      db.exec('COMMIT');
+      return null;
+    }
+    const users = readConfigUsers(db);
+    const admin = users.find((u) => u.role === 'Administrador' && u.active && u.username);
+    const pin = randomPin();
     for (const u of users) {
       insert.run(u.id, u.username, u.name, u.email, u.role, u.active ? 1 : 0, u === admin ? hashPin(pin) : null);
     }
@@ -89,7 +93,7 @@ export function seedUsers(db: DatabaseSync): { username: string; pin: string } |
     announcePin(adminUsername!, pin);
     return { username: adminUsername!, pin };
   } catch (err) {
-    db.exec('ROLLBACK');
+    if (db.isTransaction) db.exec('ROLLBACK');
     throw err;
   }
 }

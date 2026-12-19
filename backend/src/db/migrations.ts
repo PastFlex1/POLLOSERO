@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 
 /** Migraciones versionadas: la posición + 1 en el arreglo es el valor de PRAGMA user_version. */
-const MIGRATIONS: string[] = [
+export const MIGRATIONS: string[] = [
   `
   CREATE TABLE orders (
     id TEXT PRIMARY KEY,
@@ -132,15 +132,23 @@ const MIGRATIONS: string[] = [
 
 /** Aplica las migraciones pendientes hasta `target` (por defecto, todas). */
 export function migrate(db: DatabaseSync, target: number = MIGRATIONS.length): void {
-  const row = db.prepare('PRAGMA user_version').get() as { user_version: number };
-  for (let v = row.user_version; v < Math.min(target, MIGRATIONS.length); v++) {
+  const limit = Math.min(target, MIGRATIONS.length);
+  const version = () => (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
+  if (version() >= limit) return;
+  for (;;) {
     db.exec('BEGIN IMMEDIATE');
     try {
+      // Se vuelve a leer con el bloqueo tomado: otro proceso pudo migrar mientras esperábamos.
+      const v = version();
+      if (v >= limit) {
+        db.exec('COMMIT');
+        return;
+      }
       db.exec(MIGRATIONS[v]);
       db.exec(`PRAGMA user_version = ${v + 1}`);
       db.exec('COMMIT');
     } catch (err) {
-      db.exec('ROLLBACK');
+      if (db.isTransaction) db.exec('ROLLBACK');
       throw err;
     }
   }
