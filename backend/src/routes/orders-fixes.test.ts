@@ -144,3 +144,25 @@ test('datos del comprador editables solo mientras la factura no está autorizada
     assert.equal((await patch(base, caja, o.id, { customerName: 5 })).status, 400);
   });
 });
+
+test('una venta anulada no se puede reactivar: 409 y el stock no se devuelve dos veces', async () => {
+  await withFreshServer(async ({ base, caja, cocina, db }) => {
+    const p = seedProduct();
+    const { body } = await sell(base, caja, p.id, 2);
+    assert.equal((await patch(base, caja, body.order.id, { status: 'cancelado' })).status, 200);
+    const stockAfterCancel = stockOf(db, p.id);
+    for (const status of ['preparando', 'listo', 'entregado']) {
+      const r = await patch(base, caja, body.order.id, { status });
+      assert.equal(r.status, 409);
+      assert.equal(typeof ((await r.json()) as { error: string }).error, 'string');
+      assert.equal((await patch(base, cocina, body.order.id, { status })).status, 409);
+    }
+    // Volver a anular tras el intento sigue sin devolver stock.
+    assert.equal((await patch(base, caja, body.order.id, { status: 'cancelado' })).status, 200);
+    assert.equal(stockOf(db, p.id), stockAfterCancel);
+    const stored = JSON.parse((db.prepare('SELECT json FROM orders WHERE id = ?').get(body.order.id) as { json: string }).json);
+    assert.equal(stored.status, 'cancelado');
+    // Los campos SRI de una venta anulada se pueden seguir actualizando.
+    assert.equal((await patch(base, caja, body.order.id, { sriErrorMessage: 'x' })).status, 200);
+  });
+});

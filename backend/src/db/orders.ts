@@ -591,6 +591,10 @@ export function patchOrder(db: DatabaseSync, id: string, raw: unknown, onlyStatu
     const row = db.prepare('SELECT json FROM orders WHERE id = ?').get(id) as { json: string } | undefined;
     if (!row) throw new OrderError(404, 'Venta no encontrada');
     const current = JSON.parse(row.json) as Order;
+    // Anular es definitivo: reactivar devolvería el stock dos veces al anular de nuevo.
+    if (current.status === 'cancelado' && changes.status !== undefined && changes.status !== 'cancelado') {
+      throw new OrderError(409, 'La venta está anulada: no se puede cambiar su estado');
+    }
     if (BUYER_FIELDS.some((k) => k in changes) && current.sriStatus === 'autorizada') {
       throw new OrderError(409, 'La factura ya está autorizada por el SRI: no se pueden cambiar los datos del comprador');
     }
