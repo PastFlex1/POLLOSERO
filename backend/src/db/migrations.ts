@@ -114,6 +114,14 @@ const MIGRATIONS: string[] = [
     change_seq INTEGER NOT NULL
   );
   `,
+  `
+  ALTER TABLE orders ADD COLUMN change_seq INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE credit_notes ADD COLUMN change_seq INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE shifts ADD COLUMN change_seq INTEGER NOT NULL DEFAULT 0;
+  CREATE INDEX idx_orders_change_seq ON orders(change_seq);
+  CREATE INDEX idx_credit_notes_change_seq ON credit_notes(change_seq);
+  CREATE INDEX idx_shifts_change_seq ON shifts(change_seq);
+  `,
 ];
 
 export function migrate(db: DatabaseSync): void {

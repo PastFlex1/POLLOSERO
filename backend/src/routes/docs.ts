@@ -1,0 +1,98 @@
+import { Router } from 'express';
+import type { DatabaseSync } from 'node:sqlite';
+import { requireAuth, requireRole, type Role } from '../auth/middleware.ts';
+import {
+  currentCursor,
+  docsSince,
+  entitiesSince,
+  getDoc,
+  isDocName,
+  putDoc,
+  redactDoc,
+  RevConflictError,
+} from '../db/docs.ts';
+
+const WRITE_ROLES: Record<string, Role[] | null> = {
+  config: ['Administrador'],
+  products: ['Administrador', 'Bodega'],
+  categories: ['Administrador', 'Bodega'],
+  promotions: ['Administrador', 'Bodega'],
+  suppliers: ['Administrador', 'Bodega'],
+  purchases: ['Administrador', 'Bodega'],
+  customers: null,
+  heldTickets: null,
+  oven: null,
+};
+
+export function createDocsRouter(db: DatabaseSync): Router {
+  const router = Router();
+  const auth = requireAuth(db);
+
+  router.get('/api/docs/:name', auth, (req, res) => {
+    const name = String(req.params.name);
+    if (!isDocName(name)) {
+      res.status(400).json({ ok: false, error: 'Documento desconocido' });
+      return;
+    }
+    const { rev, value } = getDoc(db, name);
+    res.json({ rev, value: redactDoc(name, value) });
+  });
+
+  router.put(
+    '/api/docs/:name',
+    auth,
+    (req, res, next) => {
+      const name = String(req.params.name);
+      if (!isDocName(name)) {
+        res.status(400).json({ ok: false, error: 'Documento desconocido' });
+        return;
+      }
+      const roles = WRITE_ROLES[name];
+      if (roles) return requireRole(...roles)(req, res, next);
+      next();
+    },
+    (req, res) => {
+      const name = String(req.params.name);
+      const { value, rev } = (req.body ?? {}) as { value?: unknown; rev?: unknown };
+      if (value === undefined || typeof rev !== 'number' || !Number.isInteger(rev) || rev < 0) {
+        res.status(400).json({ ok: false, error: 'Se requiere value y rev válidos' });
+        return;
+      }
+      try {
+        res.json({ ok: true, ...putDoc(db, name, value, rev) });
+      } catch (err) {
+        if (err instanceof RevConflictError) {
+          res.status(409).json({ ok: false, error: 'El documento fue modificado por otro equipo', currentRev: err.currentRev });
+          return;
+        }
+        throw err;
+      }
+    },
+  );
+
+  router.get('/api/sync', auth, (req, res) => {
+    const raw = req.query.since;
+    let since = 0;
+    if (raw !== undefined) {
+      if (typeof raw !== 'string' || !/^\d+$/.test(raw)) {
+        res.status(400).json({ ok: false, error: 'since inválido' });
+        return;
+      }
+      since = Number(raw);
+    }
+    db.exec('BEGIN');
+    try {
+      res.json({
+        cursor: currentCursor(db),
+        docs: docsSince(db, since),
+        orders: entitiesSince(db, 'orders', since),
+        creditNotes: entitiesSince(db, 'credit_notes', since),
+        shifts: entitiesSince(db, 'shifts', since),
+      });
+    } finally {
+      db.exec('COMMIT');
+    }
+  });
+
+  return router;
+}
