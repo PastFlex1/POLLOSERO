@@ -6,6 +6,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { createAuthRouter } from './routes/auth.ts';
 import { createDocsRouter } from './routes/docs.ts';
 import { createOrdersRouter } from './routes/orders.ts';
+import { createShiftsRouter } from './routes/shifts.ts';
 import { createSriApiMiddleware } from './sri/sriHttpMiddleware.ts';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -19,6 +20,7 @@ export function createApp(
   app.use(createAuthRouter(db));
   app.use(createDocsRouter(db));
   app.use(createOrdersRouter(db));
+  app.use(createShiftsRouter(db));
   app.use(createSriApiMiddleware(db));
   mountRoutes?.(app);
 

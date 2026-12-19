@@ -32,6 +32,7 @@ import {
 import type { SessionUser } from '../auth/sessions.ts';
 import { nextCounter } from './counters.ts';
 import { getDoc, putDoc } from './docs.ts';
+import { openShiftId } from './shifts.ts';
 
 /** Error de negocio con código HTTP (400 entrada inválida, 404 no existe, 409 conflicto). */
 export class OrderError extends Error {
@@ -362,8 +363,8 @@ export function createOrder(db: DatabaseSync, rawInput: unknown, _user: SessionU
 
     const changeSeq = nextCounter(db, 'change_seq');
     db.prepare(
-      'INSERT INTO orders (id, folio, created_at, status, shift_id, json, change_seq) VALUES (?, ?, ?, ?, NULL, ?, ?)',
-    ).run(order.id, order.folio, order.createdAt, order.status, JSON.stringify(order), changeSeq);
+      'INSERT INTO orders (id, folio, created_at, status, shift_id, json, change_seq) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    ).run(order.id, order.folio, order.createdAt, order.status, openShiftId(db), JSON.stringify(order), changeSeq);
     const insItem = db.prepare(
       'INSERT INTO order_items (order_id, product_id, quantity, unit_price, json) VALUES (?, ?, ?, ?, ?)',
     );
