@@ -207,6 +207,8 @@ export class ServerStore {
     this.flushing = this.flush().finally(() => {
       this.flushing = null;
       if (this.pendingDocs.size || this.entityOps.length) this.scheduleFlush();
+      // Trae enseguida los efectos del servidor (p. ej. stock y kardex de una anulación).
+      else setTimeout(() => void this.syncNow(), 0);
     });
   }
 

@@ -112,7 +112,7 @@ test('diffOrderPatches envía solo campos permitidos que cambiaron', () => {
     order('o1', 1, {
       status: 'cancelado',
       sriStatus: 'anulada',
-      customerName: 'NO PERMITIDO',
+      total: 999, // no editable
       sriErrorMessage: undefined,
       sriMessages: ['m'],
     }),
@@ -121,6 +121,24 @@ test('diffOrderPatches envía solo campos permitidos que cambiaron', () => {
   ];
   assert.deepEqual(diffOrderPatches(prev, next), [
     { id: 'o1', patch: { status: 'cancelado', sriStatus: 'anulada', sriErrorMessage: '', sriMessages: ['m'] } },
+  ]);
+});
+
+test('diffOrderPatches incluye los datos del comprador corregidos (reintento SRI)', () => {
+  const prev = [order('o1', 1, { sriStatus: 'devuelta' })];
+  const next = [
+    order('o1', 1, {
+      sriStatus: 'pendiente',
+      customerIdentification: '0912345678',
+      customerName: 'JUAN',
+      customerEmail: 'j@x.ec',
+    }),
+  ];
+  assert.deepEqual(diffOrderPatches(prev, next), [
+    {
+      id: 'o1',
+      patch: { sriStatus: 'pendiente', customerIdentification: '0912345678', customerName: 'JUAN', customerEmail: 'j@x.ec' },
+    },
   ]);
 });
 

@@ -135,3 +135,31 @@ test('saveDoc sin conflicto hace un solo PUT', async () => {
   assert.deepEqual(await api.saveDoc('oven', 3, { ovenAvailable: 1 }, (v) => v), { rev: 4, value: { ovenAvailable: 1 } });
   assert.equal(calls.length, 1);
 });
+
+test('apiFetch rechaza rutas fuera de /api/ (el token no sale del API)', async () => {
+  const storage = memoryStorage({ [SESSION_KEY]: JSON.stringify(session) });
+  const { impl, calls } = fakeFetch([]);
+  const api = createApiClient({ fetchImpl: impl, storage });
+  for (const bad of ['https://evil.example/api/x', '//evil.example/api/x', '/apix', 'api/state', '/other']) {
+    await assert.rejects(api.apiFetch(bad), /\/api\//);
+  }
+  assert.equal(calls.length, 0);
+});
+
+test('401 de una petición con un token viejo no cierra la sesión nueva', async () => {
+  const storage = memoryStorage({ [SESSION_KEY]: JSON.stringify(session) });
+  const newer = { ...session, token: 'tok-nuevo' };
+  let called = 0;
+  // La petición sale con tok-123; mientras tanto el usuario vuelve a ingresar (tok-nuevo).
+  const { impl } = fakeFetch([
+    () => {
+      storage.setItem(SESSION_KEY, JSON.stringify(newer));
+      return jsonRes(401, { ok: false });
+    },
+  ]);
+  const api = createApiClient({ fetchImpl: impl, storage, onUnauthorized: () => called++ });
+  const res = await api.apiFetch('/api/sync?since=0');
+  assert.equal(res.status, 401);
+  assert.equal(called, 0);
+  assert.equal(api.getSession()?.token, 'tok-nuevo');
+});

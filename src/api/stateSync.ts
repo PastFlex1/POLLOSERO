@@ -86,6 +86,10 @@ const ORDER_PATCH_FIELDS: Record<string, FieldKind> = {
   sriAuthorizedXml: 'string',
   sriErrorMessage: 'string',
   sriMessages: 'other',
+  // Datos del comprador (el servidor los acepta solo si la factura no está autorizada).
+  customerIdentification: 'string',
+  customerName: 'string',
+  customerEmail: 'string',
 };
 const CREDIT_NOTE_PATCH_FIELDS: Record<string, FieldKind> = {
   sriStatus: 'other',

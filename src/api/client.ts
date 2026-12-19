@@ -95,16 +95,26 @@ export function createApiClient(opts: ApiClientOptions = {}) {
     }
   }
 
-  /** fetch con el token Bearer; ante 401 limpia la sesión y avisa a onUnauthorized. */
+  /**
+   * fetch con el token Bearer, solo hacia rutas propias `/api/...` (el token nunca sale a otro origen).
+   * Ante 401 limpia la sesión y avisa a onUnauthorized, salvo que la sesión ya haya cambiado
+   * (un 401 de una petición hecha con un token anterior no cierra la sesión nueva).
+   */
   async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+    if (typeof path !== 'string' || !path.startsWith('/api/')) {
+      throw new Error(`apiFetch solo admite rutas /api/ (recibió "${String(path)}")`);
+    }
     const headers = new Headers(init.headers);
-    const session = getSession();
-    if (session) headers.set('Authorization', `Bearer ${session.token}`);
+    const sentToken = getSession()?.token ?? null;
+    if (sentToken) headers.set('Authorization', `Bearer ${sentToken}`);
     if (typeof init.body === 'string' && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
     const res = await doFetch(path, { ...init, headers });
     if (res.status === 401) {
-      clearSession();
-      onUnauthorized?.();
+      const current = getSession()?.token ?? null;
+      if (current === sentToken) {
+        clearSession();
+        onUnauthorized?.();
+      }
     }
     return res;
   }

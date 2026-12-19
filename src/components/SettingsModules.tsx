@@ -48,7 +48,8 @@ interface SettingsModulesProps {
   onSelectTab: (tab: ActiveTab) => void;
   onUpdateConfig: (updater: (prev: SystemConfig) => SystemConfig, toast?: string) => void;
   onImportBackup: (imported: PosState) => void;
-  onResetDatabase: () => void;
+  /** Sin este callback el restablecimiento queda deshabilitado (datos en el servidor compartido). */
+  onResetDatabase?: () => void;
 }
 
 const CONFIG_NAV: { id: ConfigTab; label: string; icon: typeof Building2 }[] = [
@@ -896,7 +897,21 @@ export function SettingsModules({
                   />
                 </label>
 
-                {confirmReset ? (
+                {!onResetDatabase ? (
+                  <span className="inline-flex flex-col gap-0.5">
+                    <button
+                      type="button"
+                      disabled
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-[#9CA3AF] bg-[#F3F4F6] rounded-xl cursor-not-allowed"
+                    >
+                      <RotateCcw className="w-4 h-4" />
+                      <span>Restablecer BD</span>
+                    </button>
+                    <span className="text-[11px] text-[#6B7280]">
+                      No disponible: los datos están en el servidor compartido.
+                    </span>
+                  </span>
+                ) : confirmReset ? (
                   <button
                     type="button"
                     onClick={() => {

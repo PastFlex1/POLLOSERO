@@ -26,7 +26,8 @@ interface ShiftCloseModalProps {
   openingFloat: number;
   shiftClosures: ShiftClosure[];
   config: SystemConfig;
-  onOpeningFloatChange: (val: number) => void;
+  /** Sin este callback el fondo inicial es solo lectura (se fija al abrir el turno). */
+  onOpeningFloatChange?: (val: number) => void;
   onRegisterClosure: (payload: CloseShiftPayload) => ShiftClosure | null | Promise<ShiftClosure | null>;
   onGoToFullCaja: () => void;
   onClose: () => void;
@@ -94,7 +95,7 @@ export function ShiftCloseModal({
 
   const handleFloatBlur = () => {
     const parsed = parseFloat(floatInput);
-    if (Number.isFinite(parsed) && parsed >= 0) {
+    if (onOpeningFloatChange && Number.isFinite(parsed) && parsed >= 0) {
       onOpeningFloatChange(parsed);
     } else {
       setFloatInput(String(openingFloat));
@@ -248,8 +249,15 @@ export function ShiftCloseModal({
                   value={floatInput}
                   onChange={(e) => setFloatInput(e.target.value)}
                   onBlur={handleFloatBlur}
-                  className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] focus:outline-none focus:border-[#C2410C]"
+                  readOnly={!onOpeningFloatChange}
+                  aria-describedby={onOpeningFloatChange ? undefined : 'shift-opening-float-note'}
+                  className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] focus:outline-none focus:border-[#C2410C] read-only:bg-[#FAF9F7] read-only:text-[#57534E]"
                 />
+                {!onOpeningFloatChange && (
+                  <p id="shift-opening-float-note" className="mt-1 text-[11px] text-[#78716C]">
+                    Se define al abrir el turno y no se puede editar aquí.
+                  </p>
+                )}
               </div>
 
               <div>

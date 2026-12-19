@@ -461,47 +461,13 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
 
   // Kitchen & Order Status Updates
   const handleUpdateOrderStatus = (orderId: string, nextStatus: OrderStatus) => {
+    // Solo cambia el estado: al anular, el servidor devuelve stock, horno y kardex en una
+    // transacción (una sola vez aunque dos equipos anulen la misma venta).
     setPosState((prev) => {
       const target = prev.orders.find((o) => o.id === orderId);
       if (!target || target.status === nextStatus) return prev;
-
-      const restoringStock =
-        nextStatus === 'cancelado' && target.status !== 'cancelado';
-
-      let nextProducts = prev.products;
-      const newKardex: KardexEntry[] = [];
-
-      if (restoringStock) {
-        const nowIso = new Date().toISOString();
-        nextProducts = prev.products.map((prod) => {
-          const qty = target.items
-            .filter((i) => i.productId === prod.id)
-            .reduce((s, i) => s + i.quantity, 0);
-          if (qty <= 0) return prod;
-          const restored = roundMoney(prod.stock + qty);
-          newKardex.push({
-            id: `kdx-void-${Date.now()}-${prod.sku}`,
-            createdAt: nowIso,
-            productId: prod.id,
-            productSku: prod.sku,
-            productName: prod.name,
-            type: 'devolucion',
-            reference: `ANUL ${target.invoiceNumber}`,
-            qtyIn: qty,
-            qtyOut: 0,
-            previousStock: prod.stock,
-            newStock: restored,
-            unitCost: prod.cost,
-            note: 'Anulación de factura',
-          });
-          return { ...prod, stock: restored };
-        });
-      }
-
       return {
         ...prev,
-        products: nextProducts,
-        kardex: [...newKardex, ...prev.kardex],
         orders: prev.orders.map((o) =>
           o.id === orderId
             ? {
@@ -511,9 +477,6 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
               }
             : o
         ),
-        ovenAvailable: restoringStock
-          ? roundMoney(prev.ovenAvailable + target.totalChickenUnits)
-          : prev.ovenAvailable,
       };
     });
 
@@ -999,17 +962,6 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
   };
 
   // Register Open / Close & Shift Reconciliation
-  const handleOpeningFloatChange = (val: number) => {
-    const rounded = roundMoney(val);
-    setPosState((prev) => ({
-      ...prev,
-      openingFloat: rounded,
-      currentShift: prev.currentShift
-        ? { ...prev.currentShift, openingCash: rounded }
-        : undefined,
-    }));
-  };
-
   const handleOpenRegister = async (openingAmount: number, note: string) => {
     try {
       const shift = await server.openShift({ openingCash: roundMoney(openingAmount), note });
@@ -1329,12 +1281,6 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
               // Solo se admite en un servidor sin ventas (POST /api/import responde 409 si ya hay datos).
               void handleImportLegacy({ ...imported, version: 3 });
             }}
-            onResetDatabase={() => {
-              handleClearCart();
-              showToast(
-                'Los datos están en el servidor compartido: el restablecimiento desde el navegador no está disponible.'
-              );
-            }}
           />
         )}
       </div>
@@ -1374,7 +1320,6 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
         openingFloat={posState.openingFloat}
         shiftClosures={posState.shiftClosures}
         config={posState.config}
-        onOpeningFloatChange={handleOpeningFloatChange}
         onRegisterClosure={handleRegisterShiftClosure}
         onGoToFullCaja={() => setActiveTab('caja_turnos')}
         onClose={() => setShiftModalOpen(false)}
