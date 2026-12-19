@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { PosState } from '../../../src/types/pos';
 import { requireAuth } from '../auth/middleware.ts';
 import { currentCursor, docRevs, getDoc, redactDoc } from '../db/docs.ts';
+import { withoutCreditNoteXml, withoutOrderXml } from '../db/sriXml.ts';
 
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -62,8 +63,10 @@ export function buildState(db: DatabaseSync): PosState {
     version: 3,
     products: arr('products'),
     categories: arr('categories'),
-    orders: rows(db, 'SELECT json FROM orders ORDER BY folio DESC') as PosState['orders'],
-    creditNotes: rows(db, 'SELECT json FROM credit_notes ORDER BY created_at DESC, rowid DESC') as PosState['creditNotes'],
+    orders: rows(db, 'SELECT json FROM orders ORDER BY folio DESC').map(withoutOrderXml) as PosState['orders'],
+    creditNotes: rows(db, 'SELECT json FROM credit_notes ORDER BY created_at DESC, rowid DESC').map(
+      withoutCreditNoteXml,
+    ) as PosState['creditNotes'],
     heldTickets: arr('heldTickets'),
     customers: arr('customers'),
     suppliers: arr('suppliers'),

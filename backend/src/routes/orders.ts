@@ -4,6 +4,8 @@ import { requireAuth, requireRole } from '../auth/middleware.ts';
 import {
   createCreditNote,
   createOrder,
+  getCreditNote,
+  getOrder,
   listOrders,
   OrderError,
   patchCreditNote,
@@ -50,6 +52,24 @@ export function createOrdersRouter(db: DatabaseSync): Router {
       return;
     }
     res.json({ orders: listOrders(db, from, to) });
+  });
+
+  router.get('/api/orders/:id', auth, (req, res) => {
+    const order = getOrder(db, String(req.params.id));
+    if (!order) {
+      res.status(404).json({ ok: false, error: 'Venta no encontrada' });
+      return;
+    }
+    res.json({ ok: true, order });
+  });
+
+  router.get('/api/credit-notes/:id', auth, (req, res) => {
+    const creditNote = getCreditNote(db, String(req.params.id));
+    if (!creditNote) {
+      res.status(404).json({ ok: false, error: 'Nota de crédito no encontrada' });
+      return;
+    }
+    res.json({ ok: true, creditNote });
   });
 
   router.patch(

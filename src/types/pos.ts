@@ -67,6 +67,8 @@ export interface Order {
   sriAuthorizationDate?: string;
   sriSignedXml?: string;
   sriAuthorizedXml?: string;
+  /** Lo pone el servidor en /api/state y /api/sync cuando omite el XML (pedirlo con GET /api/orders/:id). */
+  sriXmlAvailable?: boolean;
   sriMessages?: string[];
   creditNoteId?: string;
   creditNoteNumber?: string;
@@ -446,6 +448,8 @@ export interface CreditNote {
   total: number;
   signedXml?: string;
   authorizedXml?: string;
+  /** Lo pone el servidor cuando omite el XML (pedirlo con GET /api/credit-notes/:id). */
+  xmlAvailable?: boolean;
 }
 
 export type ActiveTab =

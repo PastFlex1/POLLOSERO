@@ -31,6 +31,7 @@ import {
 } from '../../../src/utils/sriConfigLogic';
 import type { SessionUser } from '../auth/sessions.ts';
 import { nextCounter } from './counters.ts';
+import { CREDIT_NOTE_XML_FIELDS, dropEmptyXml, ORDER_XML_FIELDS, withoutOrderXml } from './sriXml.ts';
 import { getDoc, putDoc } from './docs.ts';
 import { openShiftId } from './shifts.ts';
 
@@ -579,7 +580,7 @@ function restoreForCancel(db: DatabaseSync, order: Order, nowIso: string): void 
  * stock, horno y kardex en la misma transacción; anular de nuevo no repite la devolución.
  */
 export function patchOrder(db: DatabaseSync, id: string, raw: unknown, onlyStatus = false): Order {
-  const changes = parsePatch(raw, ORDER_PATCH_FIELDS);
+  const changes = dropEmptyXml(parsePatch(raw, ORDER_PATCH_FIELDS), ORDER_XML_FIELDS);
   if (onlyStatus) {
     const allowed = Object.keys(changes).every(
       (k) => k === 'status' || (k === 'sriStatus' && changes.sriStatus === 'anulada' && changes.status === 'cancelado'),
@@ -609,7 +610,7 @@ export function patchOrder(db: DatabaseSync, id: string, raw: unknown, onlyStatu
 }
 
 export function patchCreditNote(db: DatabaseSync, id: string, raw: unknown): CreditNote {
-  const changes = parsePatch(raw, CREDIT_NOTE_PATCH_FIELDS);
+  const changes = dropEmptyXml(parsePatch(raw, CREDIT_NOTE_PATCH_FIELDS), CREDIT_NOTE_XML_FIELDS);
   return inImmediateTx(db, () => {
     const row = db.prepare('SELECT json FROM credit_notes WHERE id = ?').get(id) as { json: string } | undefined;
     if (!row) throw new OrderError(404, 'Nota de crédito no encontrada');
@@ -626,7 +627,19 @@ export function patchCreditNote(db: DatabaseSync, id: string, raw: unknown): Cre
 
 /* ---------------------------------- GET ----------------------------------- */
 
-/** Ventas con createdAt en [from, to] (ISO, ambos opcionales), más recientes primero. */
+/** Venta completa (incluido el XML SRI) o null. */
+export function getOrder(db: DatabaseSync, id: string): Order | null {
+  const row = db.prepare('SELECT json FROM orders WHERE id = ?').get(id) as { json: string } | undefined;
+  return row ? (JSON.parse(row.json) as Order) : null;
+}
+
+/** Nota de crédito completa (incluido el XML SRI) o null. */
+export function getCreditNote(db: DatabaseSync, id: string): CreditNote | null {
+  const row = db.prepare('SELECT json FROM credit_notes WHERE id = ?').get(id) as { json: string } | undefined;
+  return row ? (JSON.parse(row.json) as CreditNote) : null;
+}
+
+/** Ventas con createdAt en [from, to] (ISO, ambos opcionales), más recientes primero; sin XML SRI. */
 export function listOrders(db: DatabaseSync, from?: string, to?: string): Order[] {
   const rows = db
     .prepare(
@@ -635,5 +648,5 @@ export function listOrders(db: DatabaseSync, from?: string, to?: string): Order[
         ORDER BY created_at DESC, folio DESC`,
     )
     .all(from ?? null, from ?? null, to ?? null, to ?? null) as { json: string }[];
-  return rows.map((r) => JSON.parse(r.json) as Order);
+  return rows.map((r) => withoutOrderXml(JSON.parse(r.json) as Order));
 }

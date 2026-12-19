@@ -12,6 +12,7 @@ import {
   redactDoc,
   RevConflictError,
 } from '../db/docs.ts';
+import { withoutCreditNoteXml, withoutOrderXml } from '../db/sriXml.ts';
 
 const WRITE_ROLES: Record<string, Role[] | null> = {
   config: ['Administrador'],
@@ -106,8 +107,8 @@ export function createDocsRouter(db: DatabaseSync): Router {
       res.json({
         cursor: currentCursor(db),
         docs: docsSince(db, since),
-        orders: entitiesSince(db, 'orders', since),
-        creditNotes: entitiesSince(db, 'credit_notes', since),
+        orders: entitiesSince(db, 'orders', since).map(withoutOrderXml),
+        creditNotes: entitiesSince(db, 'credit_notes', since).map(withoutCreditNoteXml),
         shifts: entitiesSince(db, 'shifts', since),
         shiftClosures: entitiesSince(db, 'shift_closures', since),
         kardex: entitiesSince(db, 'kardex', since),
