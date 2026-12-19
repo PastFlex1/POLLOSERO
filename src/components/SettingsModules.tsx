@@ -309,15 +309,15 @@ export function SettingsModules({
               <label className="flex items-center justify-between p-4 bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl cursor-pointer">
                 <div>
                   <span className="block text-sm font-bold text-[#18181B]">
-                    Los precios del menú ya incluyen IVA
+                    Los precios del menú ya incluyen IVA (desglosar, no aumentar)
                   </span>
                   <span className="text-xs text-[#6B7280]">
-                    Si se desactiva, el IVA se sumará sobre el subtotal al facturar.
+                    Al facturar se desglosa el Subtotal sin IVA + IVA 15% dentro del mismo precio final. Si se desactiva, se sumará al subtotal.
                   </span>
                 </div>
                 <input
                   type="checkbox"
-                  checked={config.admin.pricesIncludeTax}
+                  checked={config.admin.pricesIncludeTax !== false}
                   onChange={(e) =>
                     onUpdateConfig(
                       (prev) => ({

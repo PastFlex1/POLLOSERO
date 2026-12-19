@@ -1068,6 +1068,11 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
     (o) => o.sriStatus === 'devuelta'
   ).length;
 
+  const defaultTax =
+    posState.config.taxes.find((t) => t.isDefault) ?? posState.config.taxes[0];
+  const activeTaxRate = defaultTax?.rate ?? 15;
+  const pricesIncludeTax = posState.config.admin.pricesIncludeTax !== false;
+
   const isConfigTab = activeTab.startsWith('config_');
 
   return (
@@ -1126,6 +1131,8 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
             deliveryAddress={deliveryAddress}
             discountPercent={discountPercent}
             documentType={documentType}
+            taxRate={activeTaxRate}
+            pricesIncludeTax={pricesIncludeTax}
             heldTicketsCount={posState.heldTickets.length}
             pendingKitchenCount={pendingKitchenCount}
             onAddProduct={handleAddProductToCart}
@@ -1321,6 +1328,8 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
         deliveryAddress={deliveryAddress}
         discountPercent={discountPercent}
         availableChickens={posState.ovenAvailable}
+        taxRate={activeTaxRate}
+        pricesIncludeTax={pricesIncludeTax}
         defaultDocumentType={documentType}
         onDocumentTypeChange={setDocumentType}
         onClose={() => setCheckoutOpen(false)}

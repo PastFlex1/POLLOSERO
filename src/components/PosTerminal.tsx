@@ -21,6 +21,7 @@ import {
 } from '../types/pos';
 import {
   calculateCartTotals,
+  calculateInvoiceTax,
   findProductByScanCode,
   formatChickenCount,
   formatCurrency,
@@ -44,6 +45,8 @@ interface PosTerminalProps {
   deliveryAddress: string;
   discountPercent: number;
   documentType?: '01' | '02';
+  taxRate?: number;
+  pricesIncludeTax?: boolean;
   heldTicketsCount: number;
   pendingKitchenCount: number;
   onAddProduct: (product: Product) => void;
@@ -89,6 +92,8 @@ export function PosTerminal({
   deliveryAddress,
   discountPercent,
   documentType = '01',
+  taxRate = 15,
+  pricesIncludeTax = true,
   heldTicketsCount,
   pendingKitchenCount,
   onAddProduct,
@@ -159,6 +164,12 @@ export function PosTerminal({
   const totals = useMemo(
     () => calculateCartTotals(cart, discountPercent),
     [cart, discountPercent]
+  );
+
+  const effectiveTaxRate = documentType === '02' ? 0 : taxRate;
+  const taxBreakdown = useMemo(
+    () => calculateInvoiceTax(totals.total, effectiveTaxRate, pricesIncludeTax),
+    [totals.total, effectiveTaxRate, pricesIncludeTax]
   );
 
   const exceedsStock = totals.totalChickenUnits > ovenAvailable;
@@ -999,6 +1010,34 @@ export function PosTerminal({
             </p>
           )}
 
+          {cart.length > 0 && (
+            <div className="space-y-1 text-xs border-b border-[#F3F4F6] pb-2">
+              {documentType === '01' && effectiveTaxRate > 0 ? (
+                <>
+                  <div className="flex justify-between text-[#6B7280]">
+                    <span>Subtotal sin IVA</span>
+                    <span className="font-mono tabular-nums">
+                      {formatCurrency(taxBreakdown.subtotalBeforeTax)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-[#6B7280]">
+                    <span>
+                      IVA ({effectiveTaxRate}%) {pricesIncludeTax ? 'desglosado' : ''}
+                    </span>
+                    <span className="font-mono tabular-nums">
+                      {formatCurrency(taxBreakdown.taxAmount)}
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <div className="flex justify-between text-[#6B7280]">
+                  <span>Nota de Venta (IVA 0%)</span>
+                  <span className="font-mono tabular-nums">{formatCurrency(0)}</span>
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="flex items-baseline justify-between">
             <span className="font-display text-base font-bold text-[#18181B]">
               Total
@@ -1007,7 +1046,7 @@ export function PosTerminal({
               data-testid="cart-total-amount"
               className="font-mono tabular-nums text-2xl font-bold text-[#18181B]"
             >
-              {formatCurrency(totals.total)}
+              {formatCurrency(taxBreakdown.grandTotal)}
             </span>
           </div>
 
@@ -1049,7 +1088,7 @@ export function PosTerminal({
             }}
             className="w-full py-3.5 px-4 text-sm font-bold tracking-wide text-white bg-[#F26B21] hover:bg-[#EA580C] active:scale-[0.99] disabled:bg-[#E8E2DC] disabled:text-[#9CA3AF] disabled:cursor-not-allowed rounded-full transition-all cursor-pointer"
           >
-            COBRAR {documentType === '02' ? 'NOTA DE VENTA' : 'FACTURA'} {formatCurrency(totals.total)}
+            COBRAR {documentType === '02' ? 'NOTA DE VENTA' : 'FACTURA'} {formatCurrency(taxBreakdown.grandTotal)}
           </button>
         </div>
       </aside>

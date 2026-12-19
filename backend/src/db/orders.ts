@@ -273,8 +273,9 @@ export function createOrder(db: DatabaseSync, rawInput: unknown, _user: SessionU
     const totals = calculateCartTotals(cart, input.discountPercent);
     const taxes = Array.isArray(config?.taxes) ? config!.taxes : [];
     const defaultTax = taxes.find((t) => t.isDefault) ?? taxes[0];
-    const taxRate = defaultTax?.rate ?? 15;
-    const tax = calculateInvoiceTax(totals.total, taxRate, Boolean(config?.admin?.pricesIncludeTax));
+    const taxRate = input.documentType === '02' ? 0 : (defaultTax?.rate ?? 15);
+    const pricesIncludeTax = config?.admin?.pricesIncludeTax !== false;
+    const tax = calculateInvoiceTax(totals.total, taxRate, pricesIncludeTax);
 
     let cashReceived: number | undefined;
     let changeGiven: number | undefined;

@@ -223,10 +223,24 @@ test('ventas 02 usan 7 dígitos, serie pto-est, sin clave y autorizadas; contado
   assert.equal(nv.invoiceNumber, '002-001-0000001');
   assert.equal(nv.accessKey, '');
   assert.equal(nv.sriStatus, 'autorizada');
+  assert.equal(nv.taxRate, 0);
+  assert.equal(nv.taxAmount, 0);
+  assert.equal(nv.subtotalBeforeTax, 20);
+  assert.equal(nv.total, 20);
   assert.equal(f.invoiceNumber, '001-002-000000001');
   assert.equal(f.folio, 2);
   const k = JSON.parse((db.prepare('SELECT json FROM kardex WHERE reference LIKE ?').get('NV %') as any).json);
   assert.equal(k.reference, 'NV 002-001-0000001');
+});
+
+test('createOrder sin pricesIncludeTax definido desglosa el IVA 15% sin aumentarlo al total', () => {
+  const cfg = structuredClone(CONFIG) as any;
+  delete cfg.admin;
+  const db = memDb({ config: cfg });
+  const o = createOrder(db, baseInput(), ADMIN);
+  assert.equal(o.total, 20);
+  assert.equal(o.subtotalBeforeTax, 17.39);
+  assert.equal(o.taxAmount, 2.61);
 });
 
 test('piso del secuencial: config sequentials y, sin contador aún, números ya presentes en orders', () => {

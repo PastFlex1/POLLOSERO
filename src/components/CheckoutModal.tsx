@@ -4,6 +4,7 @@ import { CartItem, PaymentMethod, ServiceType } from '../types/pos';
 import {
   calculateCartTotals,
   calculateChange,
+  calculateInvoiceTax,
   formatCurrency,
   validateCheckout,
 } from '../utils/posLogic';
@@ -17,6 +18,8 @@ interface CheckoutModalProps {
   deliveryAddress: string;
   discountPercent: number;
   availableChickens: number;
+  taxRate?: number;
+  pricesIncludeTax?: boolean;
   defaultDocumentType?: '01' | '02';
   onDocumentTypeChange?: (docType: '01' | '02') => void;
   onClose: () => void;
@@ -47,6 +50,8 @@ export function CheckoutModal({
   deliveryAddress,
   discountPercent,
   availableChickens,
+  taxRate = 15,
+  pricesIncludeTax = true,
   defaultDocumentType = '01',
   onDocumentTypeChange,
   onClose,
@@ -54,6 +59,8 @@ export function CheckoutModal({
 }: CheckoutModalProps) {
   const totals = calculateCartTotals(items, discountPercent);
   const [documentType, setDocumentType] = useState<'01' | '02'>(defaultDocumentType);
+  const effectiveTaxRate = documentType === '02' ? 0 : taxRate;
+  const taxBreakdown = calculateInvoiceTax(totals.total, effectiveTaxRate, pricesIncludeTax);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('efectivo');
   const [cashInput, setCashInput] = useState<string>('');
   const [errors, setErrors] = useState<string[]>([]);
@@ -62,20 +69,20 @@ export function CheckoutModal({
     if (open) {
       setDocumentType(defaultDocumentType);
       setPaymentMethod('efectivo');
-      setCashInput(totals.total > 0 ? totals.total.toFixed(2) : '');
+      setCashInput(taxBreakdown.grandTotal > 0 ? taxBreakdown.grandTotal.toFixed(2) : '');
       setErrors([]);
     }
-  }, [open, totals.total, defaultDocumentType]);
+  }, [open, taxBreakdown.grandTotal, defaultDocumentType]);
 
   if (!open) return null;
 
   const parsedCash = parseFloat(cashInput) || 0;
-  const changeResult = calculateChange(totals.total, parsedCash);
+  const changeResult = calculateChange(taxBreakdown.grandTotal, parsedCash);
 
   const quickAmounts = Array.from(
     new Set([
-      totals.total,
-      ...[5, 10, 20, 50, 100].filter((bill) => bill >= totals.total),
+      taxBreakdown.grandTotal,
+      ...[5, 10, 20, 50, 100].filter((bill) => bill >= taxBreakdown.grandTotal),
     ])
   ).slice(0, 4);
 
@@ -143,13 +150,29 @@ export function CheckoutModal({
 
         <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4 sm:space-y-5 overflow-y-auto">
           {/* Amount Due */}
-          <div className="bg-[#FAF9F7] border border-[#E5E2DC] rounded-lg p-4 flex items-center justify-between">
-            <span className="text-sm font-medium text-[#57534E]">
-              Total a cobrar
-            </span>
-            <span className="font-mono tabular-nums text-2xl font-bold text-[#18181B]">
-              {formatCurrency(totals.total)}
-            </span>
+          <div className="bg-[#FAF9F7] border border-[#E5E2DC] rounded-lg p-4 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-medium text-[#57534E]">
+                Total a cobrar
+              </span>
+              <span className="font-mono tabular-nums text-2xl font-bold text-[#18181B]">
+                {formatCurrency(taxBreakdown.grandTotal)}
+              </span>
+            </div>
+            {documentType === '01' && effectiveTaxRate > 0 ? (
+              <div className="flex items-center justify-between text-xs text-[#6B7280] pt-1.5 border-t border-[#E5E2DC]">
+                <span className="tabular-nums">
+                  Subtotal sin IVA: <strong className="font-mono text-[#18181B]">{formatCurrency(taxBreakdown.subtotalBeforeTax)}</strong>
+                </span>
+                <span className="tabular-nums">
+                  IVA {effectiveTaxRate}% ({pricesIncludeTax ? 'incluido' : 'adicional'}): <strong className="font-mono text-[#18181B]">{formatCurrency(taxBreakdown.taxAmount)}</strong>
+                </span>
+              </div>
+            ) : (
+              <p className="text-[11px] text-[#6B7280] pt-1.5 border-t border-[#E5E2DC]">
+                Nota de Venta (IVA 0% · Sin desglose tributario de IVA)
+              </p>
+            )}
           </div>
 
           {/* Document Type (01 Factura vs 02 Nota de Venta) */}
@@ -290,7 +313,7 @@ export function CheckoutModal({
 
           {paymentMethod === 'transferencia' && (
             <p className="text-xs text-[#57534E] bg-[#FAF9F7] border border-[#E5E2DC] rounded-lg p-3">
-              Confirma la recepción de la transferencia bancaria o Deuna! por {formatCurrency(totals.total)}.
+              Confirma la recepción de la transferencia bancaria o Deuna! por {formatCurrency(taxBreakdown.grandTotal)}.
             </p>
           )}
 
