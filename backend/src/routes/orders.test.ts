@@ -229,17 +229,39 @@ test('ventas 02 usan 7 dígitos, serie pto-est, sin clave y autorizadas; contado
   assert.equal(k.reference, 'NV 002-001-0000001');
 });
 
-test('piso del secuencial: config sequentials y números ya presentes en orders', () => {
+test('piso del secuencial: config sequentials y, sin contador aún, números ya presentes en orders', () => {
   const cfg = structuredClone(CONFIG) as any;
   cfg.emissionPoints[1].sequentials = { '01': 41 };
   const db = memDb({ config: cfg });
   assert.equal(createOrder(db, baseInput(), ADMIN).invoiceNumber, '001-002-000000042');
+
+  // Serie sin contador todavía (p. ej. datos importados): el piso es el mayor número existente.
+  const db2 = memDb({ config: cfg });
+  db2.prepare("INSERT INTO orders (id, folio, created_at, status, json) VALUES ('x', 30, 't', 'entregado', ?)").run(
+    JSON.stringify({ id: 'x', documentType: '01', invoiceNumber: '001-002-000000100' }),
+  );
+  const o = createOrder(db2, baseInput(), ADMIN);
+  assert.equal(o.invoiceNumber, '001-002-000000101');
+  assert.equal(o.folio, 31);
+});
+
+test('con la fila seq: ya creada el contador es la autoridad: no se escanea orders en cada venta', () => {
+  const cfg = structuredClone(CONFIG) as any;
+  cfg.emissionPoints[1].sequentials = { '01': 41 };
+  const db = memDb({ config: cfg });
+  assert.equal(createOrder(db, baseInput(), ADMIN).invoiceNumber, '001-002-000000042');
+  // Una venta con número mayor que aparece por fuera del contador (no ocurre en el flujo normal:
+  // toda venta pasa por el contador) ya no mueve la serie: comportamiento intencional para no
+  // recorrer todas las ventas dentro del bloqueo de escritura.
   db.prepare("INSERT INTO orders (id, folio, created_at, status, json) VALUES ('x', 30, 't', 'entregado', ?)").run(
     JSON.stringify({ id: 'x', documentType: '01', invoiceNumber: '001-002-000000100' }),
   );
-  const o = createOrder(db, baseInput(), ADMIN);
-  assert.equal(o.invoiceNumber, '001-002-000000101');
-  assert.equal(o.folio, 31);
+  assert.equal(createOrder(db, baseInput(), ADMIN).invoiceNumber, '001-002-000000043');
+  // El piso barato de la configuración (secuencial ya emitido) sigue aplicando.
+  const cfg2 = structuredClone(cfg);
+  cfg2.emissionPoints[1].sequentials = { '01': 60 };
+  putDoc(db, 'config', cfg2, getDoc(db, 'config').rev);
+  assert.equal(createOrder(db, baseInput(), ADMIN).invoiceNumber, '001-002-000000061');
 });
 
 test('cliente: usa datos del documento customers; mesa y domicilio', () => {

@@ -212,8 +212,13 @@ function reserveSequential(
   const pto = normalizeSeriesPart(ep?.emissionPoint ?? '001');
   const prefix = docType === '02' ? `${pto}-${est}-` : `${est}-${pto}-`;
   const table = docType === '04' ? 'credit_notes' : 'orders';
-  const floor = Math.max(ep ? getLastEmittedSequential(ep, docType) : 0, maxNumberInSeries(db, table, prefix, docType));
-  const seq = nextCounter(db, `seq:${est}:${pto}:${docType}`, floor);
+  const key = `seq:${est}:${pto}:${docType}`;
+  const configFloor = ep ? getLastEmittedSequential(ep, docType) : 0;
+  // Una vez creada la fila del contador, éste es la autoridad (toda venta pasa por él): el
+  // recorrido costoso de la tabla solo se hace la primera vez, p. ej. tras importar datos.
+  const hasCounter = db.prepare('SELECT 1 FROM counters WHERE key = ?').get(key) !== undefined;
+  const floor = hasCounter ? configFloor : Math.max(configFloor, maxNumberInSeries(db, table, prefix, docType));
+  const seq = nextCounter(db, key, floor);
   if (seq > getSequentialMax(docType)) {
     // Lanza dentro de la transacción: el ROLLBACK devuelve el contador.
     throw new OrderError(409, `Secuencial agotado para la serie ${est}-${pto} (${docType})`);
