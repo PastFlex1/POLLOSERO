@@ -58,10 +58,18 @@ export type SriStatus = 'autorizada' | 'devuelta' | 'pendiente' | 'anulada';
 export interface Order {
   id: string;
   folio: number;
+  documentType?: '01' | '02';
   invoiceNumber: string;
   accessKey: string;
   sriStatus: SriStatus;
   sriErrorMessage?: string;
+  sriAuthorizationNumber?: string;
+  sriAuthorizationDate?: string;
+  sriSignedXml?: string;
+  sriAuthorizedXml?: string;
+  sriMessages?: string[];
+  creditNoteId?: string;
+  creditNoteNumber?: string;
   createdAt: string;
   serviceType: ServiceType;
   tableNumber?: number;
@@ -108,10 +116,70 @@ export interface OvenBatch {
   note: string;
 }
 
+export type CashMovementType = 'apertura' | 'ingreso' | 'egreso' | 'retiro' | 'deposito_banco' | 'cierre';
+
+export interface CashMovement {
+  id: string;
+  createdAt: string;
+  type: CashMovementType;
+  amount: number;
+  reason: string;
+  userName: string;
+}
+
+export interface CashShiftSummary {
+  openingCash: number;
+  salesCount: number;
+  invoicesCount: number;
+  cancelledCount: number;
+  chickensSold: number;
+  grossSales: number;
+  cashSales: number;
+  cardSales: number;
+  transferSales: number;
+  cashPurchases: number;
+  cashRefunds: number;
+  manualIn: number;
+  manualOut: number;
+  bankDeposits: number;
+  expectedCash: number;
+  expectedTransfer: number;
+  expectedCard: number;
+  expectedTotal: number;
+}
+
+export interface CashShift {
+  id: string;
+  shiftNumber: string;
+  status: 'open' | 'closed';
+  openedAt: string;
+  openedBy: string;
+  openedById?: string;
+  openingCash: number;
+  openingNote?: string;
+  closedAt?: string;
+  closedBy?: string;
+  notes?: string;
+  movements: CashMovement[];
+  actualCashCounted?: number;
+  actualTransferCounted?: number;
+  actualCardCounted?: number;
+  discrepancy?: number;
+  transferDiscrepancy?: number;
+  cardDiscrepancy?: number;
+  totalDiscrepancy?: number;
+  closingDenominations?: Record<string, number>;
+  closingSummary?: CashShiftSummary;
+}
+
 export interface ShiftClosure {
   id: string;
+  shiftNumber?: string;
+  openedAt?: string;
+  openedBy?: string;
   closedAt: string;
   cashierName?: string;
+  closedBy?: string;
   openingFloat: number;
   cashSales: number;
   cardSales: number;
@@ -122,16 +190,18 @@ export interface ShiftClosure {
   expectedCash: number;
   countedCash: number;
   difference: number;
+  expectedTransfer?: number;
+  actualTransferCounted?: number;
+  transferDiscrepancy?: number;
+  expectedCard?: number;
+  actualCardCounted?: number;
+  cardDiscrepancy?: number;
+  totalDiscrepancy?: number;
+  closingDenominations?: Record<string, number>;
+  notes?: string;
+  closingSummary?: CashShiftSummary;
+  movements?: CashMovement[];
   status: 'cuadrado' | 'sobrante' | 'faltante';
-}
-
-export interface CashMovement {
-  id: string;
-  createdAt: string;
-  type: 'apertura' | 'ingreso' | 'egreso' | 'cierre';
-  amount: number;
-  reason: string;
-  userName: string;
 }
 
 export interface Customer {
@@ -352,12 +422,39 @@ export interface SystemConfig {
   admin: AdminConfig;
 }
 
+export interface CreditNote {
+  id: string;
+  creditNoteNumber: string;
+  accessKey: string;
+  authorizationNumber?: string;
+  authorizationDate?: string;
+  sriStatus: SriStatus;
+  sriErrorMessage?: string;
+  sriMessages?: string[];
+  createdAt: string;
+  affectedOrderId: string;
+  affectedInvoiceNumber: string;
+  affectedInvoiceDate: string;
+  customerIdentification: string;
+  customerName: string;
+  customerEmail?: string;
+  reason: string;
+  items: CartItem[];
+  subtotalBeforeTax: number;
+  taxRate: number;
+  taxAmount: number;
+  total: number;
+  signedXml?: string;
+  authorizedXml?: string;
+}
+
 export type ActiveTab =
   | 'dashboard'
   // 1. Ventas
   | 'caja'
   | 'comandas'
   | 'historial'
+  | 'notas_credito'
   | 'devueltas_sri'
   | 'clientes'
   | 'caja_turnos'
@@ -388,6 +485,7 @@ export interface PosState {
   products: Product[];
   categories: CategoryItem[];
   orders: Order[];
+  creditNotes: CreditNote[];
   heldTickets: HeldTicket[];
   customers: Customer[];
   suppliers: Supplier[];
@@ -401,6 +499,8 @@ export interface PosState {
   registerOpen: boolean;
   registerOpenedAt: string;
   openingFloat: number;
+  currentShift?: CashShift;
+  nextShiftSeq?: number;
   cashMovements: CashMovement[];
   shiftClosures: ShiftClosure[];
   config: SystemConfig;

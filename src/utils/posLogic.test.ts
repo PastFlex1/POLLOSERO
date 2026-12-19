@@ -106,8 +106,8 @@ test('validateNewProduct rejects empty names and invalid prices', () => {
   assert.equal(invalid.errors.length, 3);
 
   const valid = validateNewProduct({
-    name: 'Chiles Toreados',
-    description: 'Orden con limón',
+    name: 'Maduros con Queso',
+    description: 'Porción al carbón con queso criollo',
     category: 'extras',
     price: 2.5,
     chickenUnits: 0,

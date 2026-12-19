@@ -8,6 +8,7 @@ import {
   CreditCard,
   Database,
   FileKey2,
+  FileMinus2,
   Flame,
   FolderTree,
   History,
@@ -101,6 +102,7 @@ export function TopBar({
           badgeTone: 'orange',
         },
         { id: 'historial', label: 'Historial de Facturas', icon: ReceiptText },
+        { id: 'notas_credito', label: 'Notas de Crédito', icon: FileMinus2 },
         {
           id: 'devueltas_sri',
           label: 'Devueltas SRI',

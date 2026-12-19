@@ -26,6 +26,8 @@ import {
   formatCurrency,
 } from '../utils/posLogic';
 import { ProductVisual } from './ProductVisual';
+import { SriIdLookupButton } from './SriIdLookupButton';
+import { CustomSelect } from './ui/CustomSelect';
 
 interface PosTerminalProps {
   products: Product[];
@@ -51,6 +53,7 @@ interface PosTerminalProps {
   onServiceTypeChange: (type: ServiceType) => void;
   onTableNumberChange: (table: number) => void;
   onSelectCustomer: (customer: Customer) => void;
+  onQuickCreateCustomer?: (c: Omit<Customer, 'id' | 'createdAt'>) => Customer;
   onCustomerNameChange: (val: string) => void;
   onCustomerPhoneChange: (val: string) => void;
   onDeliveryAddressChange: (val: string) => void;
@@ -93,6 +96,7 @@ export function PosTerminal({
   onServiceTypeChange,
   onTableNumberChange,
   onSelectCustomer,
+  onQuickCreateCustomer,
   onCustomerNameChange,
   onCustomerPhoneChange,
   onDeliveryAddressChange,
@@ -108,6 +112,8 @@ export function PosTerminal({
   const [editingCustomer, setEditingCustomer] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
   const [scanCode, setScanCode] = useState('');
+  const [quickSriId, setQuickSriId] = useState('');
+  const [quickSriFeedback, setQuickSriFeedback] = useState('');
   const [mobileTicketOpen, setMobileTicketOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -559,21 +565,86 @@ export function PosTerminal({
                     >
                       Cliente facturación (SRI)
                     </label>
-                    <select
+                    <CustomSelect
                       id="pos-saved-customer"
+                      size="sm"
+                      searchable
+                      searchPlaceholder="Buscar cliente o cédula/RUC..."
                       value={selectedCustomerId || 'cust-cf'}
-                      onChange={(e) => {
-                        const found = customers.find((c) => c.id === e.target.value);
+                      onChange={(val) => {
+                        const found = customers.find((c) => c.id === val);
                         if (found) onSelectCustomer(found);
                       }}
-                      className="w-full px-2.5 py-1.5 text-xs bg-white border border-[#D1D5DB] rounded-lg text-[#18181B] focus:outline-none focus:border-[#F26B21]"
+                      options={customers.map((c) => ({
+                        value: c.id,
+                        label: c.name,
+                        badge: c.identification,
+                        sublabel: c.email || c.address || undefined,
+                      }))}
+                    />
+                  </div>
+                )}
+
+                {onQuickCreateCustomer && (
+                  <div>
+                    <label
+                      htmlFor="pos-quick-sri-id"
+                      className="block text-[11px] font-semibold text-[#4B5563] mb-1"
                     >
-                      {customers.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name} ({c.identification})
-                        </option>
-                      ))}
-                    </select>
+                      Consulta rápida Cédula / RUC (SRI)
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        id="pos-quick-sri-id"
+                        type="text"
+                        value={quickSriId}
+                        onChange={(e) => {
+                          setQuickSriId(e.target.value);
+                          setQuickSriFeedback('');
+                        }}
+                        placeholder="Ej. 1791251237001 o cédula"
+                        className="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-[#D1D5DB] rounded-lg text-[#18181B] focus:outline-none focus:border-[#F26B21]"
+                      />
+                      <SriIdLookupButton
+                        identificacion={quickSriId}
+                        label="SRI"
+                        className="py-1.5 px-2.5 rounded-lg"
+                        onSuccess={(res) => {
+                          const targetIdent = res.identificacion || quickSriId.trim();
+                          const existing = customers.find(
+                            (c) => c.identification === targetIdent
+                          );
+                          if (existing) {
+                            onSelectCustomer(existing);
+                            setQuickSriFeedback(`Seleccionado: ${existing.name}`);
+                            setQuickSriId('');
+                            return;
+                          }
+                          const created = onQuickCreateCustomer({
+                            idType:
+                              res.tipoIdentificacion === 'RUC'
+                                ? 'ruc'
+                                : res.tipoIdentificacion === 'CEDULA'
+                                ? 'cedula'
+                                : 'pasaporte',
+                            identification: targetIdent,
+                            name: res.nombreCompleto || res.razonSocial || 'CLIENTE SRI',
+                            email: '',
+                            phone: '',
+                            address: '',
+                          });
+                          onSelectCustomer(created);
+                          setQuickSriFeedback(`Registrado: ${created.name}`);
+                          setQuickSriId('');
+                        }}
+                        onError={(msg) => setQuickSriFeedback(msg)}
+                      />
+                    </div>
+                    {quickSriFeedback && (
+                      <p className="text-[10px] font-medium text-[#4B5563] mt-1">
+                        {quickSriFeedback}
+                      </p>
+                    )}
                   </div>
                 )}
 
@@ -611,18 +682,18 @@ export function PosTerminal({
                     >
                       Número de mesa
                     </label>
-                    <select
+                    <CustomSelect
                       id="pos-table-select"
-                      value={tableNumber}
-                      onChange={(e) => onTableNumberChange(Number(e.target.value))}
-                      className="px-2.5 py-1.5 text-xs font-semibold bg-white border border-[#D1D5DB] rounded-lg text-[#18181B] focus:outline-none focus:border-[#F26B21]"
-                    >
-                      {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
-                        <option key={n} value={n}>
-                          Mesa {n}
-                        </option>
-                      ))}
-                    </select>
+                      size="sm"
+                      align="right"
+                      className="w-36"
+                      value={String(tableNumber)}
+                      onChange={(val) => onTableNumberChange(Number(val))}
+                      options={[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({
+                        value: String(n),
+                        label: `Mesa ${n}`,
+                      }))}
+                    />
                   </div>
                 )}
 

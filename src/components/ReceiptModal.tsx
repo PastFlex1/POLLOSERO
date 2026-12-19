@@ -1,10 +1,11 @@
-import { CheckCircle2, Printer, X } from 'lucide-react';
+import { CheckCircle2, FileCode2, Printer, X } from 'lucide-react';
 import { Order, SystemConfig } from '../types/pos';
 import {
   formatCurrency,
   formatPaymentLabel,
   formatServiceLabel,
 } from '../utils/posLogic';
+import { downloadXmlFile } from '../utils/sriApiClient';
 import { getTaxRegimeLabel } from '../utils/sriConfigLogic';
 
 interface ReceiptModalProps {
@@ -48,7 +49,8 @@ export function ReceiptModal({ order, config, onClose }: ReceiptModalProps) {
               id="receipt-modal-title"
               className="text-base font-bold text-[#18181B]"
             >
-              Factura {order.invoiceNumber}
+              {order.documentType === '02' ? 'Nota de Venta' : 'Factura'}{' '}
+              {order.invoiceNumber}
             </h2>
           </div>
           <button
@@ -99,7 +101,9 @@ export function ReceiptModal({ order, config, onClose }: ReceiptModalProps) {
 
           <div className="space-y-1 border-b border-dashed border-[#D6D3CD] pb-3">
             <div className="flex justify-between">
-              <span className="text-[#57534E]">Factura:</span>
+              <span className="text-[#57534E]">
+                {order.documentType === '02' ? 'Nota de Venta:' : 'Factura:'}
+              </span>
               <span className="font-semibold tabular-nums">{order.invoiceNumber}</span>
             </div>
             <div className="flex justify-between">
@@ -186,9 +190,32 @@ export function ReceiptModal({ order, config, onClose }: ReceiptModalProps) {
           </div>
 
           {showSriKey && order.accessKey && (
-            <div className="pt-2 border-t border-dashed border-[#D6D3CD] text-[10px] text-[#57534E] break-all">
+            <div className="pt-2 border-t border-dashed border-[#D6D3CD] text-[10px] text-[#57534E] break-all space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-[#18181B]">ESTADO SRI:</span>
+                <span
+                  className={`font-bold uppercase ${
+                    order.sriStatus === 'autorizada'
+                      ? 'text-[#15803D]'
+                      : order.sriStatus === 'devuelta'
+                      ? 'text-[#B91C1C]'
+                      : 'text-[#B45309]'
+                  }`}
+                >
+                  {order.sriStatus}
+                </span>
+              </div>
               <p className="font-semibold text-[#18181B]">CLAVE DE ACCESO SRI:</p>
               <p className="mt-0.5">{order.accessKey}</p>
+              {order.sriAuthorizationNumber && (
+                <>
+                  <p className="font-semibold text-[#18181B]">AUTORIZACIÓN SRI:</p>
+                  <p>{order.sriAuthorizationNumber}</p>
+                </>
+              )}
+              {order.sriErrorMessage && order.sriStatus !== 'autorizada' && (
+                <p className="text-[#B91C1C] font-sans">{order.sriErrorMessage}</p>
+              )}
             </div>
           )}
 
@@ -198,15 +225,32 @@ export function ReceiptModal({ order, config, onClose }: ReceiptModalProps) {
         </div>
 
         {/* Actions */}
-        <div className="px-4 sm:px-5 py-3.5 sm:py-4 bg-[#FAF9F7] border-t border-[#E5E2DC] flex items-center justify-between gap-3 shrink-0">
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-[#18181B] bg-white border border-[#D6D3CD] hover:bg-[#F1EFEA] rounded-lg transition-colors cursor-pointer"
-          >
-            <Printer className="w-4 h-4" />
-            <span>Imprimir</span>
-          </button>
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 bg-[#FAF9F7] border-t border-[#E5E2DC] flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-[#18181B] bg-white border border-[#D6D3CD] hover:bg-[#F1EFEA] rounded-lg transition-colors cursor-pointer"
+            >
+              <Printer className="w-4 h-4" />
+              <span>Imprimir</span>
+            </button>
+            {(order.sriAuthorizedXml || order.sriSignedXml) && (
+              <button
+                type="button"
+                onClick={() =>
+                  downloadXmlFile(
+                    order.sriAuthorizedXml || order.sriSignedXml || '',
+                    `FACT_${order.invoiceNumber}.xml`
+                  )
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold text-[#18181B] bg-white border border-[#D6D3CD] hover:bg-[#F1EFEA] rounded-lg transition-colors cursor-pointer"
+              >
+                <FileCode2 className="w-4 h-4" />
+                <span>XML</span>
+              </button>
+            )}
+          </div>
           <button
             type="button"
             onClick={onClose}

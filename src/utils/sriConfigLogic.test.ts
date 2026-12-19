@@ -3,8 +3,10 @@ import test from 'node:test';
 import { createInitialConfig } from '../data/seedData';
 import {
   computeSignatureStatus,
+  formatSriDocumentNumber,
   getLastEmittedSequential,
   getNextSequential,
+  getSequentialDigits,
   getTaxRegimeLabel,
   normalizeSeriesPart,
   normalizeTaxRegime,
@@ -85,6 +87,19 @@ test('SRI sequentials cover 01..07, reserve atomically without duplicates, and s
   assert.equal(getNextSequential(ep, '04'), 25);
   assert.equal(ep.nextCreditNoteSeq, 25);
   assert.equal(getLastEmittedSequential(ep, '04'), 24);
+
+  // Nota de Venta (02) formats as pto-est-0000001 (7 digits)
+  assert.equal(getSequentialDigits('02'), 7);
+  assert.equal(getSequentialDigits('01'), 9);
+  assert.equal(formatSriDocumentNumber('001', '002', 1, '02'), '002-001-0000001');
+  assert.equal(formatSriDocumentNumber('001', '002', 1, '01'), '001-002-000000001');
+
+  const nvReserved = reserveNextSequential(ep, '02', 0);
+  assert.equal(nvReserved.formattedSeq, '0000001');
+  assert.equal(
+    formatSriDocumentNumber('001', '002', nvReserved.sequentialNumber, '02'),
+    '002-001-0000001'
+  );
 });
 
 test('computeSignatureStatus and runSriReadinessCheck evaluate signature and RUC health', () => {

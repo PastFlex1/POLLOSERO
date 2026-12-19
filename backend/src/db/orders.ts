@@ -1,0 +1,563 @@
+import { randomUUID } from 'node:crypto';
+import type { DatabaseSync } from 'node:sqlite';
+import type {
+  CartItem,
+  CreditNote,
+  Customer,
+  EmissionPoint,
+  KardexEntry,
+  Order,
+  OrderStatus,
+  PaymentMethod,
+  Product,
+  ServiceType,
+  SriDocumentCode,
+  SriStatus,
+  SystemConfig,
+} from '../../../src/types/pos';
+import {
+  calculateCartTotals,
+  calculateChange,
+  calculateInvoiceTax,
+  formatSriInvoiceNumber,
+  generateSriAccessKey,
+  roundMoney,
+} from '../../../src/utils/posLogic';
+import {
+  formatSriDocumentNumber,
+  getLastEmittedSequential,
+  getSequentialMax,
+  normalizeSeriesPart,
+} from '../../../src/utils/sriConfigLogic';
+import type { SessionUser } from '../auth/sessions.ts';
+import { nextCounter } from './counters.ts';
+import { getDoc, putDoc } from './docs.ts';
+import { openShiftId } from './shifts.ts';
+
+/** Error de negocio con código HTTP (400 entrada inválida, 404 no existe, 409 conflicto). */
+export class OrderError extends Error {
+  constructor(
+    public readonly status: 400 | 403 | 404 | 409,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'OrderError';
+  }
+}
+
+export interface NewOrderItemInput {
+  productId: string;
+  quantity: number;
+  note?: string;
+}
+
+export interface NewOrderInput {
+  documentType: '01' | '02';
+  items: NewOrderItemInput[];
+  discountPercent: number;
+  serviceType: ServiceType;
+  tableNumber?: number;
+  customerId?: string;
+  customerName?: string;
+  customerPhone?: string;
+  deliveryAddress?: string;
+  paymentMethod: PaymentMethod;
+  cashReceived?: number;
+}
+
+export interface NewCreditNoteInput {
+  orderId: string;
+  reason: string;
+  /** Devolución parcial: líneas de la venta y cantidad a acreditar. Sin items = total. */
+  items?: { cartItemId: string; quantity: number }[];
+}
+
+export const ORDER_STATUSES: readonly OrderStatus[] = ['preparando', 'listo', 'entregado', 'cancelado'];
+export const SRI_STATUSES: readonly SriStatus[] = ['autorizada', 'devuelta', 'pendiente', 'anulada'];
+const SERVICE_TYPES: readonly ServiceType[] = ['para_llevar', 'mesa', 'domicilio'];
+const PAYMENT_METHODS: readonly PaymentMethod[] = ['efectivo', 'tarjeta', 'transferencia'];
+
+/* ------------------------------ validación ------------------------------ */
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const isFiniteNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+function optString(body: Record<string, unknown>, key: string): string | undefined {
+  const v = body[key];
+  if (v === undefined || v === null) return undefined;
+  if (typeof v !== 'string') throw new OrderError(400, `${key} inválido`);
+  return v;
+}
+
+function parseOrderInput(raw: unknown): NewOrderInput {
+  if (!isObj(raw)) throw new OrderError(400, 'Cuerpo inválido');
+  const { documentType, items, discountPercent, serviceType, paymentMethod, tableNumber, cashReceived } = raw;
+  if (documentType !== '01' && documentType !== '02') throw new OrderError(400, 'documentType debe ser 01 o 02');
+  if (!Array.isArray(items) || items.length === 0) throw new OrderError(400, 'La venta no tiene productos');
+  const parsedItems: NewOrderItemInput[] = items.map((it) => {
+    if (!isObj(it) || typeof it.productId !== 'string' || !it.productId) {
+      throw new OrderError(400, 'Producto inválido');
+    }
+    if (!isFiniteNum(it.quantity) || it.quantity <= 0) throw new OrderError(400, 'Cantidad inválida');
+    if (it.note !== undefined && it.note !== null && typeof it.note !== 'string') {
+      throw new OrderError(400, 'Nota inválida');
+    }
+    return { productId: it.productId, quantity: it.quantity, note: typeof it.note === 'string' ? it.note : '' };
+  });
+  const discount = discountPercent === undefined || discountPercent === null ? 0 : discountPercent;
+  if (!isFiniteNum(discount) || discount < 0 || discount > 100) throw new OrderError(400, 'Descuento inválido');
+  if (!SERVICE_TYPES.includes(serviceType as ServiceType)) throw new OrderError(400, 'Tipo de servicio inválido');
+  if (!PAYMENT_METHODS.includes(paymentMethod as PaymentMethod)) throw new OrderError(400, 'Forma de pago inválida');
+  if (tableNumber !== undefined && tableNumber !== null && (!Number.isInteger(tableNumber) || (tableNumber as number) < 0)) {
+    throw new OrderError(400, 'Mesa inválida');
+  }
+  if (cashReceived !== undefined && cashReceived !== null && (!isFiniteNum(cashReceived) || cashReceived < 0)) {
+    throw new OrderError(400, 'Efectivo recibido inválido');
+  }
+  return {
+    documentType,
+    items: parsedItems,
+    discountPercent: discount,
+    serviceType: serviceType as ServiceType,
+    paymentMethod: paymentMethod as PaymentMethod,
+    tableNumber: typeof tableNumber === 'number' ? tableNumber : undefined,
+    cashReceived: typeof cashReceived === 'number' ? cashReceived : undefined,
+    customerId: optString(raw, 'customerId'),
+    customerName: optString(raw, 'customerName'),
+    customerPhone: optString(raw, 'customerPhone'),
+    deliveryAddress: optString(raw, 'deliveryAddress'),
+  };
+}
+
+function parseCreditNoteInput(raw: unknown): NewCreditNoteInput {
+  if (!isObj(raw)) throw new OrderError(400, 'Cuerpo inválido');
+  const { orderId, reason, items } = raw;
+  if (typeof orderId !== 'string' || !orderId) throw new OrderError(400, 'orderId requerido');
+  if (typeof reason !== 'string' || !reason.trim()) throw new OrderError(400, 'Motivo requerido');
+  if (items === undefined || items === null) return { orderId, reason: reason.trim() };
+  if (!Array.isArray(items) || items.length === 0) throw new OrderError(400, 'Items inválidos');
+  const seen = new Set<string>();
+  return {
+    orderId,
+    reason: reason.trim(),
+    items: items.map((it) => {
+      if (!isObj(it) || typeof it.cartItemId !== 'string' || !isFiniteNum(it.quantity) || it.quantity <= 0) {
+        throw new OrderError(400, 'Item inválido');
+      }
+      if (seen.has(it.cartItemId)) throw new OrderError(400, `Línea repetida: ${it.cartItemId}`);
+      seen.add(it.cartItemId);
+      return { cartItemId: it.cartItemId, quantity: it.quantity };
+    }),
+  };
+}
+
+/* ------------------------------ utilidades ------------------------------ */
+
+/** Ejecuta fn en BEGIN IMMEDIATE; cualquier error deshace todo (incluidos contadores). */
+function inImmediateTx<T>(db: DatabaseSync, fn: () => T): T {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const out = fn();
+    db.exec('COMMIT');
+    return out;
+  } catch (err) {
+    if (db.isTransaction) db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
+/** Quita claves con undefined para que el valor devuelto sea igual al guardado en `json`. */
+function withoutUndefined<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+function loadConfig(db: DatabaseSync): Partial<SystemConfig> | null {
+  const v = getDoc(db, 'config').value;
+  return isObj(v) ? (v as Partial<SystemConfig>) : null;
+}
+
+function activeEmissionPoint(config: Partial<SystemConfig> | null): EmissionPoint | undefined {
+  const eps = Array.isArray(config?.emissionPoints) ? config!.emissionPoints : [];
+  return eps.find((ep) => ep.active) ?? eps[0];
+}
+
+/** Mayor secuencial ya usado en la serie `prefix` (orders o credit_notes). */
+function maxNumberInSeries(
+  db: DatabaseSync,
+  table: 'orders' | 'credit_notes',
+  prefix: string,
+  docType: SriDocumentCode,
+): number {
+  const sql =
+    table === 'orders'
+      ? `SELECT MAX(CAST(substr(json_extract(json, '$.invoiceNumber'), ?) AS INTEGER)) AS n
+           FROM orders
+          WHERE coalesce(json_extract(json, '$.documentType'), '01') = ?
+            AND substr(json_extract(json, '$.invoiceNumber'), 1, ?) = ?`
+      : `SELECT MAX(CAST(substr(number, ?) AS INTEGER)) AS n
+           FROM credit_notes
+          WHERE ? = '04' AND substr(number, 1, ?) = ?`;
+  const row = db.prepare(sql).get(prefix.length + 1, docType, prefix.length, prefix) as { n: number | null };
+  return row.n ?? 0;
+}
+
+/** Reserva el siguiente secuencial SRI del punto de emisión activo. */
+function reserveSequential(
+  db: DatabaseSync,
+  config: Partial<SystemConfig> | null,
+  docType: SriDocumentCode,
+): { est: string; pto: string; seq: number } {
+  const ep = activeEmissionPoint(config);
+  const est = normalizeSeriesPart(ep?.establishment ?? '001');
+  const pto = normalizeSeriesPart(ep?.emissionPoint ?? '001');
+  const prefix = docType === '02' ? `${pto}-${est}-` : `${est}-${pto}-`;
+  const table = docType === '04' ? 'credit_notes' : 'orders';
+  const floor = Math.max(ep ? getLastEmittedSequential(ep, docType) : 0, maxNumberInSeries(db, table, prefix, docType));
+  const seq = nextCounter(db, `seq:${est}:${pto}:${docType}`, floor);
+  if (seq > getSequentialMax(docType)) {
+    // Lanza dentro de la transacción: el ROLLBACK devuelve el contador.
+    throw new OrderError(409, `Secuencial agotado para la serie ${est}-${pto} (${docType})`);
+  }
+  return { est, pto, seq };
+}
+
+function accessKeyFor(config: Partial<SystemConfig> | null, nowIso: string, number: string, docType: SriDocumentCode) {
+  return generateSriAccessKey(
+    nowIso,
+    config?.company?.ruc ?? '',
+    number,
+    config?.signature?.environment === 'produccion' ? 'produccion' : 'pruebas',
+    docType,
+  );
+}
+
+interface OvenDoc {
+  ovenAvailable: number;
+  ovenCookedToday: number;
+  ovenBatches: unknown[];
+  [k: string]: unknown;
+}
+
+/* ------------------------------- createOrder ------------------------------ */
+
+export function createOrder(db: DatabaseSync, rawInput: unknown, _user: SessionUser): Order {
+  const input = parseOrderInput(rawInput);
+  return inImmediateTx(db, () => {
+    const productsDoc = getDoc(db, 'products');
+    const products: Product[] = Array.isArray(productsDoc.value) ? (productsDoc.value as Product[]) : [];
+    const config = loadConfig(db);
+
+    const byId = new Map(products.map((p) => [p.id, p]));
+    const cart: CartItem[] = input.items.map((it) => {
+      const p = byId.get(it.productId);
+      if (!p) throw new OrderError(409, `Producto no encontrado: ${it.productId}`);
+      if (p.available === false) throw new OrderError(409, `Producto no disponible: ${p.name}`);
+      return {
+        cartItemId: `ci-${randomUUID()}`,
+        productId: p.id,
+        name: p.name,
+        unitPrice: p.price,
+        quantity: it.quantity,
+        chickenUnits: p.chickenUnits ?? 0,
+        note: it.note ?? '',
+        supportsCutNotes: p.supportsCutNotes,
+      };
+    });
+
+    const totals = calculateCartTotals(cart, input.discountPercent);
+    const taxes = Array.isArray(config?.taxes) ? config!.taxes : [];
+    const defaultTax = taxes.find((t) => t.isDefault) ?? taxes[0];
+    const taxRate = defaultTax?.rate ?? 15;
+    const tax = calculateInvoiceTax(totals.total, taxRate, Boolean(config?.admin?.pricesIncludeTax));
+
+    let cashReceived: number | undefined;
+    let changeGiven: number | undefined;
+    if (input.paymentMethod === 'efectivo' && input.cashReceived !== undefined) {
+      const change = calculateChange(tax.grandTotal, input.cashReceived);
+      if (!change.isValid) throw new OrderError(400, `Efectivo insuficiente: faltan ${change.shortfall.toFixed(2)}`);
+      cashReceived = input.cashReceived;
+      changeGiven = change.change;
+    }
+
+    const maxFolio = (db.prepare('SELECT MAX(folio) AS m FROM orders').get() as { m: number | null }).m ?? 0;
+    const folio = nextCounter(db, 'folio', maxFolio);
+    const { est, pto, seq } = reserveSequential(db, config, input.documentType);
+    const nowIso = new Date().toISOString();
+    const invoiceNumber =
+      input.documentType === '02' ? formatSriDocumentNumber(est, pto, seq, '02') : formatSriInvoiceNumber(est, pto, seq);
+    const accessKey = input.documentType === '01' ? accessKeyFor(config, nowIso, invoiceNumber, '01') : '';
+
+    const customersDoc = getDoc(db, 'customers').value;
+    const customers: Customer[] = Array.isArray(customersDoc) ? (customersDoc as Customer[]) : [];
+    const matched = input.customerId ? customers.find((c) => c.id === input.customerId) : undefined;
+    const tableNumber = input.serviceType === 'mesa' ? input.tableNumber : undefined;
+
+    const order: Order = withoutUndefined({
+      id: `ord-${folio}-${Date.now()}`,
+      folio,
+      documentType: input.documentType,
+      invoiceNumber,
+      accessKey,
+      sriStatus: input.documentType === '02' ? 'autorizada' : 'pendiente',
+      createdAt: nowIso,
+      serviceType: input.serviceType,
+      tableNumber,
+      customerId: matched?.id,
+      customerIdentification: matched?.identification ?? '9999999999999',
+      customerName:
+        input.customerName?.trim() ||
+        (input.serviceType === 'mesa' ? `Mesa ${tableNumber}` : matched?.name ?? 'CONSUMIDOR FINAL'),
+      customerEmail: matched?.email,
+      customerPhone: input.customerPhone?.trim() || matched?.phone || undefined,
+      deliveryAddress: input.serviceType === 'domicilio' ? (input.deliveryAddress ?? '').trim() : undefined,
+      items: cart,
+      subtotal: totals.subtotal,
+      discountPercent: input.discountPercent,
+      discountAmount: totals.discountAmount,
+      subtotalBeforeTax: tax.subtotalBeforeTax,
+      taxRate,
+      taxAmount: tax.taxAmount,
+      total: tax.grandTotal,
+      totalChickenUnits: totals.totalChickenUnits,
+      paymentMethod: input.paymentMethod,
+      cashReceived,
+      changeGiven,
+      status: 'preparando',
+    });
+
+    // Stock + kardex (stock nunca baja de 0; el kardex registra lo vendido).
+    const reference = `${input.documentType === '02' ? 'NV' : 'FACT'} ${invoiceNumber}`;
+    const kardex: KardexEntry[] = [];
+    const updatedProducts = products.map((prod) => {
+      const soldQty = cart.filter((ci) => ci.productId === prod.id).reduce((s, ci) => s + ci.quantity, 0);
+      if (soldQty <= 0) return prod;
+      const newStock = roundMoney(Math.max(0, prod.stock - soldQty));
+      kardex.push({
+        id: `kdx-${randomUUID()}`,
+        createdAt: nowIso,
+        productId: prod.id,
+        productSku: prod.sku,
+        productName: prod.name,
+        type: 'venta',
+        reference,
+        qtyIn: 0,
+        qtyOut: soldQty,
+        previousStock: prod.stock,
+        newStock,
+        unitCost: prod.cost,
+        note: `Venta ${order.customerName}`,
+      });
+      return { ...prod, stock: newStock };
+    });
+    putDoc(db, 'products', updatedProducts, productsDoc.rev);
+
+    // Horno: descuenta pollos (si no existe el documento, se crea en ceros).
+    const ovenDoc = getDoc(db, 'oven');
+    const ovenPrev: OvenDoc = isObj(ovenDoc.value)
+      ? (ovenDoc.value as OvenDoc)
+      : { ovenAvailable: 0, ovenCookedToday: 0, ovenBatches: [] };
+    const ovenAvailable = roundMoney(Math.max(0, (Number(ovenPrev.ovenAvailable) || 0) - totals.totalChickenUnits));
+    if (ovenDoc.rev === 0 || ovenAvailable !== ovenPrev.ovenAvailable) {
+      putDoc(db, 'oven', { ...ovenPrev, ovenAvailable }, ovenDoc.rev);
+    }
+
+    const changeSeq = nextCounter(db, 'change_seq');
+    db.prepare(
+      'INSERT INTO orders (id, folio, created_at, status, shift_id, json, change_seq) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    ).run(order.id, order.folio, order.createdAt, order.status, openShiftId(db), JSON.stringify(order), changeSeq);
+    const insItem = db.prepare(
+      'INSERT INTO order_items (order_id, product_id, quantity, unit_price, json) VALUES (?, ?, ?, ?, ?)',
+    );
+    for (const ci of cart) insItem.run(order.id, ci.productId, ci.quantity, ci.unitPrice, JSON.stringify(ci));
+    const insKdx = db.prepare(
+      'INSERT INTO kardex (product_id, type, quantity, reference, created_at, json) VALUES (?, ?, ?, ?, ?, ?)',
+    );
+    for (const k of kardex) insKdx.run(k.productId, k.type, k.qtyOut, k.reference, k.createdAt, JSON.stringify(k));
+
+    return order;
+  });
+}
+
+/* ---------------------------- createCreditNote ---------------------------- */
+
+export function createCreditNote(db: DatabaseSync, rawInput: unknown, _user: SessionUser): CreditNote {
+  const input = parseCreditNoteInput(rawInput);
+  return inImmediateTx(db, () => {
+    const row = db.prepare('SELECT json FROM orders WHERE id = ?').get(input.orderId) as { json: string } | undefined;
+    if (!row) throw new OrderError(404, 'Venta no encontrada');
+    const order = JSON.parse(row.json) as Order;
+    if ((order.documentType ?? '01') !== '01') throw new OrderError(409, 'Sólo se emiten notas de crédito sobre facturas');
+    if (order.status === 'cancelado') throw new OrderError(409, 'La venta está cancelada');
+    const existing = db.prepare('SELECT 1 FROM credit_notes WHERE order_id = ? LIMIT 1').get(order.id);
+    if (order.creditNoteId || existing) throw new OrderError(409, 'La venta ya tiene una nota de crédito');
+
+    const config = loadConfig(db);
+
+    let items: CartItem[];
+    let subtotalBeforeTax: number;
+    let taxAmount: number;
+    let total: number;
+    if (!input.items) {
+      items = order.items;
+      subtotalBeforeTax = order.subtotalBeforeTax;
+      taxAmount = order.taxAmount;
+      total = order.total;
+    } else {
+      items = input.items.map((req) => {
+        const line = order.items.find((it) => it.cartItemId === req.cartItemId);
+        if (!line) throw new OrderError(400, `Línea no pertenece a la venta: ${req.cartItemId}`);
+        return { ...line, quantity: Math.min(line.quantity, req.quantity) };
+      });
+      const fullyCovered = order.items.every((line) =>
+        items.some((it) => it.cartItemId === line.cartItemId && it.quantity >= line.quantity),
+      );
+      if (fullyCovered) {
+        // Cubre toda la venta: mismas cifras que la factura, sin deriva de redondeo.
+        items = order.items;
+        subtotalBeforeTax = order.subtotalBeforeTax;
+        taxAmount = order.taxAmount;
+        total = order.total;
+      } else {
+        // Proporcional a las cifras guardadas de la venta (nunca a la config actual).
+        const creditedGross = items.reduce((s, it) => s + it.unitPrice * it.quantity, 0);
+        const ratio = order.subtotal > 0 ? Math.min(1, creditedGross / order.subtotal) : 0;
+        total = Math.min(order.total, roundMoney(order.total * ratio));
+        subtotalBeforeTax = Math.min(total, order.subtotalBeforeTax, roundMoney(order.subtotalBeforeTax * ratio));
+        taxAmount = roundMoney(total - subtotalBeforeTax);
+      }
+    }
+
+    const { est, pto, seq } = reserveSequential(db, config, '04');
+    const nowIso = new Date().toISOString();
+    const creditNoteNumber = formatSriDocumentNumber(est, pto, seq, '04');
+    const nc: CreditNote = withoutUndefined({
+      id: `nc-${Date.now()}-${randomUUID().slice(0, 8)}`,
+      creditNoteNumber,
+      accessKey: accessKeyFor(config, nowIso, creditNoteNumber, '04'),
+      sriStatus: 'pendiente',
+      createdAt: nowIso,
+      affectedOrderId: order.id,
+      affectedInvoiceNumber: order.invoiceNumber,
+      affectedInvoiceDate: order.createdAt,
+      customerIdentification: order.customerIdentification || '9999999999999',
+      customerName: order.customerName || 'CONSUMIDOR FINAL',
+      customerEmail: order.customerEmail,
+      reason: input.reason,
+      items,
+      subtotalBeforeTax,
+      taxRate: order.taxRate,
+      taxAmount,
+      total,
+    });
+
+    const ncSeq = nextCounter(db, 'change_seq');
+    db.prepare(
+      `INSERT INTO credit_notes (id, number, created_at, status, order_id, shift_id, json, change_seq)
+       VALUES (?, ?, ?, ?, ?, NULL, ?, ?)`,
+    ).run(nc.id, nc.creditNoteNumber, nc.createdAt, nc.sriStatus, order.id, JSON.stringify(nc), ncSeq);
+    const insItem = db.prepare(
+      'INSERT INTO credit_note_items (credit_note_id, product_id, quantity, unit_price, json) VALUES (?, ?, ?, ?, ?)',
+    );
+    for (const it of items) insItem.run(nc.id, it.productId, it.quantity, it.unitPrice, JSON.stringify(it));
+
+    const updatedOrder: Order = { ...order, creditNoteId: nc.id, creditNoteNumber: nc.creditNoteNumber };
+    db.prepare('UPDATE orders SET json = ?, change_seq = ? WHERE id = ?').run(
+      JSON.stringify(updatedOrder),
+      nextCounter(db, 'change_seq'),
+      order.id,
+    );
+    return nc;
+  });
+}
+
+/* --------------------------------- PATCH ---------------------------------- */
+
+type FieldCheck = (v: unknown) => boolean;
+const str: FieldCheck = (v) => typeof v === 'string';
+const strArr: FieldCheck = (v) => Array.isArray(v) && v.every((x) => typeof x === 'string');
+const sriStatus: FieldCheck = (v) => SRI_STATUSES.includes(v as SriStatus);
+
+const ORDER_PATCH_FIELDS: Record<string, FieldCheck> = {
+  status: (v) => ORDER_STATUSES.includes(v as OrderStatus),
+  sriStatus,
+  accessKey: str,
+  sriAuthorizationNumber: str,
+  sriAuthorizationDate: str,
+  sriSignedXml: str,
+  sriAuthorizedXml: str,
+  sriErrorMessage: str,
+  sriMessages: strArr,
+};
+
+const CREDIT_NOTE_PATCH_FIELDS: Record<string, FieldCheck> = {
+  sriStatus,
+  accessKey: str,
+  authorizationNumber: str,
+  authorizationDate: str,
+  signedXml: str,
+  authorizedXml: str,
+  sriErrorMessage: str,
+  sriMessages: strArr,
+};
+
+function parsePatch(raw: unknown, fields: Record<string, FieldCheck>): Record<string, unknown> {
+  if (!isObj(raw)) throw new OrderError(400, 'Cuerpo inválido');
+  const keys = Object.keys(raw);
+  if (keys.length === 0) throw new OrderError(400, 'No hay campos para actualizar');
+  for (const k of keys) {
+    const check = Object.hasOwn(fields, k) ? fields[k] : undefined;
+    if (!check) throw new OrderError(400, `Campo no editable: ${k}`);
+    if (!check(raw[k])) throw new OrderError(400, `Valor inválido para ${k}`);
+  }
+  return raw;
+}
+
+/** Actualiza estado y/o resultado SRI de una venta. `onlyStatus` limita a `status` (rol Cocina). */
+export function patchOrder(db: DatabaseSync, id: string, raw: unknown, onlyStatus = false): Order {
+  const changes = parsePatch(raw, ORDER_PATCH_FIELDS);
+  if (onlyStatus && Object.keys(changes).some((k) => k !== 'status')) {
+    throw new OrderError(403, 'Permiso denegado');
+  }
+  return inImmediateTx(db, () => {
+    const row = db.prepare('SELECT json FROM orders WHERE id = ?').get(id) as { json: string } | undefined;
+    if (!row) throw new OrderError(404, 'Venta no encontrada');
+    const order = { ...(JSON.parse(row.json) as Order), ...changes } as Order;
+    db.prepare('UPDATE orders SET json = ?, status = ?, change_seq = ? WHERE id = ?').run(
+      JSON.stringify(order),
+      order.status,
+      nextCounter(db, 'change_seq'),
+      id,
+    );
+    return order;
+  });
+}
+
+export function patchCreditNote(db: DatabaseSync, id: string, raw: unknown): CreditNote {
+  const changes = parsePatch(raw, CREDIT_NOTE_PATCH_FIELDS);
+  return inImmediateTx(db, () => {
+    const row = db.prepare('SELECT json FROM credit_notes WHERE id = ?').get(id) as { json: string } | undefined;
+    if (!row) throw new OrderError(404, 'Nota de crédito no encontrada');
+    const nc = { ...(JSON.parse(row.json) as CreditNote), ...changes } as CreditNote;
+    db.prepare('UPDATE credit_notes SET json = ?, status = ?, change_seq = ? WHERE id = ?').run(
+      JSON.stringify(nc),
+      nc.sriStatus,
+      nextCounter(db, 'change_seq'),
+      id,
+    );
+    return nc;
+  });
+}
+
+/* ---------------------------------- GET ----------------------------------- */
+
+/** Ventas con createdAt en [from, to] (ISO, ambos opcionales), más recientes primero. */
+export function listOrders(db: DatabaseSync, from?: string, to?: string): Order[] {
+  const rows = db
+    .prepare(
+      `SELECT json FROM orders
+        WHERE (? IS NULL OR created_at >= ?) AND (? IS NULL OR created_at <= ?)
+        ORDER BY created_at DESC, folio DESC`,
+    )
+    .all(from ?? null, from ?? null, to ?? null, to ?? null) as { json: string }[];
+  return rows.map((r) => JSON.parse(r.json) as Order);
+}

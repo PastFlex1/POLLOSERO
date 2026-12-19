@@ -2,8 +2,11 @@ import { CheckCircle2, Hash, Save } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { EmissionPoint, SriDocumentCode, SystemConfig } from '../types/pos';
 import {
+  formatSriDocumentNumber,
   getLastEmittedSequential,
   getNextSequential,
+  getSequentialDigits,
+  getSequentialMax,
   normalizeSeriesPart,
   setSequentialForDoc,
   SRI_DOCUMENT_TYPES,
@@ -45,7 +48,8 @@ export function SriSecuencialesSection({
 
   const handleNextChange = (code: SriDocumentCode, raw: string) => {
     const digits = raw.replace(/\D/g, '');
-    const parsed = Math.max(1, Math.min(999999999, parseInt(digits || '1', 10) || 1));
+    const max = getSequentialMax(code);
+    const parsed = Math.max(1, Math.min(max, parseInt(digits || '1', 10) || 1));
     setNextValues((prev) => ({ ...prev, [code]: parsed }));
     setSavedBanner('');
   };
@@ -244,7 +248,14 @@ export function SriSecuencialesSection({
             {SRI_DOCUMENT_TYPES.map((doc) => {
               const last = getLastEmittedSequential(activeEp, doc.code);
               const next = nextValues[doc.code] ?? 1;
-              const padded = String(next).padStart(9, '0');
+              const digits = getSequentialDigits(doc.code);
+              const maxSeq = getSequentialMax(doc.code);
+              const preview = formatSriDocumentNumber(
+                activeEp.establishment,
+                activeEp.emissionPoint,
+                next,
+                doc.code
+              );
               return (
                 <div key={doc.code} className="p-3.5 space-y-2 bg-white">
                   <div className="flex items-center justify-between gap-2">
@@ -265,7 +276,7 @@ export function SriSecuencialesSection({
                     <div>
                       <span className="block text-[10px] text-[#6B7280]">Último emitido</span>
                       <span className="font-mono font-semibold text-[#4B5563]">
-                        {String(last).padStart(9, '0')}
+                        {String(last).padStart(digits, '0')}
                       </span>
                     </div>
                     <div>
@@ -279,7 +290,7 @@ export function SriSecuencialesSection({
                         id={`seq-mob-${doc.code}`}
                         type="number"
                         min={1}
-                        max={999999999}
+                        max={maxSeq}
                         value={next}
                         onChange={(e) => handleNextChange(doc.code, e.target.value)}
                         className="w-full px-2.5 py-1.5 rounded-lg border border-[#D1D5DB] bg-[#F9FAFB] font-mono font-bold text-right text-xs"
@@ -287,7 +298,7 @@ export function SriSecuencialesSection({
                     </div>
                   </div>
                   <p className="text-[11px] font-mono font-bold text-[#15803D]">
-                    Vista previa: {activeEp.establishment}-{activeEp.emissionPoint}-{padded}
+                    Vista previa: {preview}
                   </p>
                 </div>
               );
@@ -310,7 +321,14 @@ export function SriSecuencialesSection({
                 {SRI_DOCUMENT_TYPES.map((doc) => {
                   const last = getLastEmittedSequential(activeEp, doc.code);
                   const next = nextValues[doc.code] ?? 1;
-                  const padded = String(next).padStart(9, '0');
+                  const digits = getSequentialDigits(doc.code);
+                  const maxSeq = getSequentialMax(doc.code);
+                  const preview = formatSriDocumentNumber(
+                    activeEp.establishment,
+                    activeEp.emissionPoint,
+                    next,
+                    doc.code
+                  );
                   return (
                     <tr key={doc.code} className="hover:bg-[#F9FAFB]">
                       <td className="px-4 py-2.5">
@@ -320,24 +338,27 @@ export function SriSecuencialesSection({
                       </td>
                       <td className="px-4 py-2.5">
                         <div className="font-semibold text-[#18181B]">{doc.name}</div>
-                        <div className="text-[10px] text-[#6B7280]">{doc.badge}</div>
+                        <div className="text-[10px] text-[#6B7280]">
+                          {doc.badge}
+                          {doc.code === '02' && ' · Pto. Emisión - Estab. - 7 dígitos'}
+                        </div>
                       </td>
                       <td className="px-4 py-2.5 text-right font-mono text-[#6B7280]">
-                        {String(last).padStart(9, '0')}
+                        {String(last).padStart(digits, '0')}
                       </td>
                       <td className="px-4 py-2.5">
                         <input
                           aria-label={`Próximo secuencial ${doc.name}`}
                           type="number"
                           min={1}
-                          max={999999999}
+                          max={maxSeq}
                           value={next}
                           onChange={(e) => handleNextChange(doc.code, e.target.value)}
                           className="w-full px-3 py-1.5 rounded-lg border border-[#D1D5DB] bg-[#F9FAFB] font-mono font-bold text-[#18181B] text-right focus:outline-none focus:border-[#F26B21]"
                         />
                       </td>
                       <td className="px-4 py-2.5 text-right font-mono font-bold text-[#15803D]">
-                        {activeEp.establishment}-{activeEp.emissionPoint}-{padded}
+                        {preview}
                       </td>
                     </tr>
                   );

@@ -7,6 +7,7 @@ import {
   formatCurrency,
   validateNewProduct,
 } from '../utils/posLogic';
+import { CustomSelect } from './ui/CustomSelect';
 
 interface MenuManagerProps {
   products: Product[];
@@ -271,7 +272,7 @@ export function MenuManager({
                     setName(e.target.value);
                     setProductErrors([]);
                   }}
-                  placeholder="Ej. Chiles Toreados al Carbón"
+                  placeholder="Ej. Maduros Fritos con Queso"
                   className="w-full px-3 py-2 text-sm bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] placeholder:text-[#78716C] focus:outline-none focus:border-[#C2410C]"
                 />
               </div>
@@ -283,18 +284,15 @@ export function MenuManager({
                 >
                   Categoría
                 </label>
-                <select
+                <CustomSelect
                   id="new-prod-category"
                   value={category}
-                  onChange={(e) => setCategory(e.target.value as CategoryId)}
-                  className="w-full px-3 py-2 text-sm bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] focus:outline-none focus:border-[#C2410C]"
-                >
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.label}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setCategory(val as CategoryId)}
+                  options={categories.map((c) => ({
+                    value: c.id,
+                    label: c.label,
+                  }))}
+                />
               </div>
             </div>
 
@@ -310,7 +308,7 @@ export function MenuManager({
                 type="text"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Ej. Orden de 6 chiles asados con limón y sal de grano"
+                placeholder="Ej. Porción de plátano maduro frito con queso criollo"
                 className="w-full px-3 py-2 text-sm bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] placeholder:text-[#78716C] focus:outline-none focus:border-[#C2410C]"
               />
             </div>
@@ -321,19 +319,19 @@ export function MenuManager({
                   htmlFor="new-prod-price"
                   className="block text-xs font-semibold text-[#57534E] mb-1"
                 >
-                  Precio (MXN) *
+                  Precio (USD) *
                 </label>
                 <input
                   id="new-prod-price"
                   type="number"
-                  step="0.50"
+                  step="0.01"
                   min="0"
                   value={price}
                   onChange={(e) => {
                     setPrice(e.target.value);
                     setProductErrors([]);
                   }}
-                  placeholder="45.00"
+                  placeholder="4.50"
                   className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] placeholder:text-[#78716C] focus:outline-none focus:border-[#C2410C]"
                 />
               </div>
@@ -345,18 +343,18 @@ export function MenuManager({
                 >
                   Descuento de horno (pollos)
                 </label>
-                <select
+                <CustomSelect
                   id="new-prod-chickens"
                   value={chickenUnits}
-                  onChange={(e) => setChickenUnits(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] focus:outline-none focus:border-[#C2410C]"
-                >
-                  <option value="0">0 (No descuenta pollo)</option>
-                  <option value="0.25">0.25 (Cuarto de pollo)</option>
-                  <option value="0.5">0.5 (Medio pollo)</option>
-                  <option value="1">1 (Pollo entero)</option>
-                  <option value="2">2 (Dos pollos enteros)</option>
-                </select>
+                  onChange={setChickenUnits}
+                  options={[
+                    { value: '0', label: 'No descuenta pollo', badge: '0' },
+                    { value: '0.25', label: 'Cuarto de pollo', badge: '0.25' },
+                    { value: '0.5', label: 'Medio pollo', badge: '0.5' },
+                    { value: '1', label: 'Pollo entero', badge: '1' },
+                    { value: '2', label: 'Dos pollos enteros', badge: '2' },
+                  ]}
+                />
               </div>
             </div>
 

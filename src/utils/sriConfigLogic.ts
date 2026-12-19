@@ -252,6 +252,35 @@ export function normalizeSeriesPart(val: string, fallback = '001'): string {
   return digits.padStart(3, '0').slice(-3);
 }
 
+/** Notas de venta (02) usan 7 dígitos (0000001); comprobantes electrónicos usan 9 dígitos (000000001). */
+export function getSequentialDigits(docCode: SriDocumentCode): number {
+  return docCode === '02' ? 7 : 9;
+}
+
+export function getSequentialMax(docCode: SriDocumentCode): number {
+  return docCode === '02' ? 9999999 : 999999999;
+}
+
+/**
+ * Formatea el número completo del documento SRI:
+ * - Nota de Venta (02): punto de emisión + establecimiento + 0000001 (7 dígitos)
+ * - Otros comprobantes (01, 03-07): establecimiento + punto de emisión + 000000001 (9 dígitos)
+ */
+export function formatSriDocumentNumber(
+  establishment: string,
+  emissionPoint: string,
+  sequential: number,
+  docCode: SriDocumentCode = '01'
+): string {
+  const est = normalizeSeriesPart(establishment, '001');
+  const pto = normalizeSeriesPart(emissionPoint, '001');
+  const digits = getSequentialDigits(docCode);
+  const max = getSequentialMax(docCode);
+  const safeSeq = Math.min(max, Math.max(1, Math.floor(sequential)));
+  const padded = String(safeSeq).padStart(digits, '0');
+  return docCode === '02' ? `${pto}-${est}-${padded}` : `${est}-${pto}-${padded}`;
+}
+
 export function getLastEmittedSequential(
   ep: EmissionPoint,
   docCode: SriDocumentCode
@@ -268,7 +297,7 @@ export function getNextSequential(
   ep: EmissionPoint,
   docCode: SriDocumentCode
 ): number {
-  return Math.min(999999999, getLastEmittedSequential(ep, docCode) + 1);
+  return Math.min(getSequentialMax(docCode), getLastEmittedSequential(ep, docCode) + 1);
 }
 
 export function setSequentialForDoc(
@@ -276,7 +305,10 @@ export function setSequentialForDoc(
   docCode: SriDocumentCode,
   desiredNext: number
 ): EmissionPoint {
-  const safeNext = Math.max(1, Math.min(999999999, Math.floor(desiredNext)));
+  const safeNext = Math.max(
+    1,
+    Math.min(getSequentialMax(docCode), Math.floor(desiredNext))
+  );
   const lastEmitted = safeNext - 1;
   return {
     ...ep,
@@ -295,7 +327,10 @@ export function reserveNextSequential(
   lastKnownEmitted = 0
 ): { sequentialNumber: number; formattedSeq: string; updatedPoint: EmissionPoint } {
   const prevEmitted = getLastEmittedSequential(ep, docCode);
-  const nextEmitted = Math.min(999999999, Math.max(prevEmitted, lastKnownEmitted) + 1);
+  const nextEmitted = Math.min(
+    getSequentialMax(docCode),
+    Math.max(prevEmitted, lastKnownEmitted) + 1
+  );
   const updatedPoint: EmissionPoint = {
     ...ep,
     nextInvoiceSeq: docCode === '01' ? nextEmitted + 1 : ep.nextInvoiceSeq,
@@ -307,7 +342,7 @@ export function reserveNextSequential(
   };
   return {
     sequentialNumber: nextEmitted,
-    formattedSeq: String(nextEmitted).padStart(9, '0'),
+    formattedSeq: String(nextEmitted).padStart(getSequentialDigits(docCode), '0'),
     updatedPoint,
   };
 }

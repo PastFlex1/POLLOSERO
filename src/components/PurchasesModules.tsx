@@ -7,6 +7,8 @@ import {
   formatPaymentLabel,
   roundMoney,
 } from '../utils/posLogic';
+import { CustomSelect } from './ui/CustomSelect';
+import { SriIdLookupButton } from './SriIdLookupButton';
 
 /* ==================== 1. REGISTRAR COMPRAS ==================== */
 interface RegistrarComprasViewProps {
@@ -117,18 +119,19 @@ export function RegistrarComprasView({
               <label htmlFor="pur-supplier" className="block text-xs font-semibold text-[#4B5563] mb-1">
                 Proveedor *
               </label>
-              <select
+              <CustomSelect
                 id="pur-supplier"
+                searchable
+                searchPlaceholder="Buscar proveedor o RUC..."
                 value={supplierId}
-                onChange={(e) => setSupplierId(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg focus:outline-none focus:border-[#F26B21]"
-              >
-                {suppliers.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} ({s.ruc})
-                  </option>
-                ))}
-              </select>
+                onChange={setSupplierId}
+                options={suppliers.map((s) => ({
+                  value: s.id,
+                  label: s.name,
+                  badge: s.ruc,
+                  sublabel: s.category,
+                }))}
+              />
             </div>
             <div>
               <label htmlFor="pur-invoice" className="block text-xs font-semibold text-[#4B5563] mb-1">
@@ -140,38 +143,38 @@ export function RegistrarComprasView({
                 value={invoiceNumber}
                 onChange={(e) => setInvoiceNumber(e.target.value)}
                 placeholder="001-002-000048392"
-                className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#D1D5DB] rounded-lg focus:outline-none focus:border-[#F26B21]"
+                className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#D1D5DB] rounded-xl focus:outline-none focus:border-[#F26B21]"
               />
             </div>
             <div>
               <label htmlFor="pur-payment" className="block text-xs font-semibold text-[#4B5563] mb-1">
                 Forma de pago
               </label>
-              <select
+              <CustomSelect
                 id="pur-payment"
                 value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-                className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg"
-              >
-                <option value="transferencia">Transferencia bancaria</option>
-                <option value="efectivo">Efectivo</option>
-                <option value="tarjeta">Tarjeta</option>
-              </select>
+                onChange={(val) => setPaymentMethod(val as PaymentMethod)}
+                options={[
+                  { value: 'transferencia', label: 'Transferencia bancaria' },
+                  { value: 'efectivo', label: 'Efectivo' },
+                  { value: 'tarjeta', label: 'Tarjeta' },
+                ]}
+              />
             </div>
             <div>
               <label htmlFor="pur-tax" className="block text-xs font-semibold text-[#4B5563] mb-1">
                 Tarifa IVA compra
               </label>
-              <select
+              <CustomSelect
                 id="pur-tax"
-                value={taxRate}
-                onChange={(e) => setTaxRate(Number(e.target.value))}
-                className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg"
-              >
-                <option value={15}>IVA 15%</option>
-                <option value={0}>IVA 0% (Alimentos básicos)</option>
-                <option value={5}>IVA 5%</option>
-              </select>
+                value={String(taxRate)}
+                onChange={(val) => setTaxRate(Number(val))}
+                options={[
+                  { value: '15', label: 'IVA 15%', badge: '15%' },
+                  { value: '0', label: 'IVA 0% (Alimentos básicos)', badge: '0%' },
+                  { value: '5', label: 'IVA 5%', badge: '5%' },
+                ]}
+              />
             </div>
           </section>
 
@@ -183,18 +186,19 @@ export function RegistrarComprasView({
                 <label htmlFor="pur-prod" className="block text-xs font-semibold text-[#4B5563] mb-1">
                   Producto / Insumo
                 </label>
-                <select
+                <CustomSelect
                   id="pur-prod"
+                  searchable
+                  searchPlaceholder="Buscar insumo o SKU..."
                   value={selectedProductId}
-                  onChange={(e) => handleProductChange(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg"
-                >
-                  {products.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      #{p.sku} · {p.name} (Stock: {p.stock})
-                    </option>
-                  ))}
-                </select>
+                  onChange={handleProductChange}
+                  options={products.map((p) => ({
+                    value: p.id,
+                    label: p.name,
+                    badge: `#${p.sku}`,
+                    sublabel: `Stock actual: ${p.stock}`,
+                  }))}
+                />
               </div>
               <div className="sm:col-span-2">
                 <label htmlFor="pur-qty" className="block text-xs font-semibold text-[#4B5563] mb-1">
@@ -475,6 +479,7 @@ export function ProveedoresView({
   const [email, setEmail] = useState('');
   const [category, setCategory] = useState('Pollos y Cárnicos');
   const [address, setAddress] = useState('');
+  const [lookupHint, setLookupHint] = useState('');
   const [error, setError] = useState('');
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -522,14 +527,41 @@ export function ProveedoresView({
             <label htmlFor="sup-ruc" className="block text-xs font-semibold text-[#4B5563] mb-1">
               RUC *
             </label>
-            <input
-              id="sup-ruc"
-              type="text"
-              value={ruc}
-              onChange={(e) => setRuc(e.target.value)}
-              placeholder="1790016919001"
-              className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#D1D5DB] rounded-lg"
-            />
+            <div className="flex items-center gap-1.5">
+              <input
+                id="sup-ruc"
+                type="text"
+                value={ruc}
+                onChange={(e) => {
+                  setRuc(e.target.value.replace(/\D/g, ''));
+                  setLookupHint('');
+                  setError('');
+                }}
+                placeholder="1790016919001"
+                className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#D1D5DB] rounded-lg"
+              />
+              <SriIdLookupButton
+                identificacion={ruc}
+                mode="ruc"
+                label="SRI"
+                onSuccess={(res) => {
+                  setError('');
+                  setRuc(res.identificacion || ruc);
+                  setName(res.razonSocial || res.nombreCompleto || '');
+                  if (res.actividadEconomicaPrincipal) {
+                    setCategory(res.actividadEconomicaPrincipal.slice(0, 60));
+                  }
+                  setLookupHint(`Consultado en ${res.source || 'SRI'} (${res.estado || 'ACTIVO'})`);
+                }}
+                onError={(msg) => {
+                  setLookupHint('');
+                  setError(msg);
+                }}
+              />
+            </div>
+            {lookupHint && (
+              <p className="text-[11px] font-medium text-[#15803D] mt-1">{lookupHint}</p>
+            )}
           </div>
           <div>
             <label htmlFor="sup-name" className="block text-xs font-semibold text-[#4B5563] mb-1">

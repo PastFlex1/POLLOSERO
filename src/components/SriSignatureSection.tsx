@@ -11,14 +11,22 @@ import {
   UploadCloud,
   Wifi,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { SystemConfig } from '../types/pos';
+import {
+  deleteServerSriCertificate,
+  getServerSriCertificate,
+  testSriServerConnection,
+  uploadServerSriCertificate,
+} from '../utils/sriApiClient';
 import {
   computeSignatureStatus,
   processAndSealPkcs12,
   runSriReadinessCheck,
   SriReadinessReport,
 } from '../utils/sriConfigLogic';
+import { CustomDatePicker } from './ui/CustomDatePicker';
+import { CustomSelect } from './ui/CustomSelect';
 
 interface SriSignatureSectionProps {
   config: SystemConfig;
@@ -37,7 +45,16 @@ export function SriSignatureSection({ config, onUpdateConfig }: SriSignatureSect
   const [successMsg, setSuccessMsg] = useState('');
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [readiness, setReadiness] = useState<SriReadinessReport | null>(null);
+  const [serverVaultLoaded, setServerVaultLoaded] = useState<boolean | null>(null);
+  const [testingConn, setTestingConn] = useState(false);
+  const [connResult, setConnResult] = useState<{ ok: boolean; message: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    getServerSriCertificate().then((meta) => {
+      setServerVaultLoaded(Boolean(meta));
+    });
+  }, []);
 
   const liveStatus = computeSignatureStatus(signature.validUntil, signature.passwordSet);
   const hasCert = liveStatus !== 'sin_cargar' && Boolean(signature.fileName);
@@ -68,18 +85,52 @@ export function SriSignatureSection({ config, onUpdateConfig }: SriSignatureSect
         environment: signature.environment,
         validUntilOverride: validUntilOverride || undefined,
       });
+
+      const buffer = await selectedFile.arrayBuffer();
+      const bytes = new Uint8Array(buffer);
+      let binary = '';
+      for (let i = 0; i < bytes.length; i++) {
+        binary += String.fromCharCode(bytes[i]);
+      }
+      const p12Base64 = btoa(binary);
+
+      const serverRes = await uploadServerSriCertificate({
+        fileName: selectedFile.name,
+        p12Base64,
+        password,
+      });
+
+      if (!serverRes.ok || !serverRes.certificate) {
+        throw new Error(
+          serverRes.error || 'El servidor no pudo abrir el certificado .p12 con esa contraseña.'
+        );
+      }
+
+      const certMeta = serverRes.certificate;
+      const validFrom = certMeta.validFrom.slice(0, 10);
+      const validUntil = validUntilOverride || certMeta.validTo.slice(0, 10);
+      const finalSig = {
+        ...sealed,
+        ownerName: certMeta.commonName || sealed.ownerName,
+        issuerName: certMeta.issuer || sealed.issuerName,
+        validFrom,
+        validUntil,
+        status: computeSignatureStatus(validUntil, true),
+      };
+
       onUpdateConfig(
         (prev) => ({
           ...prev,
-          signature: sealed,
+          signature: finalSig,
         }),
-        `Firma "${sealed.fileName}" validada y cifrada correctamente.`
+        `Firma "${finalSig.fileName}" validada y guardada en servidor.`
       );
+      setServerVaultLoaded(true);
       setSelectedFile(null);
       setPassword('');
-      setValidUntilOverride(sealed.validUntil);
+      setValidUntilOverride(validUntil);
       setSuccessMsg(
-        `Certificado de ${sealed.ownerName} validado y sellado con AES-256-GCM (vigente hasta ${sealed.validUntil}).`
+        `Certificado real de ${finalSig.ownerName} (${finalSig.issuerName}) verificado y cifrado en el servidor (vigente hasta ${validUntil}).`
       );
     } catch (err) {
       setErrorMsg((err as Error).message || 'Error al procesar el archivo .p12.');
@@ -88,7 +139,9 @@ export function SriSignatureSection({ config, onUpdateConfig }: SriSignatureSect
     }
   };
 
-  const handleRemove = () => {
+  const handleRemove = async () => {
+    await deleteServerSriCertificate().catch(() => false);
+    setServerVaultLoaded(false);
     onUpdateConfig(
       (prev) => ({
         ...prev,
@@ -109,11 +162,47 @@ export function SriSignatureSection({ config, onUpdateConfig }: SriSignatureSect
       'Firma electrónica eliminada.'
     );
     setConfirmRemove(false);
-    setSuccessMsg('Certificado eliminado de la configuración.');
+    setSuccessMsg('Certificado eliminado de la configuración y del servidor.');
   };
 
-  const handleTestSri = () => {
-    setReadiness(runSriReadinessCheck(config));
+  const handleTestSri = async () => {
+    setTestingConn(true);
+    setConnResult(null);
+    const localReport = runSriReadinessCheck(config);
+    const envCode = signature.environment === 'produccion' ? '2' : '1';
+    try {
+      const vaultMeta = await getServerSriCertificate();
+      const loaded = Boolean(vaultMeta);
+      setServerVaultLoaded(loaded);
+      const soapConn = await testSriServerConnection(envCode);
+      setConnResult(soapConn);
+      setReadiness({
+        ok: localReport.ok && loaded && soapConn.ok,
+        checks: [
+          ...localReport.checks,
+          {
+            label: 'Certificado XAdES-BES en Servidor',
+            passed: loaded,
+            detail: loaded
+              ? `Cargado en bóveda del servidor (${vaultMeta?.commonName})`
+              : 'No cargado en servidor. Sube nuevamente tu archivo .p12 con su clave.',
+          },
+          {
+            label: 'Conectividad Web Service SRI',
+            passed: soapConn.ok,
+            detail: soapConn.message,
+          },
+        ],
+      });
+    } catch (err) {
+      setReadiness(localReport);
+      setConnResult({
+        ok: false,
+        message: (err as Error).message || 'Error de conexión con servidor local.',
+      });
+    } finally {
+      setTestingConn(false);
+    }
   };
 
   return (
@@ -188,10 +277,11 @@ export function SriSignatureSection({ config, onUpdateConfig }: SriSignatureSect
               <button
                 type="button"
                 onClick={handleTestSri}
-                className="px-3 py-1.5 bg-white hover:bg-[#F9FAFB] text-[#18181B] border border-[#D1D5DB] text-xs font-bold rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
+                disabled={testingConn}
+                className="px-3 py-1.5 bg-white hover:bg-[#F9FAFB] text-[#18181B] border border-[#D1D5DB] text-xs font-bold rounded-xl inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
               >
-                <Wifi className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Probar con el SRI</span>
+                <Wifi className={`w-3.5 h-3.5 ${testingConn ? 'animate-pulse text-[#F26B21]' : ''}`} aria-hidden="true" />
+                <span>{testingConn ? 'Probando SRI...' : 'Probar con el SRI'}</span>
               </button>
 
               {confirmRemove ? (
@@ -215,12 +305,19 @@ export function SriSignatureSection({ config, onUpdateConfig }: SriSignatureSect
             </div>
           </div>
 
-          <p className="text-[11px] text-[#4B5563] flex items-center gap-1.5">
+          <p className="text-[11px] text-[#4B5563] flex items-center gap-1.5 flex-wrap">
             <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>
-              La clave del certificado no se almacena en texto plano; el contenedor .p12 se sella con cifrado AES-256-GCM.
+              {serverVaultLoaded
+                ? 'Certificado validado y listo en la bóveda cifrada del servidor para firma XAdES-BES automática.'
+                : 'Aún no cargado en la bóveda activa del servidor: vuelve a seleccionar tu .p12 e ingresa tu clave para habilitar la firma automática SRI.'}
             </span>
           </p>
+          {connResult && !readiness && (
+            <p className={`text-[11px] font-semibold ${connResult.ok ? 'text-[#15803D]' : 'text-[#B91C1C]'}`}>
+              {connResult.message}
+            </p>
+          )}
         </div>
       )}
 
@@ -267,38 +364,46 @@ export function SriSignatureSection({ config, onUpdateConfig }: SriSignatureSect
           <label htmlFor="sig-env" className="block text-xs font-semibold text-[#4B5563] mb-1">
             Ambiente SRI
           </label>
-          <select
+          <CustomSelect
             id="sig-env"
             value={signature.environment}
-            onChange={(e) =>
+            onChange={(val) =>
               onUpdateConfig(
                 (prev) => ({
                   ...prev,
                   signature: {
                     ...prev.signature,
-                    environment: e.target.value as 'pruebas' | 'produccion',
+                    environment: val as 'pruebas' | 'produccion',
                   },
                 }),
                 'Ambiente SRI actualizado.'
               )
             }
-            className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg"
-          >
-            <option value="produccion">2 - Producción (Validez tributaria)</option>
-            <option value="pruebas">1 - Pruebas / Certificación</option>
-          </select>
+            options={[
+              {
+                value: 'produccion',
+                label: '2 - Producción',
+                badge: 'Oficial',
+                sublabel: 'Comprobantes con validez tributaria',
+              },
+              {
+                value: 'pruebas',
+                label: '1 - Pruebas / Certificación',
+                badge: 'Pruebas',
+                sublabel: 'Ambiente de certificación SRI',
+              },
+            ]}
+          />
         </div>
 
         <div>
           <label htmlFor="sig-exp" className="block text-xs font-semibold text-[#4B5563] mb-1">
             Fecha de vencimiento del certificado
           </label>
-          <input
+          <CustomDatePicker
             id="sig-exp"
-            type="date"
             value={validUntilOverride || signature.validUntil}
-            onChange={(e) => {
-              const val = e.target.value;
+            onChange={(val) => {
               setValidUntilOverride(val);
               if (hasCert) {
                 onUpdateConfig((prev) => ({
@@ -311,7 +416,6 @@ export function SriSignatureSection({ config, onUpdateConfig }: SriSignatureSect
                 }));
               }
             }}
-            className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#D1D5DB] rounded-lg"
           />
         </div>
       </div>

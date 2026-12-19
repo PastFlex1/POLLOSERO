@@ -123,7 +123,7 @@ export function OpenTicketsModal({
                   ticket.items,
                   ticket.discountPercent
                 );
-                const timeStr = new Intl.DateTimeFormat('es-MX', {
+                const timeStr = new Intl.DateTimeFormat('es-EC', {
                   hour: '2-digit',
                   minute: '2-digit',
                 }).format(new Date(ticket.createdAt));
