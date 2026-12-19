@@ -75,15 +75,19 @@ export function diffDocFields(prev: PosState, next: PosState): DocName[] {
   return changed;
 }
 
-type FieldKind = 'string' | 'other';
+/**
+ * 'xml': XML SRI. El servidor no lo envía en /api/state ni /api/sync, así que la copia local
+ * puede no tenerlo: solo se envía un XML nuevo (no vacío), nunca su ausencia.
+ */
+type FieldKind = 'string' | 'xml' | 'other';
 const ORDER_PATCH_FIELDS: Record<string, FieldKind> = {
   status: 'other',
   sriStatus: 'other',
   accessKey: 'string',
   sriAuthorizationNumber: 'string',
   sriAuthorizationDate: 'string',
-  sriSignedXml: 'string',
-  sriAuthorizedXml: 'string',
+  sriSignedXml: 'xml',
+  sriAuthorizedXml: 'xml',
   sriErrorMessage: 'string',
   sriMessages: 'other',
   // Datos del comprador (el servidor los acepta solo si la factura no está autorizada).
@@ -96,8 +100,8 @@ const CREDIT_NOTE_PATCH_FIELDS: Record<string, FieldKind> = {
   accessKey: 'string',
   authorizationNumber: 'string',
   authorizationDate: 'string',
-  signedXml: 'string',
-  authorizedXml: 'string',
+  signedXml: 'xml',
+  authorizedXml: 'xml',
   sriErrorMessage: 'string',
   sriMessages: 'other',
 };
@@ -114,6 +118,10 @@ function diffPatches<T extends { id: string }>(prev: T[], next: T[], fields: Rec
       const a = (before as Record<string, unknown>)[key];
       const b = (item as Record<string, unknown>)[key];
       if (same(a, b)) continue;
+      if (kind === 'xml') {
+        if (typeof b === 'string' && b) patch[key] = b;
+        continue;
+      }
       if (b === undefined || b === null) {
         // El servidor solo acepta strings: un texto borrado se envía vacío.
         if (kind === 'string') patch[key] = '';

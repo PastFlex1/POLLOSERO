@@ -241,3 +241,18 @@ test('mergeSync sin cambios conserva la misma referencia de estado', () => {
   const out = mergeSync(s, emptyRevs(), emptyPayload);
   assert.equal(out.state, s);
 });
+
+test('diff de ventas/notas nunca envía el XML SRI ausente en la copia local (no lo borra en el servidor)', () => {
+  const prev = [order('o1', 1, { sriSignedXml: '<f/>', sriAuthorizedXml: '<a/>' })];
+  const next = [order('o1', 1, { sriStatus: 'devuelta', sriSignedXml: undefined, sriAuthorizedXml: undefined })];
+  const patches = diffOrderPatches(prev, next);
+  assert.equal(patches.length, 1);
+  assert.ok(!('sriSignedXml' in patches[0].patch) && !('sriAuthorizedXml' in patches[0].patch));
+  // XML nuevo sí se envía.
+  assert.deepEqual(diffOrderPatches([order('o1', 1)], [order('o1', 1, { sriSignedXml: '<f/>' })]), [
+    { id: 'o1', patch: { sriSignedXml: '<f/>' } },
+  ]);
+  const nc = { id: 'n1', sriStatus: 'pendiente', signedXml: '<f/>', authorizedXml: '<a/>' } as unknown as CreditNote;
+  const ncNext = { ...nc, sriStatus: 'autorizada', signedXml: undefined, authorizedXml: '' } as unknown as CreditNote;
+  assert.deepEqual(diffCreditNotePatches([nc], [ncNext]), [{ id: 'n1', patch: { sriStatus: 'autorizada' } }]);
+});

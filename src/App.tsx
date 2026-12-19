@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, logout, type Session } from './api/client';
+import { loadCreditNoteXml, loadOrderXml, orderHasXml } from './api/sriXml';
 import { useServerState, type ServerState } from './api/useServerState';
 import { CheckoutModal } from './components/CheckoutModal';
 import { CreditNotesView } from './components/CreditNotesView';
@@ -520,12 +521,22 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
   const handleSyncSriOrder = async (orderId: string) => {
     const target = posState.orders.find((o) => o.id === orderId);
     if (!target) return;
-    if (target.sriSignedXml && target.accessKey) {
+    // El XML no viene en el estado: se pide al servidor antes de decidir si se consulta o se reenvía.
+    let signedXml: string | undefined;
+    if (target.accessKey && orderHasXml(target)) {
+      try {
+        signedXml = (await loadOrderXml(target)).signedXml;
+      } catch (err) {
+        showToast(errorMessage(err, 'No se pudo obtener el XML de la factura.'));
+        return;
+      }
+    }
+    if (signedXml && target.accessKey) {
       const envCode = posState.config.signature.environment === 'produccion' ? '2' : '1';
       const checkRes = await checkSriAuthorizationByKey(
         target.accessKey,
         envCode,
-        target.sriSignedXml
+        signedXml
       );
       if (checkRes.status === 'autorizada' || checkRes.status === 'devuelta') {
         applySriOrderResult(orderId, checkRes);
@@ -624,7 +635,13 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
     const nc = posState.creditNotes.find((c) => c.id === creditNoteId);
     if (!nc) return;
     const envCode = posState.config.signature.environment === 'produccion' ? '2' : '1';
-    const res = await checkSriAuthorizationByKey(nc.accessKey, envCode, nc.signedXml);
+    let signedXml: string | undefined;
+    try {
+      signedXml = (await loadCreditNoteXml(nc)).signedXml;
+    } catch {
+      // la consulta por clave de acceso funciona sin el XML
+    }
+    const res = await checkSriAuthorizationByKey(nc.accessKey, envCode, signedXml);
     applySriCreditNoteResult(creditNoteId, res);
     showToast(
       res.status === 'autorizada'

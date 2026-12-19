@@ -11,7 +11,7 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { CartItem, CreditNote, Order, SystemConfig } from '../types/pos';
 import { calculateInvoiceTax, formatCurrency, roundMoney } from '../utils/posLogic';
-import { downloadXmlFile } from '../utils/sriApiClient';
+import { creditNoteHasXml, downloadCreditNoteXml } from '../api/sriXml';
 import { formatSriDocumentNumber, getNextSequential } from '../utils/sriConfigLogic';
 import { CustomSelect } from './ui/CustomSelect';
 
@@ -398,7 +398,7 @@ export function CreditNotesView({
         ) : (
           <div className="divide-y divide-[#F1EFEA]">
             {filteredNotes.map((nc) => {
-              const xmlAvailable = nc.authorizedXml || nc.signedXml;
+              const xmlAvailable = creditNoteHasXml(nc);
               const isBusy = busyId === nc.id;
               return (
                 <div
@@ -456,9 +456,7 @@ export function CreditNotesView({
                     {xmlAvailable && (
                       <button
                         type="button"
-                        onClick={() =>
-                          downloadXmlFile(xmlAvailable, `NC_${nc.creditNoteNumber}.xml`)
-                        }
+                        onClick={() => void downloadCreditNoteXml(nc)}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#18181B] bg-[#F1EFEA] hover:bg-[#E7E4DC] rounded-lg cursor-pointer"
                       >
                         <FileCode2 className="w-3.5 h-3.5" />

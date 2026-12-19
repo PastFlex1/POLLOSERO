@@ -5,7 +5,7 @@ import {
   formatPaymentLabel,
   formatServiceLabel,
 } from '../utils/posLogic';
-import { downloadXmlFile } from '../utils/sriApiClient';
+import { downloadOrderXml, orderHasXml } from '../api/sriXml';
 import { getTaxRegimeLabel } from '../utils/sriConfigLogic';
 
 interface ReceiptModalProps {
@@ -235,15 +235,10 @@ export function ReceiptModal({ order, config, onClose }: ReceiptModalProps) {
               <Printer className="w-4 h-4" />
               <span>Imprimir</span>
             </button>
-            {(order.sriAuthorizedXml || order.sriSignedXml) && (
+            {orderHasXml(order) && (
               <button
                 type="button"
-                onClick={() =>
-                  downloadXmlFile(
-                    order.sriAuthorizedXml || order.sriSignedXml || '',
-                    `FACT_${order.invoiceNumber}.xml`
-                  )
-                }
+                onClick={() => void downloadOrderXml(order)}
                 className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold text-[#18181B] bg-white border border-[#D6D3CD] hover:bg-[#F1EFEA] rounded-lg transition-colors cursor-pointer"
               >
                 <FileCode2 className="w-4 h-4" />

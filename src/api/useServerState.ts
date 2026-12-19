@@ -70,6 +70,8 @@ interface Snapshot {
 interface PendingDocChange {
   updater: StateUpdater;
   prev: PosState;
+  /** El servidor rechazó el guardado (el documento se revirtió). */
+  failed?: boolean;
 }
 
 const errorMessage = (err: unknown, fallback: string) =>
@@ -154,31 +156,50 @@ export class ServerStore {
     if (next === prev) return;
     this.setLocal(next);
 
+    let productsChange: PendingDocChange | undefined;
     for (const name of diffDocFields(prev, next)) {
       const list = this.pendingDocs.get(name) ?? [];
-      list.push({ updater, prev });
+      const change: PendingDocChange = { updater, prev };
+      if (name === 'products') productsChange = change;
+      list.push(change);
       this.pendingDocs.set(name, list);
     }
     for (const { id, patch } of diffOrderPatches(prev.orders, next.orders)) {
       this.entityOps.push(async () => {
-        const { order } = await this.client.apiJson<{ order: Order }>(`/api/orders/${encodeURIComponent(id)}`, {
-          method: 'PATCH',
-          body: JSON.stringify(patch),
-        });
-        this.replaceLocal((s) => ({ ...s, orders: s.orders.map((o) => (o.id === order.id ? { ...o, ...order } : o)) }));
+        try {
+          const { order } = await this.client.apiJson<{ order: Order }>(`/api/orders/${encodeURIComponent(id)}`, {
+            method: 'PATCH',
+            body: JSON.stringify(patch),
+          });
+          this.replaceLocal((s) => ({ ...s, orders: s.orders.map((o) => (o.id === order.id ? { ...o, ...order } : o)) }));
+        } catch (err) {
+          this.report(err);
+          await this.refetchOrder(id);
+        }
       });
     }
     for (const { id, patch } of diffCreditNotePatches(prev.creditNotes, next.creditNotes)) {
       this.entityOps.push(async () => {
-        await this.client.apiJson(`/api/credit-notes/${encodeURIComponent(id)}`, {
-          method: 'PATCH',
-          body: JSON.stringify(patch),
-        });
+        try {
+          await this.client.apiJson(`/api/credit-notes/${encodeURIComponent(id)}`, {
+            method: 'PATCH',
+            body: JSON.stringify(patch),
+          });
+        } catch (err) {
+          this.report(err);
+          await this.refetchCreditNote(id);
+        }
       });
     }
     const entries = newKardexEntries(prev.kardex, next.kardex);
     if (entries.length) {
       this.entityOps.push(async () => {
+        if (productsChange?.failed) {
+          // El stock no se guardó: sus movimientos de kardex tampoco se envían.
+          const ids = new Set(entries.map((k) => k.id));
+          this.replaceLocal((s) => ({ ...s, kardex: s.kardex.filter((k) => !ids.has(k.id)) }));
+          return;
+        }
         await this.client.apiJson('/api/kardex', { method: 'POST', body: JSON.stringify({ entries }) });
       });
     }
@@ -238,6 +259,7 @@ export class ServerStore {
       this.revs[name] = out.rev;
       if (out.value !== value) this.adoptServerDoc(name, out.value);
     } catch (err) {
+      for (const c of changes) c.failed = true;
       this.report(err);
       await this.revertDoc(name);
     }
@@ -251,11 +273,40 @@ export class ServerStore {
 
   private async revertDoc(name: DocName) {
     try {
-      const body = await this.client.apiJson<{ revs?: Partial<DocRevs>; state: PosState }>('/api/state');
-      this.revs[name] = body.revs?.[name] ?? this.revs[name];
-      this.adoptServerDoc(name, docValue(body.state, name));
+      const body = await this.client.apiJson<{ rev: number; value: unknown }>(`/api/docs/${name}`);
+      this.revs[name] = body.rev;
+      this.adoptServerDoc(name, body.value);
     } catch {
       // sin conexión: queda el valor local hasta la próxima sincronización
+    }
+  }
+
+  /** Venta completa del servidor (incluye el XML SRI, que /api/state y /api/sync omiten). */
+  fetchOrder = (id: string): Promise<Order> =>
+    this.client.apiJson<{ order: Order }>(`/api/orders/${encodeURIComponent(id)}`).then((b) => b.order);
+
+  /** Nota de crédito completa del servidor (incluye el XML SRI). */
+  fetchCreditNote = (id: string): Promise<CreditNote> =>
+    this.client
+      .apiJson<{ creditNote: CreditNote }>(`/api/credit-notes/${encodeURIComponent(id)}`)
+      .then((b) => b.creditNote);
+
+  /** Tras un PATCH rechazado, la copia local vuelve a ser la del servidor. */
+  private async refetchOrder(id: string) {
+    try {
+      const order = await this.fetchOrder(id);
+      this.replaceLocal((s) => ({ ...s, orders: s.orders.map((o) => (o.id === id ? order : o)) }));
+    } catch {
+      // sin conexión: la próxima sincronización la corrige si el servidor cambia
+    }
+  }
+
+  private async refetchCreditNote(id: string) {
+    try {
+      const nc = await this.fetchCreditNote(id);
+      this.replaceLocal((s) => ({ ...s, creditNotes: s.creditNotes.map((c) => (c.id === id ? nc : c)) }));
+    } catch {
+      // sin conexión
     }
   }
 

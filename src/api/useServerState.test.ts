@@ -72,15 +72,21 @@ test('updateState: con 409 vuelve a aplicar el updater sobre el valor del servid
 
 test('updateState: si falla (403), revierte al valor del servidor y avisa', async () => {
   const initial = { ...createInitialPosState(), customers: [{ id: 'srv' } as any] };
-  const { store, errors } = setup(initial, (url, init) =>
-    url === '/api/docs/customers' && init.method === 'PUT' ? jsonRes(403, { ok: false, error: 'Permiso denegado' }) : undefined,
-  );
+  const { store, errors, calls } = setup(initial, (url, init) => {
+    if (url !== '/api/docs/customers') return undefined;
+    return init.method === 'PUT'
+      ? jsonRes(403, { ok: false, error: 'Permiso denegado' })
+      : jsonRes(200, { rev: 2, value: [{ id: 'srv' }] });
+  });
   await store.load();
   store.updateState((s) => ({ ...s, customers: [] }));
   await idle(store);
   await new Promise((r) => setTimeout(r, 5));
   assert.deepEqual(errors, ['Permiso denegado']);
   assert.deepEqual(store.getSnapshot().state!.customers, [{ id: 'srv' }]);
+  // Revierte pidiendo solo ese documento, no el estado completo.
+  assert.equal(calls.filter((c) => c.url === '/api/state').length, 1);
+  assert.ok(calls.some((c) => c.url === '/api/docs/customers' && c.method === 'GET'));
 });
 
 test('cambio de estado de una venta se envía como PATCH; kardex nuevo como POST', async () => {
@@ -116,4 +122,56 @@ test('syncNow fusiona la respuesta y avanza el cursor', async () => {
   assert.deepEqual(store.getSnapshot().state!.customers, [{ id: 'x' }]);
   await store.syncNow();
   assert.equal(calls.at(-1)!.url, '/api/sync?since=9');
+});
+
+test('PATCH de venta fallido: vuelve a pedir la venta al servidor y la reemplaza', async () => {
+  const initial = createInitialPosState();
+  const o = { id: 'o1', folio: 1, status: 'preparando', sriStatus: 'pendiente', items: [] } as any;
+  initial.orders = [o];
+  const { store, errors } = setup(initial, (url, init) => {
+    if (url === '/api/orders/o1' && init.method === 'PATCH') return jsonRes(409, { ok: false, error: 'La venta está cancelada' });
+    if (url === '/api/orders/o1') return jsonRes(200, { ok: true, order: { ...o, status: 'cancelado', sriStatus: 'anulada' } });
+    if (url.startsWith('/api/sync')) return jsonRes(200, { cursor: 5, docs: {}, orders: [], creditNotes: [], shifts: [] });
+    return undefined;
+  });
+  await store.load();
+  store.updateState((s) => ({ ...s, orders: s.orders.map((x) => ({ ...x, status: 'listo' as const })) }));
+  await idle(store);
+  assert.deepEqual(errors, ['La venta está cancelada']);
+  assert.equal(store.getSnapshot().state!.orders[0].status, 'cancelado');
+});
+
+test('PATCH de nota de crédito fallido: vuelve a pedir la nota al servidor', async () => {
+  const initial = createInitialPosState();
+  const nc = { id: 'n1', sriStatus: 'pendiente', createdAt: '2026-01-01' } as any;
+  initial.creditNotes = [nc];
+  const { store } = setup(initial, (url, init) => {
+    if (url === '/api/credit-notes/n1' && init.method === 'PATCH') return jsonRes(500, { ok: false, error: 'x' });
+    if (url === '/api/credit-notes/n1') return jsonRes(200, { ok: true, creditNote: { ...nc, sriStatus: 'devuelta' } });
+    if (url.startsWith('/api/sync')) return jsonRes(200, { cursor: 5, docs: {}, orders: [], creditNotes: [], shifts: [] });
+    return undefined;
+  });
+  await store.load();
+  store.updateState((s) => ({ ...s, creditNotes: s.creditNotes.map((x) => ({ ...x, sriStatus: 'autorizada' as const })) }));
+  await idle(store);
+  assert.equal(store.getSnapshot().state!.creditNotes[0].sriStatus, 'devuelta');
+});
+
+test('kardex no se envía si falló el PUT de products del mismo cambio', async () => {
+  const initial = createInitialPosState();
+  const { store, calls } = setup(initial, (url, init) => {
+    if (url === '/api/docs/products' && init.method === 'PUT') return jsonRes(403, { ok: false, error: 'Permiso denegado' });
+    if (url === '/api/docs/products') return jsonRes(200, { rev: 0, value: initial.products });
+    if (url === '/api/kardex') return jsonRes(201, { ok: true, inserted: 1 });
+    if (url.startsWith('/api/sync')) return jsonRes(200, { cursor: 5, docs: {}, orders: [], creditNotes: [], shifts: [] });
+    return undefined;
+  });
+  await store.load();
+  store.updateState((s) => ({
+    ...s,
+    products: s.products.map((p, i) => (i === 0 ? { ...p, stock: p.stock + 5 } : p)),
+    kardex: [{ id: 'k-new' } as any, ...s.kardex],
+  }));
+  await idle(store);
+  assert.equal(calls.filter((c) => c.url === '/api/kardex').length, 0);
 });

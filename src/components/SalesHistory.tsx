@@ -8,7 +8,7 @@ import {
   formatServiceLabel,
   ordersToCsv,
 } from '../utils/posLogic';
-import { downloadXmlFile } from '../utils/sriApiClient';
+import { downloadOrderXml, orderHasXml } from '../api/sriXml';
 import { CustomDatePicker } from './ui/CustomDatePicker';
 import { CustomSelect } from './ui/CustomSelect';
 
@@ -300,15 +300,10 @@ export function SalesHistory({
                           <ReceiptText className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>Ticket</span>
                         </button>
-                        {(order.sriAuthorizedXml || order.sriSignedXml) && (
+                        {orderHasXml(order) && (
                           <button
                             type="button"
-                            onClick={() =>
-                              downloadXmlFile(
-                                order.sriAuthorizedXml || order.sriSignedXml || '',
-                                `FACT_${order.invoiceNumber}.xml`
-                              )
-                            }
+                            onClick={() => void downloadOrderXml(order)}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#18181B] bg-[#F1EFEA] hover:bg-[#E7E4DC] rounded-md transition-colors cursor-pointer"
                           >
                             <FileCode2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -480,15 +475,10 @@ export function SalesHistory({
                             <ReceiptText className="w-3.5 h-3.5" aria-hidden="true" />
                             <span>Ticket</span>
                           </button>
-                          {(order.sriAuthorizedXml || order.sriSignedXml) && (
+                          {orderHasXml(order) && (
                             <button
                               type="button"
-                              onClick={() =>
-                                downloadXmlFile(
-                                  order.sriAuthorizedXml || order.sriSignedXml || '',
-                                  `FACT_${order.invoiceNumber}.xml`
-                                )
-                              }
+                              onClick={() => void downloadOrderXml(order)}
                               title="Descargar XML firmado/autorizado SRI"
                               className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#18181B] bg-[#F1EFEA] hover:bg-[#E7E4DC] rounded-md transition-colors cursor-pointer"
                             >
