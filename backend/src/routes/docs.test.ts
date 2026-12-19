@@ -237,3 +237,16 @@ test('un config con users inválido no impide guardar ni rompe la sincronizació
     assert.equal(r.status, 200);
   });
 });
+
+test('PUT config que dejaría sin Administrador activo da 409 y no cambia nada', async () => {
+  await withServer(async ({ base, db, admin }) => {
+    const cfg = getDoc(db, 'config');
+    const v = cfg.value as { users: Record<string, unknown>[] };
+    const value = { ...v, users: [{ id: 'u-admin', name: 'a', username: 'admin', email: null, role: 'Administrador', active: false }] };
+    const r = await put(base, admin, 'config', value, cfg.rev);
+    assert.equal(r.status, 409);
+    assert.match(((await r.json()) as { error: string }).error, /Administrador/);
+    assert.equal(getDoc(db, 'config').rev, cfg.rev);
+    assert.equal((db.prepare("SELECT active FROM users WHERE id = 'u-admin'").get() as { active: number }).active, 1);
+  });
+});

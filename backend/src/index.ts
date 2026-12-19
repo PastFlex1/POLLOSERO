@@ -5,7 +5,7 @@ import { seedUsers } from './auth/seed.ts';
 const PORT = Number(process.env.API_PORT) || 3001;
 const HOST = process.env.HOST || '127.0.0.1';
 
-const db = openDb();
+const db = openDb(process.env.DB_PATH || undefined);
 seedUsers(db);
 const app = createApp(db);
 

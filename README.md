@@ -31,11 +31,12 @@ npm start       # API en el puerto 3001; si existe dist/, también sirve la web
 
 | Variable | Descripción | Valor por defecto |
 | --- | --- | --- |
-| `API_PORT` | Puerto de la API | `3001` |
+| `API_PORT` | Puerto de la API; `npm run dev` también lo usa para el proxy de Vite (`/api`) | `3001` |
 | `HOST` | Interfaz donde escucha la API (use `0.0.0.0` para que otras cajas de la red se conecten) | `127.0.0.1` |
 | `WEB_PORT` | Puerto de la web en `npm run dev` | `3000` |
 | `SRI_VAULT_SECRET` | Secreto (mínimo 16 caracteres) con el que se cifra la bóveda del certificado `.p12`. Recomendado en producción; si falta, la clave se guarda en un archivo local | sin definir |
 | `SRI_FORCE_AMBIENTE` | `1` (pruebas) o `2` (producción): el servidor rechaza emitir en el otro ambiente | sin definir |
+| `DB_PATH` | Ruta del archivo SQLite (útil para pruebas o para guardarlo en otra unidad) | `backend/data/pos.sqlite` |
 | `SERVE_STATIC` | `0` desactiva servir `dist/` desde la API | activo si existe `dist/` |
 
 ## Respaldo de la base de datos

@@ -50,6 +50,8 @@ interface SettingsModulesProps {
   onSelectTab: (tab: ActiveTab) => void;
   onUpdateConfig: (updater: (prev: SystemConfig) => SystemConfig, toast?: string) => void;
   onImportBackup: (imported: PosState) => void;
+  /** Solo el Administrador puede asignar PIN. */
+  canAssignPin?: boolean;
   /** Sin este callback el restablecimiento queda deshabilitado (datos en el servidor compartido). */
   onResetDatabase?: () => void;
 }
@@ -164,6 +166,7 @@ export function SettingsModules({
   onUpdateConfig,
   onImportBackup,
   onResetDatabase,
+  canAssignPin = false,
 }: SettingsModulesProps) {
   const { config } = state;
 
@@ -527,14 +530,16 @@ export function SettingsModules({
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setPinUserId(pinUserId === u.id ? null : u.id)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg cursor-pointer bg-[#F3F4F6] text-[#374151] hover:bg-[#E5E7EB]"
-                        >
-                          <KeyRound className="w-3.5 h-3.5" />
-                          <span>Asignar PIN</span>
-                        </button>
+                        {canAssignPin && (
+                          <button
+                            type="button"
+                            onClick={() => setPinUserId(pinUserId === u.id ? null : u.id)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg cursor-pointer bg-[#F3F4F6] text-[#374151] hover:bg-[#E5E7EB]"
+                          >
+                            <KeyRound className="w-3.5 h-3.5" />
+                            <span>Asignar PIN</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() =>
@@ -555,7 +560,7 @@ export function SettingsModules({
                           {isCurrent ? 'En turno' : 'Usar turno'}
                         </button>
                       </div>
-                      {pinUserId === u.id && <PinAssigner user={u} onClose={() => setPinUserId(null)} />}
+                      {canAssignPin && pinUserId === u.id && <PinAssigner user={u} onClose={() => setPinUserId(null)} />}
                     </div>
                   );
                 })}

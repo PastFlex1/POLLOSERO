@@ -69,6 +69,12 @@ export function createDocsRouter(db: DatabaseSync): Router {
         try {
           const out = putDoc(db, name, value, rev);
           syncConfigUsers(db, value);
+          const admins = (db.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'Administrador' AND active = 1").get() as { n: number }).n;
+          if (admins === 0) {
+            db.exec('ROLLBACK');
+            res.status(409).json({ ok: false, error: 'La configuración dejaría al sistema sin ningún Administrador activo' });
+            return;
+          }
           db.exec('COMMIT');
           res.json({ ok: true, ...out });
         } catch (err) {

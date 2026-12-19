@@ -1275,6 +1275,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
               activeTab as Parameters<typeof SettingsModules>[0]['activeTab']
             }
             state={posState}
+            canAssignPin={session.user.role === 'Administrador'}
             onSelectTab={setActiveTab}
             onUpdateConfig={handleUpdateConfig}
             onImportBackup={(imported) => {

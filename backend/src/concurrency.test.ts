@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -80,7 +82,10 @@ test('20 ventas en paralelo con dos usuarios: folios y secuenciales únicos y co
   }
 });
 
-test('dos servidores con conexiones separadas al mismo archivo: 20 ventas sin duplicados ni 500', async () => {
+// Nota: node:sqlite es síncrono y ambos servidores comparten hilo, así que aquí las transacciones no
+// compiten; esto solo prueba contadores compartidos en el archivo y visibilidad WAL entre conexiones.
+// La contención real (SQLITE_BUSY) se prueba abajo con procesos separados.
+test('dos servidores con conexiones separadas al mismo archivo: contadores compartidos y visibilidad WAL', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'pos-conc-'));
   const file = join(dir, 'pos.sqlite');
   const dbA = openDb(file);
@@ -102,6 +107,66 @@ test('dos servidores con conexiones separadas al mismo archivo: 20 ventas sin du
     b.server.close();
     dbA.close();
     dbB.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+async function freePort(): Promise<number> {
+  const srv = createServer();
+  await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
+  const port = (srv.address() as AddressInfo).port;
+  await new Promise((r) => srv.close(r));
+  return port;
+}
+
+function killTree(p: ChildProcess) {
+  if (p.exitCode !== null || !p.pid) return;
+  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(p.pid), '/t', '/f'], { stdio: 'ignore' });
+  else p.kill();
+}
+
+async function startApi(file: string, port: number): Promise<ChildProcess> {
+  const child = spawn(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'backend/src/index.ts'], {
+    env: { ...process.env, DB_PATH: file, API_PORT: String(port), HOST: '127.0.0.1' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let log = '';
+  child.stdout!.on('data', (d) => (log += d));
+  child.stderr!.on('data', (d) => (log += d));
+  const deadline = Date.now() + 20000;
+  while (!/escuchando/.test(log)) {
+    if (child.exitCode !== null) throw new Error(`la API terminó antes de arrancar:\n${log}`);
+    if (Date.now() > deadline) throw new Error(`la API no arrancó:\n${log}`);
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return child;
+}
+
+test('dos procesos de la API sobre el mismo archivo: 40 ventas en paralelo sin duplicados ni 500', { timeout: 60000 }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pos-mp-'));
+  const file = join(dir, 'pos.sqlite');
+  const seed = openDb(file);
+  addUser(seed, 'u-a', 'caja1', '1111');
+  addUser(seed, 'u-b', 'caja2', '2222');
+  seed.close();
+  const children: ChildProcess[] = [];
+  try {
+    const [pa, pb] = [await freePort(), await freePort()];
+    // Se arrancan en serie: la siembra de documentos del primer arranque no debe competir.
+    children.push(await startApi(file, pa));
+    children.push(await startApi(file, pb));
+    const a = `http://127.0.0.1:${pa}`;
+    const b = `http://127.0.0.1:${pb}`;
+    const [tokA, tokB] = [await tokenFor(a, 'caja1', '1111'), await tokenFor(b, 'caja2', '2222')];
+    const pid = productId();
+    const N = 40;
+    const results = await Promise.all(
+      Array.from({ length: N }, (_, i) => (i % 2 ? sell(a, tokA, pid) : sell(b, tokB, pid))),
+    );
+    assertUnique(results, N);
+  } finally {
+    for (const c of children) killTree(c);
+    await new Promise((r) => setTimeout(r, 500));
     rmSync(dir, { recursive: true, force: true });
   }
 });
