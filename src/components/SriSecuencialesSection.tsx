@@ -1,10 +1,10 @@
 import { CheckCircle2, Hash, Save } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { EmissionPoint, SriDocumentCode, SystemConfig } from '../types/pos';
+import { CreditNote, EmissionPoint, Order, SriDocumentCode, SystemConfig } from '../types/pos';
 import {
   formatSriDocumentNumber,
   getLastEmittedSequential,
-  getNextSequential,
+  getServerNextSequential,
   getSequentialDigits,
   getSequentialMax,
   normalizeSeriesPart,
@@ -15,12 +15,20 @@ import {
 interface SriSecuencialesSectionProps {
   config: SystemConfig;
   onUpdateConfig: (updater: (prev: SystemConfig) => SystemConfig, toast?: string) => void;
+  /** Ventas y notas del servidor: el próximo número mostrado es el que asignará el servidor. */
+  orders?: Order[];
+  creditNotes?: CreditNote[];
 }
 
 export function SriSecuencialesSection({
   config,
   onUpdateConfig,
+  orders = [],
+  creditNotes = [],
 }: SriSecuencialesSectionProps) {
+  const nextFor = (ep: EmissionPoint, code: SriDocumentCode) =>
+    getServerNextSequential(ep, code, orders, creditNotes);
+
   const [newEst, setNewEst] = useState('001');
   const [newPto, setNewPto] = useState('003');
   const [newEpDesc, setNewEpDesc] = useState('');
@@ -31,7 +39,7 @@ export function SriSecuencialesSection({
   const [nextValues, setNextValues] = useState<Record<SriDocumentCode, number>>(() => {
     const map = {} as Record<SriDocumentCode, number>;
     for (const d of SRI_DOCUMENT_TYPES) {
-      map[d.code] = activeEp ? getNextSequential(activeEp, d.code) : 1;
+      map[d.code] = activeEp ? nextFor(activeEp, d.code) : 1;
     }
     return map;
   });
@@ -41,10 +49,10 @@ export function SriSecuencialesSection({
     if (!activeEp) return;
     const map = {} as Record<SriDocumentCode, number>;
     for (const d of SRI_DOCUMENT_TYPES) {
-      map[d.code] = getNextSequential(activeEp, d.code);
+      map[d.code] = nextFor(activeEp, d.code);
     }
     setNextValues(map);
-  }, [activeEp?.id, activeEp?.nextInvoiceSeq, activeEp?.nextCreditNoteSeq, activeEp?.sequentials]);
+  }, [activeEp?.id, activeEp?.nextInvoiceSeq, activeEp?.nextCreditNoteSeq, activeEp?.sequentials, orders.length, creditNotes.length]);
 
   const handleNextChange = (code: SriDocumentCode, raw: string) => {
     const digits = raw.replace(/\D/g, '');
@@ -100,8 +108,8 @@ export function SriSecuencialesSection({
                   </span>
                 </p>
                 <p className="text-xs text-[#6B7280] font-mono mt-0.5">
-                  Próxima Factura (01): #{String(getNextSequential(ep, '01')).padStart(9, '0')} · Nota Crédito (04): #
-                  {String(getNextSequential(ep, '04')).padStart(9, '0')}
+                  Próxima Factura (01): #{String(nextFor(ep, '01')).padStart(9, '0')} · Nota Crédito (04): #
+                  {String(nextFor(ep, '04')).padStart(9, '0')}
                 </p>
               </div>
               <button

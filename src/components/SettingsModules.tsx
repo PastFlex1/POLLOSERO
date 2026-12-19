@@ -288,7 +288,12 @@ export function SettingsModules({
 
           {/* 3. PUNTO DE EMISIÓN Y SECUENCIALES */}
           {activeTab === 'config_emision' && (
-            <SriSecuencialesSection config={config} onUpdateConfig={onUpdateConfig} />
+            <SriSecuencialesSection
+              config={config}
+              onUpdateConfig={onUpdateConfig}
+              orders={state.orders}
+              creditNotes={state.creditNotes}
+            />
           )}
 
           {/* 4. IMPUESTOS */}

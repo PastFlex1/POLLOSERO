@@ -1,6 +1,8 @@
 import {
+  CreditNote,
   ElectronicSignatureConfig,
   EmissionPoint,
+  Order,
   SriDocumentCode,
   SystemConfig,
   TaxRegime,
@@ -298,6 +300,34 @@ export function getNextSequential(
   docCode: SriDocumentCode
 ): number {
   return Math.min(getSequentialMax(docCode), getLastEmittedSequential(ep, docCode) + 1);
+}
+
+/**
+ * Próximo secuencial tal como lo asignará el servidor: el mayor entre el configurado y el
+ * siguiente al último número ya emitido en la serie (ventas 01/02 o notas de crédito 04).
+ */
+export function getServerNextSequential(
+  ep: EmissionPoint,
+  docCode: SriDocumentCode,
+  orders: ReadonlyArray<Pick<Order, 'documentType' | 'invoiceNumber'>>,
+  creditNotes: ReadonlyArray<Pick<CreditNote, 'creditNoteNumber'>>
+): number {
+  const est = normalizeSeriesPart(ep.establishment, '001');
+  const pto = normalizeSeriesPart(ep.emissionPoint, '001');
+  const prefix = docCode === '02' ? `${pto}-${est}-` : `${est}-${pto}-`;
+  const numbers: string[] =
+    docCode === '04'
+      ? creditNotes.map((n) => n.creditNoteNumber)
+      : docCode === '01' || docCode === '02'
+      ? orders.filter((o) => (o.documentType ?? '01') === docCode).map((o) => o.invoiceNumber)
+      : [];
+  let highest = 0;
+  for (const n of numbers) {
+    if (typeof n !== 'string' || !n.startsWith(prefix)) continue;
+    const seq = parseInt(n.slice(prefix.length), 10);
+    if (Number.isFinite(seq) && seq > highest) highest = seq;
+  }
+  return Math.min(getSequentialMax(docCode), Math.max(getNextSequential(ep, docCode), highest + 1));
 }
 
 export function setSequentialForDoc(

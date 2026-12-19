@@ -115,3 +115,21 @@ test('computeSignatureStatus and runSriReadinessCheck evaluate signature and RUC
   assert.equal(report.ok, true);
   assert.equal(report.checks.length, 5);
 });
+
+test('getServerNextSequential: el mayor número ya emitido en la serie manda sobre la configuración', async () => {
+  const { getServerNextSequential } = await import('./sriConfigLogic');
+  const ep = { id: 'e', establishment: '001', emissionPoint: '002', description: '', active: true, nextInvoiceSeq: 1, nextCreditNoteSeq: 1, sequentials: { '01': 5 } } as any;
+  const orders = [
+    { documentType: '01', invoiceNumber: '001-002-000000041' },
+    { invoiceNumber: '001-002-000000040' },
+    { documentType: '01', invoiceNumber: '001-001-000000900' }, // otra serie
+    { documentType: '02', invoiceNumber: '002-001-0000007' },
+  ] as any[];
+  const notes = [{ creditNoteNumber: '001-002-000000003' }, { creditNoteNumber: '001-009-000000050' }] as any[];
+  assert.equal(getServerNextSequential(ep, '01', orders, notes), 42);
+  assert.equal(getServerNextSequential(ep, '02', orders, notes), 8);
+  assert.equal(getServerNextSequential(ep, '04', orders, notes), 4);
+  // Sin ventas: la configuración.
+  assert.equal(getServerNextSequential(ep, '01', [], []), 6);
+  assert.equal(getServerNextSequential(ep, '05', orders, notes), 1);
+});
