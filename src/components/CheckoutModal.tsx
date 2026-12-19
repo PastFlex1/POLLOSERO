@@ -18,6 +18,7 @@ interface CheckoutModalProps {
   discountPercent: number;
   availableChickens: number;
   defaultDocumentType?: '01' | '02';
+  onDocumentTypeChange?: (docType: '01' | '02') => void;
   onClose: () => void;
   onConfirmPayment: (payload: {
     paymentMethod: PaymentMethod;
@@ -47,6 +48,7 @@ export function CheckoutModal({
   discountPercent,
   availableChickens,
   defaultDocumentType = '01',
+  onDocumentTypeChange,
   onClose,
   onConfirmPayment,
 }: CheckoutModalProps) {
@@ -167,7 +169,10 @@ export function CheckoutModal({
                   <button
                     key={doc.id}
                     type="button"
-                    onClick={() => setDocumentType(doc.id)}
+                    onClick={() => {
+                      setDocumentType(doc.id);
+                      onDocumentTypeChange?.(doc.id);
+                    }}
                     className={`py-2 px-3 rounded-lg border text-left transition-colors cursor-pointer ${
                       active
                         ? 'bg-[#FFF3EC] border-[#F26B21] text-[#C2410C]'

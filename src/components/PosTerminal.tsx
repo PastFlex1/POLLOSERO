@@ -43,6 +43,7 @@ interface PosTerminalProps {
   customerPhone: string;
   deliveryAddress: string;
   discountPercent: number;
+  documentType?: '01' | '02';
   heldTicketsCount: number;
   pendingKitchenCount: number;
   onAddProduct: (product: Product) => void;
@@ -58,6 +59,7 @@ interface PosTerminalProps {
   onCustomerPhoneChange: (val: string) => void;
   onDeliveryAddressChange: (val: string) => void;
   onDiscountPercentChange: (pct: number) => void;
+  onDocumentTypeChange?: (docType: '01' | '02') => void;
   onOpenCheckout: () => void;
   onOpenHeldTickets: () => void;
   onOpenKitchenOrders: () => void;
@@ -86,6 +88,7 @@ export function PosTerminal({
   customerPhone,
   deliveryAddress,
   discountPercent,
+  documentType = '01',
   heldTicketsCount,
   pendingKitchenCount,
   onAddProduct,
@@ -101,6 +104,7 @@ export function PosTerminal({
   onCustomerPhoneChange,
   onDeliveryAddressChange,
   onDiscountPercentChange,
+  onDocumentTypeChange,
   onOpenCheckout,
   onOpenHeldTickets,
   onOpenKitchenOrders,
@@ -531,7 +535,39 @@ export function PosTerminal({
         </div>
 
         {/* Cliente / Servicio Selector Card */}
-        <div className="px-4 pb-3 shrink-0">
+        <div className="px-4 pb-2.5 shrink-0 space-y-2.5">
+          {/* Comprobante Selector: Factura (01) vs Nota de Venta (02) */}
+          <div
+            role="radiogroup"
+            aria-label="Tipo de comprobante a emitir"
+            className="grid grid-cols-2 gap-1 p-1 bg-[#F3F4F6] border border-[#E5E7EB] rounded-xl"
+          >
+            {(
+              [
+                { id: '01', label: 'Factura SRI' },
+                { id: '02', label: 'Nota de Venta' },
+              ] as const
+            ).map((opt) => {
+              const active = documentType === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => onDocumentTypeChange?.(opt.id)}
+                  className={`py-1.5 px-2 text-xs font-bold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                    active
+                      ? 'bg-white text-[#C2410C] shadow-xs border border-[#FED7AA]'
+                      : 'text-[#6B7280] hover:text-[#18181B]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
           <div className="bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl p-3 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
@@ -1013,7 +1049,7 @@ export function PosTerminal({
             }}
             className="w-full py-3.5 px-4 text-sm font-bold tracking-wide text-white bg-[#F26B21] hover:bg-[#EA580C] active:scale-[0.99] disabled:bg-[#E8E2DC] disabled:text-[#9CA3AF] disabled:cursor-not-allowed rounded-full transition-all cursor-pointer"
           >
-            COBRAR {formatCurrency(totals.total)}
+            COBRAR {documentType === '02' ? 'NOTA DE VENTA' : 'FACTURA'} {formatCurrency(totals.total)}
           </button>
         </div>
       </aside>

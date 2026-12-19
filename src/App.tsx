@@ -162,6 +162,9 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
   const [customerPhone, setCustomerPhone] = useState<string>('');
   const [deliveryAddress, setDeliveryAddress] = useState<string>('');
   const [discountPercent, setDiscountPercent] = useState<number>(0);
+  const [documentType, setDocumentType] = useState<'01' | '02'>(() =>
+    posState.config.company.taxRegime === 'RIMPE_NEGOCIO_POPULAR' ? '02' : '01'
+  );
 
   // Modals & notifications
   const [checkoutOpen, setCheckoutOpen] = useState<boolean>(false);
@@ -254,6 +257,9 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
     setCustomerName('');
     setCustomerPhone('');
     setDeliveryAddress('');
+    setDocumentType(
+      posState.config.company.taxRegime === 'RIMPE_NEGOCIO_POPULAR' ? '02' : '01'
+    );
   };
 
   const handleSelectCustomerForTicket = (customer: Customer) => {
@@ -1119,6 +1125,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
             customerPhone={customerPhone}
             deliveryAddress={deliveryAddress}
             discountPercent={discountPercent}
+            documentType={documentType}
             heldTicketsCount={posState.heldTickets.length}
             pendingKitchenCount={pendingKitchenCount}
             onAddProduct={handleAddProductToCart}
@@ -1134,6 +1141,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
             onCustomerPhoneChange={setCustomerPhone}
             onDeliveryAddressChange={setDeliveryAddress}
             onDiscountPercentChange={setDiscountPercent}
+            onDocumentTypeChange={setDocumentType}
             onOpenCheckout={() => setCheckoutOpen(true)}
             onOpenHeldTickets={() => setOpenTicketsModalOpen(true)}
             onOpenKitchenOrders={() => setActiveTab('comandas')}
@@ -1313,11 +1321,8 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
         deliveryAddress={deliveryAddress}
         discountPercent={discountPercent}
         availableChickens={posState.ovenAvailable}
-        defaultDocumentType={
-          posState.config.company.taxRegime === 'RIMPE_NEGOCIO_POPULAR'
-            ? '02'
-            : '01'
-        }
+        defaultDocumentType={documentType}
+        onDocumentTypeChange={setDocumentType}
         onClose={() => setCheckoutOpen(false)}
         onConfirmPayment={handleConfirmPayment}
       />
