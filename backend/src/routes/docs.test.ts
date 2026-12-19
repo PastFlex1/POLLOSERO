@@ -198,3 +198,42 @@ test('putDoc funciona dentro y fuera de una transacción', () => {
   assert.throws(() => putDoc(db, 'products', [3], 0), (e: any) => e instanceof RevConflictError && e.currentRev === 1);
   db.exec('ROLLBACK');
 });
+
+test('PUT config del Administrador sincroniza config.users con la tabla users', async () => {
+  await withServer(async ({ base, db, admin, caja }) => {
+    const cfg = getDoc(db, 'config');
+    const base0 = cfg.value as { users: Record<string, unknown>[] };
+    const before = db.prepare("SELECT pin_hash, name FROM users WHERE id = 'u-caja'").get() as { pin_hash: string; name: string };
+    const value = {
+      ...base0,
+      users: [
+        ...base0.users,
+        { id: 'usr-nuevo', name: 'Sofía', username: 'sofia', email: 's@x.ec', role: 'Cajero', active: true },
+        // intento de pisar un usuario existente: no debe cambiar rol, nombre ni PIN
+        { id: 'u-caja', name: 'Otro', username: 'caja', email: 'c@x.ec', role: 'Administrador', active: false },
+        { id: 'usr-malo', name: 'X', username: 'x', email: null, role: 'Root', active: true },
+      ],
+    };
+    const r = await put(base, admin, 'config', value, cfg.rev);
+    assert.equal(r.status, 200);
+    const nuevo = db.prepare("SELECT username, role, active, pin_hash FROM users WHERE id = 'usr-nuevo'").get() as Record<string, unknown>;
+    assert.deepEqual({ ...nuevo }, { username: 'sofia', role: 'Cajero', active: 1, pin_hash: null });
+    assert.equal(db.prepare("SELECT 1 FROM users WHERE id = 'usr-malo'").get(), undefined);
+    const existing = db.prepare("SELECT pin_hash, name, role, active FROM users WHERE id = 'u-caja'").get() as Record<string, unknown>;
+    assert.equal(existing.pin_hash, before.pin_hash);
+    assert.equal(existing.name, before.name);
+    assert.equal(existing.role, 'Cajero');
+    assert.equal(existing.active, 0, 'active=false en config desactiva al usuario');
+    // el usuario desactivado ya no puede usar su token
+    const me = await fetch(`${base}/api/state`, { headers: bearer(caja) });
+    assert.equal(me.status, 401);
+  });
+});
+
+test('un config con users inválido no impide guardar ni rompe la sincronización', async () => {
+  await withServer(async ({ base, db, admin }) => {
+    const cfg = getDoc(db, 'config');
+    const r = await put(base, admin, 'config', { ...(cfg.value as object), users: 'no-es-lista' }, cfg.rev);
+    assert.equal(r.status, 200);
+  });
+});

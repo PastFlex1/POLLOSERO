@@ -21,6 +21,10 @@ function readConfigUsers(db: DatabaseSync): ConfigUser[] {
   } catch {
     return [];
   }
+  return parseConfigUsers(value);
+}
+
+function parseConfigUsers(value: unknown): ConfigUser[] {
   const list = (value as { users?: unknown })?.users;
   if (!Array.isArray(list)) return [];
   const out: ConfigUser[] = [];
@@ -86,5 +90,25 @@ export function seedUsers(db: DatabaseSync): void {
   } catch (err) {
     db.exec('ROLLBACK');
     throw err;
+  }
+}
+
+/**
+ * Tras guardar `config`: crea en `users` (sin PIN) los usuarios de `config.users` que aún no existen
+ * y desactiva los que vienen con `active: false`. Nunca modifica nombre, rol ni PIN de los existentes.
+ */
+export function syncConfigUsers(db: DatabaseSync, configValue: unknown): void {
+  const users = parseConfigUsers(configValue);
+  const find = db.prepare('SELECT 1 FROM users WHERE id = ? OR lower(username) = lower(?)');
+  const insert = db.prepare(
+    'INSERT INTO users (id, username, name, email, role, active, pin_hash) VALUES (?, ?, ?, ?, ?, ?, NULL)',
+  );
+  const deactivate = db.prepare('UPDATE users SET active = 0 WHERE id = ?');
+  for (const u of users) {
+    if (find.get(u.id, u.username ?? '')) {
+      if (!u.active) deactivate.run(u.id);
+      continue;
+    }
+    insert.run(u.id, u.username, u.name, u.email, u.role, u.active ? 1 : 0);
   }
 }

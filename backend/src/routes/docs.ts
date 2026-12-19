@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import type { DatabaseSync } from 'node:sqlite';
+import { syncConfigUsers } from '../auth/seed.ts';
 import { requireAuth, requireRole, type Role } from '../auth/middleware.ts';
 import {
   currentCursor,
@@ -59,7 +60,21 @@ export function createDocsRouter(db: DatabaseSync): Router {
         return;
       }
       try {
-        res.json({ ok: true, ...putDoc(db, name, value, rev) });
+        if (name !== 'config') {
+          res.json({ ok: true, ...putDoc(db, name, value, rev) });
+          return;
+        }
+        // config + usuarios en la misma transacción
+        db.exec('BEGIN IMMEDIATE');
+        try {
+          const out = putDoc(db, name, value, rev);
+          syncConfigUsers(db, value);
+          db.exec('COMMIT');
+          res.json({ ok: true, ...out });
+        } catch (err) {
+          if (db.isTransaction) db.exec('ROLLBACK');
+          throw err;
+        }
       } catch (err) {
         if (err instanceof RevConflictError) {
           res.status(409).json({ ok: false, error: 'El documento fue modificado por otro equipo', currentRev: err.currentRev });
