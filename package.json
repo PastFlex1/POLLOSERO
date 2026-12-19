@@ -7,6 +7,7 @@
     "dev": "node scripts/dev.mjs",
     "start": "tsx backend/src/index.ts",
     "dev:api": "tsx watch backend/src/index.ts",
+    "reset-pin": "tsx backend/src/cli/resetPin.ts",
     "dev:web": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
     "preview": "vite preview",

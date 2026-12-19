@@ -23,6 +23,14 @@ npm start       # API en el puerto 3001; si existe dist/, también sirve la web
 
 **Primer arranque.** Con la base vacía se crean los usuarios iniciales (los de la configuración o, si no hay, el usuario `admin`). El PIN inicial del Administrador se imprime **una sola vez** en la consola de la API (`[auth] PIN inicial del Administrador ...`); anótelo, no se vuelve a mostrar.
 
+**Recuperar el PIN de un usuario (p. ej. el Administrador).** En el equipo donde corre la API ejecute:
+
+```bash
+npm run reset-pin -- admin
+```
+
+Asigna un PIN nuevo aleatorio de 6 dígitos al usuario indicado, lo imprime **una sola vez** y cierra sus sesiones abiertas; no cambia su rol ni si está activo. Usa la misma base que la API (respeta `DB_PATH`).
+
 **Migrar datos de un navegador anterior.** Ingrese como Administrador desde el navegador que tenía los datos y pulse **Importar datos de este navegador** (aviso naranja que aparece arriba mientras el servidor no tenga ventas). La importación se puede hacer una sola vez; los usuarios importados quedan sin PIN.
 
 **Asignar PIN.** Ingrese como Administrador, vaya a Configuración > Usuarios y pulse **Asignar PIN** junto al usuario (4 a 8 dígitos, con confirmación). Un usuario sin PIN no puede iniciar sesión. Los usuarios nuevos creados en Configuración se registran en el servidor al guardar y reciben su PIN igual.
