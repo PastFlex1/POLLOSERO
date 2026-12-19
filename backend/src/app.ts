@@ -5,8 +5,10 @@ import { fileURLToPath } from 'node:url';
 import type { DatabaseSync } from 'node:sqlite';
 import { createAuthRouter } from './routes/auth.ts';
 import { createDocsRouter } from './routes/docs.ts';
+import { createImportRouter, importBodyParser } from './routes/import.ts';
 import { createOrdersRouter } from './routes/orders.ts';
 import { createShiftsRouter } from './routes/shifts.ts';
+import { createStateRouter } from './routes/state.ts';
 import { createSriApiMiddleware } from './sri/sriHttpMiddleware.ts';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -16,11 +18,15 @@ export function createApp(
   mountRoutes?: (app: express.Express) => void,
 ): express.Express {
   const app = express();
+  // Importación: cuerpo de hasta 25 MB solo en esta ruta (el resto conserva 5 MB).
+  app.post('/api/import', ...importBodyParser(db));
   app.use(express.json({ limit: '5mb' }));
   app.use(createAuthRouter(db));
   app.use(createDocsRouter(db));
   app.use(createOrdersRouter(db));
   app.use(createShiftsRouter(db));
+  app.use(createStateRouter(db));
+  app.use(createImportRouter(db));
   app.use(createSriApiMiddleware(db));
   mountRoutes?.(app);
 
