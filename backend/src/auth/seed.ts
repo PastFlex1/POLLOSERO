@@ -63,9 +63,9 @@ function announcePin(username: string, pin: string): void {
  * inicial aleatorio, impreso una sola vez, al primer Administrador activo. Si no hay ninguno,
  * crea el Administrador `admin` (id `user-admin`). El PIN nunca se guarda en claro.
  */
-export function seedUsers(db: DatabaseSync): void {
+export function seedUsers(db: DatabaseSync): { username: string; pin: string } | null {
   const count = (db.prepare('SELECT COUNT(*) AS n FROM users').get() as { n: number }).n;
-  if (count > 0) return;
+  if (count > 0) return null;
 
   const insert = db.prepare(
     'INSERT INTO users (id, username, name, email, role, active, pin_hash) VALUES (?, ?, ?, ?, ?, ?, ?)',
@@ -87,6 +87,7 @@ export function seedUsers(db: DatabaseSync): void {
     }
     db.exec('COMMIT');
     announcePin(adminUsername!, pin);
+    return { username: adminUsername!, pin };
   } catch (err) {
     db.exec('ROLLBACK');
     throw err;

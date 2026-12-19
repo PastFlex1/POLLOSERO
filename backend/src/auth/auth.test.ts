@@ -327,3 +327,20 @@ test('Administrador que cambia su propio PIN conserva su sesión y revoca las de
     assert.equal((await fetch(`${base}/api/test/me`, { headers: bearer(other) })).status, 401);
   });
 });
+
+test('asignar PIN a un usuario de config que aún no está en users lo sincroniza antes de responder', async () => {
+  await withServer(async ({ base, db }) => {
+    // createApp sembró config con usr-cajero/caja1, que no existe en `users` en este servidor.
+    assert.equal(db.prepare("SELECT 1 FROM users WHERE id = 'usr-cajero'").get(), undefined);
+    const admin = await tokenFor(base, 'admin', '123456');
+    const r = await fetch(`${base}/api/users/usr-cajero/pin`, {
+      method: 'POST', headers: bearer(admin), body: JSON.stringify({ pin: '2468' }),
+    });
+    assert.equal(r.status, 200);
+    assert.equal((await login(base, 'caja1', '2468')).status, 200);
+    const missing = await fetch(`${base}/api/users/no-existe/pin`, {
+      method: 'POST', headers: bearer(admin), body: JSON.stringify({ pin: '2468' }),
+    });
+    assert.equal(missing.status, 404);
+  });
+});

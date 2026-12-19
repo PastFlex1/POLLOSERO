@@ -101,7 +101,7 @@ function PinAssigner({ user, onClose }: { user: AppUser; onClose: () => void }) 
       } else if (res.status === 403) {
         setMessage({ ok: false, text: 'Solo el Administrador puede asignar PIN.' });
       } else if (res.status === 404) {
-        setMessage({ ok: false, text: 'El usuario aún no existe en el servidor. Espere unos segundos o recargue e intente de nuevo.' });
+        setMessage({ ok: false, text: 'Este usuario no está registrado en el servidor. Guarde la configuración de usuarios y vuelva a intentarlo.' });
       } else if (res.status !== 401) {
         setMessage({ ok: false, text: 'No se pudo asignar el PIN. Intente de nuevo.' });
       }

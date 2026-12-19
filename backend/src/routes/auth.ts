@@ -1,6 +1,8 @@
 import express from 'express';
 import type { DatabaseSync } from 'node:sqlite';
 import { requireAuth, requireRole } from '../auth/middleware.ts';
+import { syncConfigUsers } from '../auth/seed.ts';
+import { getDoc } from '../db/docs.ts';
 import { DUMMY_PIN_HASH, hashPin, isValidPinFormat, verifyPin } from '../auth/passwords.ts';
 import {
   bearerToken,
@@ -113,7 +115,14 @@ export function createAuthRouter(db: DatabaseSync): express.Router {
       res.status(400).json({ ok: false, error: 'El PIN debe tener entre 4 y 8 dígitos' });
       return;
     }
-    const result = db.prepare('UPDATE users SET pin_hash = ? WHERE id = ?').run(hashPin(pin), req.params.id);
+    const pinHash = hashPin(pin);
+    const setPin = () => db.prepare('UPDATE users SET pin_hash = ? WHERE id = ?').run(pinHash, req.params.id);
+    let result = setPin();
+    if (result.changes === 0) {
+      // Puede ser un usuario de la configuración aún no registrado en `users`: se sincroniza y se reintenta.
+      syncConfigUsers(db, getDoc(db, 'config').value);
+      result = setPin();
+    }
     if (result.changes === 0) {
       res.status(404).json({ ok: false, error: 'Usuario no encontrado' });
       return;
