@@ -297,3 +297,33 @@ test('seedUsers: config sin Administrador activo agrega el admin inicial', (t) =
     ['user-admin', 'Administrador', false],
   ]);
 });
+
+test('login rechaza username o PIN demasiado largos con 400 sin tocar el limitador', async () => {
+  await withServer(async ({ base }) => {
+    const huge = 'x'.repeat(10_000);
+    for (let i = 0; i < 6; i++) {
+      assert.equal((await login(base, huge, '0000')).status, 400);
+    }
+    assert.equal((await login(base, 'caja', '1'.repeat(65))).status, 400);
+    const r = await fetch(`${base}/api/auth/login`, {
+      method: 'POST', headers: json, body: JSON.stringify({ username: 'caja', pin: 4321 }),
+    });
+    assert.equal(r.status, 400);
+    assert.equal((await login(base, 'caja', '4321')).status, 200);
+    for (let i = 0; i < 5; i++) assert.equal((await login(base, 'caja', '0000')).status, 401);
+    assert.equal((await login(base, 'caja', '4321')).status, 429);
+  });
+});
+
+test('Administrador que cambia su propio PIN conserva su sesión y revoca las demás', async () => {
+  await withServer(async ({ base }) => {
+    const current = await tokenFor(base, 'admin', '123456');
+    const other = await tokenFor(base, 'admin', '123456');
+    const r = await fetch(`${base}/api/users/u-admin/pin`, {
+      method: 'POST', headers: bearer(current), body: JSON.stringify({ pin: '7777' }),
+    });
+    assert.equal(r.status, 200);
+    assert.equal((await fetch(`${base}/api/test/me`, { headers: bearer(current) })).status, 200);
+    assert.equal((await fetch(`${base}/api/test/me`, { headers: bearer(other) })).status, 401);
+  });
+});

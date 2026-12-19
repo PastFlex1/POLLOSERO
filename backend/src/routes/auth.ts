@@ -7,11 +7,14 @@ import {
   createSession,
   deleteSession,
   deleteUserSessions,
+  hashToken,
 } from '../auth/sessions.ts';
 
 const MAX_FAILURES = 5;
 const FAILURE_WINDOW_MS = 10 * 60 * 1000;
 const LOGIN_FAILED = 'Usuario o PIN incorrectos';
+const MAX_FIELD_LEN = 64;
+const MAX_TRACKED_KEYS = 10_000;
 
 interface UserRow {
   id: string;
@@ -49,8 +52,17 @@ function createLoginLimiter() {
     },
     fail(key: string) {
       const now = Date.now();
-      if (failures.size > 10_000) for (const k of [...failures.keys()]) recent(k, now);
-      failures.set(key, [...recent(key, now), now]);
+      const list = [...recent(key, now), now];
+      failures.delete(key);
+      if (failures.size >= MAX_TRACKED_KEYS) {
+        for (const k of [...failures.keys()]) recent(k, now);
+        // Map conserva el orden de inserción: se descartan las claves más antiguas.
+        for (const k of failures.keys()) {
+          if (failures.size < MAX_TRACKED_KEYS) break;
+          failures.delete(k);
+        }
+      }
+      failures.set(key, list);
     },
     reset(key: string) {
       failures.delete(key);
@@ -64,7 +76,10 @@ export function createAuthRouter(db: DatabaseSync): express.Router {
 
   router.post('/api/auth/login', (req, res) => {
     const { username, pin } = (req.body ?? {}) as { username?: unknown; pin?: unknown };
-    if (typeof username !== 'string' || !username.trim() || typeof pin !== 'string') {
+    if (
+      typeof username !== 'string' || !username.trim() || username.length > MAX_FIELD_LEN ||
+      typeof pin !== 'string' || pin.length > MAX_FIELD_LEN
+    ) {
       res.status(400).json({ ok: false, error: 'Usuario y PIN son obligatorios' });
       return;
     }
@@ -104,7 +119,8 @@ export function createAuthRouter(db: DatabaseSync): express.Router {
       return;
     }
     // Un PIN nuevo invalida las sesiones abiertas de ese usuario (salvo la de quien lo cambia).
-    if (req.params.id !== req.user!.id) deleteUserSessions(db, req.params.id);
+    const keep = req.params.id === req.user!.id ? hashToken(bearerToken(req.headers.authorization)) : null;
+    deleteUserSessions(db, req.params.id, keep);
     res.json({ ok: true });
   });
 

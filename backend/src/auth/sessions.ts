@@ -44,8 +44,13 @@ export function deleteSession(db: DatabaseSync, token: string): void {
   db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token));
 }
 
-export function deleteUserSessions(db: DatabaseSync, userId: string): void {
-  db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
+/** Borra las sesiones del usuario; `keepTokenHash` conserva una (la de quien hace el cambio). */
+export function deleteUserSessions(db: DatabaseSync, userId: string, keepTokenHash: string | null = null): void {
+  if (keepTokenHash) {
+    db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?').run(userId, keepTokenHash);
+  } else {
+    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
+  }
 }
 
 /** Extrae el token de `Authorization: Bearer <token>`. */
