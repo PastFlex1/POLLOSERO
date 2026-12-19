@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { DatabaseSync } from 'node:sqlite';
+import { seedDocs } from './db/seedDocs.ts';
 import { createAuthRouter } from './routes/auth.ts';
 import { createDocsRouter } from './routes/docs.ts';
 import { createImportRouter, importBodyParser } from './routes/import.ts';
@@ -18,6 +19,8 @@ export function createApp(
   db: DatabaseSync,
   mountRoutes?: (app: express.Express) => void,
 ): express.Express {
+  // Documentos iniciales (catálogo, configuración, horno...) para una base nueva.
+  seedDocs(db);
   const app = express();
   // Importación: cuerpo de hasta 25 MB solo en esta ruta (el resto conserva 5 MB).
   app.post('/api/import', ...importBodyParser(db));

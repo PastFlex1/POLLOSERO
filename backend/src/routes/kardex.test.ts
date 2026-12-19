@@ -6,7 +6,7 @@ import type { KardexEntry } from '../../../src/types/pos';
 import { createApp } from '../app.ts';
 import { hashPin } from '../auth/passwords.ts';
 import { openDb } from '../db/connection.ts';
-import { putDoc } from '../db/docs.ts';
+import { getDoc, putDoc } from '../db/docs.ts';
 import { createOrder } from '../db/orders.ts';
 import { openShift, closeShift } from '../db/shifts.ts';
 
@@ -116,7 +116,7 @@ test('la venta deja su kardex visible en sync', async () => {
   await withServer(async ({ base, caja, db }) => {
     putDoc(db, 'products', [
       { id: 'p1', sku: 'S1', name: 'Pollo', price: 10, cost: 4, stock: 50, chickenUnits: 1, available: true },
-    ], 0);
+    ], getDoc(db, 'products').rev);
     const before = await sync(base, caja);
     createOrder(
       db,
@@ -149,11 +149,12 @@ test('sync devuelve los cierres de turno nuevos', async () => {
 
 test('GET /api/state incluye la rev de cada documento', async () => {
   await withServer(async ({ base, caja, db }) => {
-    putDoc(db, 'customers', [], 0);
+    // createApp sembró todo en rev 1.
     putDoc(db, 'customers', [], 1);
+    putDoc(db, 'customers', [], 2);
     const body = (await (await fetch(`${base}/api/state`, { headers: bearer(caja) })).json()) as any;
-    assert.equal(body.revs.customers, 2);
-    assert.equal(body.revs.products, 0);
+    assert.equal(body.revs.customers, 3);
+    assert.equal(body.revs.products, 1);
     assert.deepEqual(Object.keys(body.revs).sort(), [
       'categories', 'config', 'customers', 'heldTickets', 'oven', 'products', 'promotions', 'purchases', 'suppliers',
     ]);

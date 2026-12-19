@@ -53,30 +53,42 @@ const put = (base: string, token: string, name: string, value: unknown, rev: num
   fetch(`${base}/api/docs/${name}`, { method: 'PUT', headers: bearer(token), body: JSON.stringify({ value, rev }) });
 const sync = (base: string, token: string, q = '') => fetch(`${base}/api/sync${q}`, { headers: bearer(token) });
 
-test('PUT con rev correcta sube la rev y GET devuelve el valor', async () => {
+// createApp siembra todos los documentos (rev 1): las pruebas parten de la rev actual.
+const revOf = (db: DatabaseSync, name: string) => getDoc(db, name).rev;
+const EMPTY_SYNC = { docs: {}, orders: [], creditNotes: [], shifts: [], shiftClosures: [], kardex: [] };
+
+test('base nueva: todos los documentos vienen sembrados en rev 1', async () => {
   await withServer(async ({ base, caja }) => {
-    const g0 = await fetch(`${base}/api/docs/customers`, { headers: bearer(caja) });
-    assert.deepEqual(await g0.json(), { rev: 0, value: null });
-    const r1 = await put(base, caja, 'customers', [{ id: 'a' }], 0);
+    const g0 = (await (await fetch(`${base}/api/docs/customers`, { headers: bearer(caja) })).json()) as any;
+    assert.equal(g0.rev, 1);
+    assert.ok(Array.isArray(g0.value));
+  });
+});
+
+test('PUT con rev correcta sube la rev y GET devuelve el valor', async () => {
+  await withServer(async ({ base, caja, db }) => {
+    const r0 = revOf(db, 'customers');
+    const r1 = await put(base, caja, 'customers', [{ id: 'a' }], r0);
     assert.equal(r1.status, 200);
-    assert.deepEqual(await r1.json(), { ok: true, rev: 1 });
-    const r2 = await put(base, caja, 'customers', [{ id: 'a' }, { id: 'b' }], 1);
-    assert.deepEqual(await r2.json(), { ok: true, rev: 2 });
+    assert.deepEqual(await r1.json(), { ok: true, rev: r0 + 1 });
+    const r2 = await put(base, caja, 'customers', [{ id: 'a' }, { id: 'b' }], r0 + 1);
+    assert.deepEqual(await r2.json(), { ok: true, rev: r0 + 2 });
     const g = await fetch(`${base}/api/docs/customers`, { headers: bearer(caja) });
-    assert.deepEqual(await g.json(), { rev: 2, value: [{ id: 'a' }, { id: 'b' }] });
+    assert.deepEqual(await g.json(), { rev: r0 + 2, value: [{ id: 'a' }, { id: 'b' }] });
   });
 });
 
 test('PUT con rev vieja da 409, currentRev y conserva el valor', async () => {
-  await withServer(async ({ base, caja }) => {
-    await put(base, caja, 'oven', { n: 1 }, 0);
-    const r = await put(base, caja, 'oven', { n: 2 }, 0);
+  await withServer(async ({ base, caja, db }) => {
+    const r0 = revOf(db, 'oven');
+    await put(base, caja, 'oven', { n: 1 }, r0);
+    const r = await put(base, caja, 'oven', { n: 2 }, r0);
     assert.equal(r.status, 409);
     const body = (await r.json()) as any;
     assert.equal(body.ok, false);
-    assert.equal(body.currentRev, 1);
+    assert.equal(body.currentRev, r0 + 1);
     const g = await fetch(`${base}/api/docs/oven`, { headers: bearer(caja) });
-    assert.deepEqual(await g.json(), { rev: 1, value: { n: 1 } });
+    assert.deepEqual(await g.json(), { rev: r0 + 1, value: { n: 1 } });
   });
 });
 
@@ -99,32 +111,37 @@ test('sin token 401 en docs y sync', async () => {
 });
 
 test('roles de escritura por documento', async () => {
-  await withServer(async ({ base, caja, bodega, admin }) => {
-    assert.equal((await put(base, caja, 'config', { a: 1 }, 0)).status, 403);
-    assert.equal((await put(base, bodega, 'config', { a: 1 }, 0)).status, 403);
-    assert.equal((await put(base, caja, 'products', [], 0)).status, 403);
-    assert.equal((await put(base, bodega, 'products', [], 0)).status, 200);
-    assert.equal((await put(base, admin, 'promotions', [], 0)).status, 200);
-    assert.equal((await put(base, caja, 'heldTickets', [], 0)).status, 200);
-    assert.equal((await put(base, admin, 'config', { a: 1 }, 0)).status, 200);
+  await withServer(async ({ base, caja, bodega, admin, db }) => {
+    assert.equal((await put(base, caja, 'config', { a: 1 }, revOf(db, 'config'))).status, 403);
+    assert.equal((await put(base, bodega, 'config', { a: 1 }, revOf(db, 'config'))).status, 403);
+    assert.equal((await put(base, caja, 'products', [], revOf(db, 'products'))).status, 403);
+    assert.equal((await put(base, bodega, 'products', [], revOf(db, 'products'))).status, 200);
+    assert.equal((await put(base, admin, 'promotions', [], revOf(db, 'promotions'))).status, 200);
+    assert.equal((await put(base, caja, 'heldTickets', [], revOf(db, 'heldTickets'))).status, 200);
+    assert.equal((await put(base, admin, 'config', { a: 1 }, revOf(db, 'config'))).status, 200);
   });
 });
 
-test('sync: since=cursor actual devuelve vacío; since=0 devuelve docs', async () => {
-  await withServer(async ({ base, caja }) => {
-    const empty = (await (await sync(base, caja)).json()) as any;
-    assert.deepEqual(empty, { cursor: 0, docs: {}, orders: [], creditNotes: [], shifts: [], shiftClosures: [], kardex: [] });
-    await put(base, caja, 'customers', [1], 0);
-    await put(base, caja, 'oven', [2], 0);
-    const all = (await (await sync(base, caja, '?since=0')).json()) as any;
-    assert.equal(all.cursor, 2);
-    assert.deepEqual(all.docs, { customers: { rev: 1, value: [1] }, oven: { rev: 1, value: [2] } });
+test('sync: since=cursor actual devuelve vacío; since anterior devuelve los docs cambiados', async () => {
+  await withServer(async ({ base, caja, db }) => {
+    const first = (await (await sync(base, caja)).json()) as any;
+    assert.equal(Object.keys(first.docs).length, 9, 'since=0 trae los documentos sembrados');
+    const c0 = first.cursor;
+    const empty = (await (await sync(base, caja, `?since=${c0}`)).json()) as any;
+    assert.deepEqual(empty, { cursor: c0, ...EMPTY_SYNC });
+    const rc = revOf(db, 'customers');
+    const ro = revOf(db, 'oven');
+    await put(base, caja, 'customers', [1], rc);
+    await put(base, caja, 'oven', [2], ro);
+    const all = (await (await sync(base, caja, `?since=${c0}`)).json()) as any;
+    assert.equal(all.cursor, c0 + 2);
+    assert.deepEqual(all.docs, { customers: { rev: rc + 1, value: [1] }, oven: { rev: ro + 1, value: [2] } });
     const none = (await (await sync(base, caja, `?since=${all.cursor}`)).json()) as any;
-    assert.deepEqual(none, { cursor: 2, docs: {}, orders: [], creditNotes: [], shifts: [], shiftClosures: [], kardex: [] });
-    await put(base, caja, 'customers', [1, 3], 1);
-    const delta = (await (await sync(base, caja, '?since=2')).json()) as any;
-    assert.equal(delta.cursor, 3);
-    assert.deepEqual(delta.docs, { customers: { rev: 2, value: [1, 3] } });
+    assert.deepEqual(none, { cursor: c0 + 2, ...EMPTY_SYNC });
+    await put(base, caja, 'customers', [1, 3], rc + 1);
+    const delta = (await (await sync(base, caja, `?since=${c0 + 2}`)).json()) as any;
+    assert.equal(delta.cursor, c0 + 3);
+    assert.deepEqual(delta.docs, { customers: { rev: rc + 2, value: [1, 3] } });
   });
 });
 
@@ -150,20 +167,21 @@ test('sync devuelve orders, creditNotes y shifts con change_seq > since', async 
 
 test('config: encryptedPayload nunca se devuelve y se conserva en PUT', async () => {
   await withServer(async ({ base, admin, db }) => {
+    const r0 = revOf(db, 'config');
     const cfg = { signature: { name: 'x', encryptedPayload: 'SECRETO' }, other: 1 };
-    assert.equal((await put(base, admin, 'config', cfg, 0)).status, 200);
+    assert.equal((await put(base, admin, 'config', cfg, r0)).status, 200);
     const g = (await (await fetch(`${base}/api/docs/config`, { headers: bearer(admin) })).json()) as any;
     assert.deepEqual(g.value, { signature: { name: 'x' }, other: 1 });
     const s = (await (await sync(base, admin)).json()) as any;
     assert.deepEqual(s.docs.config.value, { signature: { name: 'x' }, other: 1 });
     assert.ok(!JSON.stringify(s).includes('SECRETO'));
     // PUT del cliente sin el secreto: se conserva el guardado
-    assert.equal((await put(base, admin, 'config', { signature: { name: 'y' }, other: 2 }, 1)).status, 200);
-    assert.equal(getDoc(db, 'config').rev, 2);
+    assert.equal((await put(base, admin, 'config', { signature: { name: 'y' }, other: 2 }, r0 + 1)).status, 200);
+    assert.equal(getDoc(db, 'config').rev, r0 + 2);
     const stored = JSON.parse((db.prepare("SELECT json FROM docs WHERE name='config'").get() as any).json);
     assert.deepEqual(stored, { signature: { name: 'y', encryptedPayload: 'SECRETO' }, other: 2 });
     // PUT que sí trae uno nuevo lo reemplaza
-    await put(base, admin, 'config', { signature: { encryptedPayload: 'NUEVO' } }, 2);
+    await put(base, admin, 'config', { signature: { encryptedPayload: 'NUEVO' } }, r0 + 2);
     const stored2 = JSON.parse((db.prepare("SELECT json FROM docs WHERE name='config'").get() as any).json);
     assert.equal(stored2.signature.encryptedPayload, 'NUEVO');
   });

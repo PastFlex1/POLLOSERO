@@ -1,6 +1,5 @@
 import { Router } from 'express';
 import type { DatabaseSync } from 'node:sqlite';
-import { createInitialPosState } from '../../../src/data/seedData';
 import type { PosState } from '../../../src/types/pos';
 import { requireAuth } from '../auth/middleware.ts';
 import { currentCursor, docRevs, getDoc, redactDoc } from '../db/docs.ts';
@@ -38,17 +37,19 @@ const rows = (db: DatabaseSync, sql: string): unknown[] =>
 const counter = (db: DatabaseSync, key: string): number =>
   (db.prepare('SELECT value FROM counters WHERE key = ?').get(key) as { value: number } | undefined)?.value ?? 0;
 
-/** Ensambla el PosState desde tablas y documentos (sin secretos). Llamar dentro de una transacción de lectura. */
+/**
+ * Ensambla el PosState desde tablas y documentos (sin secretos). Llamar dentro de una transacción de lectura.
+ * Los documentos los siembra seedDocs al arrancar: aquí no hay datos de ejemplo de respaldo, para que el
+ * cliente vea exactamente lo que el servidor usa al vender.
+ */
 export function buildState(db: DatabaseSync): PosState {
-  const d = createInitialPosState();
-  const arr = <T>(name: string, fallback: T[]): T[] => {
-    const { rev, value } = getDoc(db, name);
-    return rev > 0 && Array.isArray(value) ? (value as T[]) : fallback;
+  const arr = <T>(name: string): T[] => {
+    const { value } = getDoc(db, name);
+    return Array.isArray(value) ? (value as T[]) : [];
   };
   const ovenDoc = getDoc(db, 'oven');
-  const oven = ovenDoc.rev > 0 && isObj(ovenDoc.value) ? ovenDoc.value : {};
-  const cfgDoc = getDoc(db, 'config');
-  const config = cfgDoc.rev > 0 && isObj(cfgDoc.value) ? (publicConfig(cfgDoc.value) as PosState['config']) : (publicConfig(d.config) as PosState['config']);
+  const oven = isObj(ovenDoc.value) ? ovenDoc.value : {};
+  const config = publicConfig(getDoc(db, 'config').value) as PosState['config'];
 
   const shiftRow = db
     .prepare("SELECT json FROM shifts ORDER BY (status = 'open') DESC, opened_at DESC, rowid DESC LIMIT 1")
@@ -59,23 +60,23 @@ export function buildState(db: DatabaseSync): PosState {
 
   return {
     version: 3,
-    products: arr('products', d.products),
-    categories: arr('categories', d.categories),
+    products: arr('products'),
+    categories: arr('categories'),
     orders: rows(db, 'SELECT json FROM orders ORDER BY folio DESC') as PosState['orders'],
     creditNotes: rows(db, 'SELECT json FROM credit_notes ORDER BY created_at DESC, rowid DESC') as PosState['creditNotes'],
-    heldTickets: arr('heldTickets', []),
-    customers: arr('customers', d.customers),
-    suppliers: arr('suppliers', d.suppliers),
-    purchases: arr('purchases', d.purchases),
-    promotions: arr('promotions', d.promotions),
+    heldTickets: arr('heldTickets'),
+    customers: arr('customers'),
+    suppliers: arr('suppliers'),
+    purchases: arr('purchases'),
+    promotions: arr('promotions'),
     kardex: rows(db, 'SELECT json FROM kardex ORDER BY id DESC') as PosState['kardex'],
     nextFolio: Math.max(counter(db, 'folio'), maxFolio) + 1,
-    ovenAvailable: typeof oven.ovenAvailable === 'number' ? oven.ovenAvailable : d.ovenAvailable,
-    ovenCookedToday: typeof oven.ovenCookedToday === 'number' ? oven.ovenCookedToday : d.ovenCookedToday,
-    ovenBatches: Array.isArray(oven.ovenBatches) ? oven.ovenBatches : d.ovenBatches,
+    ovenAvailable: typeof oven.ovenAvailable === 'number' ? oven.ovenAvailable : 0,
+    ovenCookedToday: typeof oven.ovenCookedToday === 'number' ? oven.ovenCookedToday : 0,
+    ovenBatches: Array.isArray(oven.ovenBatches) ? oven.ovenBatches : [],
     registerOpen: currentShift?.status === 'open',
-    registerOpenedAt: currentShift?.openedAt ?? d.registerOpenedAt,
-    openingFloat: currentShift?.openingCash ?? d.openingFloat,
+    registerOpenedAt: currentShift?.openedAt ?? '',
+    openingFloat: currentShift?.openingCash ?? 0,
     currentShift,
     nextShiftSeq: Math.max(counter(db, 'shift'), shiftCount) + 1,
     cashMovements: currentShift?.movements ?? [],

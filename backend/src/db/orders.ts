@@ -489,7 +489,13 @@ const ORDER_PATCH_FIELDS: Record<string, FieldCheck> = {
   sriAuthorizedXml: str,
   sriErrorMessage: str,
   sriMessages: strArr,
+  // Datos del comprador: solo mientras la factura no esté autorizada (corrección de devueltas SRI).
+  customerIdentification: str,
+  customerName: str,
+  customerEmail: str,
 };
+
+const BUYER_FIELDS = ['customerIdentification', 'customerName', 'customerEmail'] as const;
 
 const CREDIT_NOTE_PATCH_FIELDS: Record<string, FieldCheck> = {
   sriStatus,
@@ -514,16 +520,79 @@ function parsePatch(raw: unknown, fields: Record<string, FieldCheck>): Record<st
   return raw;
 }
 
-/** Actualiza estado y/o resultado SRI de una venta. `onlyStatus` limita a `status` (rol Cocina). */
+/** Anulación: devuelve stock, pollos al horno y registra kardex 'devolucion' (dentro de la transacción). */
+function restoreForCancel(db: DatabaseSync, order: Order, nowIso: string): void {
+  const productsDoc = getDoc(db, 'products');
+  const products: Product[] = Array.isArray(productsDoc.value) ? (productsDoc.value as Product[]) : [];
+  const kardex: KardexEntry[] = [];
+  let touched = false;
+  const updated = products.map((prod) => {
+    const qty = order.items.filter((i) => i.productId === prod.id).reduce((s, i) => s + i.quantity, 0);
+    if (qty <= 0) return prod;
+    touched = true;
+    const restored = roundMoney(prod.stock + qty);
+    kardex.push({
+      id: `kdx-void-${randomUUID()}`,
+      createdAt: nowIso,
+      productId: prod.id,
+      productSku: prod.sku,
+      productName: prod.name,
+      type: 'devolucion',
+      reference: `ANUL ${order.invoiceNumber}`,
+      qtyIn: qty,
+      qtyOut: 0,
+      previousStock: prod.stock,
+      newStock: restored,
+      unitCost: prod.cost,
+      note: 'Anulación de factura',
+    });
+    return { ...prod, stock: restored };
+  });
+  if (touched) putDoc(db, 'products', updated, productsDoc.rev);
+
+  const chickens = Number(order.totalChickenUnits) || 0;
+  if (chickens > 0) {
+    const ovenDoc = getDoc(db, 'oven');
+    const ovenPrev: OvenDoc = isObj(ovenDoc.value)
+      ? (ovenDoc.value as OvenDoc)
+      : { ovenAvailable: 0, ovenCookedToday: 0, ovenBatches: [] };
+    const ovenAvailable = roundMoney((Number(ovenPrev.ovenAvailable) || 0) + chickens);
+    putDoc(db, 'oven', { ...ovenPrev, ovenAvailable }, ovenDoc.rev);
+  }
+
+  const ins = db.prepare(
+    'INSERT INTO kardex (product_id, type, quantity, reference, created_at, json, change_seq) VALUES (?, ?, ?, ?, ?, ?, ?)',
+  );
+  for (const k of kardex) {
+    ins.run(k.productId, k.type, k.qtyIn, k.reference, k.createdAt, JSON.stringify(k), nextCounter(db, 'change_seq'));
+  }
+}
+
+/**
+ * Actualiza estado y/o resultado SRI de una venta. `onlyStatus` (rol Cocina) limita a `status`,
+ * más `sriStatus: 'anulada'` cuando se anula. Al pasar a 'cancelado' por primera vez se devuelven
+ * stock, horno y kardex en la misma transacción; anular de nuevo no repite la devolución.
+ */
 export function patchOrder(db: DatabaseSync, id: string, raw: unknown, onlyStatus = false): Order {
   const changes = parsePatch(raw, ORDER_PATCH_FIELDS);
-  if (onlyStatus && Object.keys(changes).some((k) => k !== 'status')) {
-    throw new OrderError(403, 'Permiso denegado');
+  if (onlyStatus) {
+    const allowed = Object.keys(changes).every(
+      (k) => k === 'status' || (k === 'sriStatus' && changes.sriStatus === 'anulada' && changes.status === 'cancelado'),
+    );
+    if (!allowed) throw new OrderError(403, 'Permiso denegado');
   }
   return inImmediateTx(db, () => {
     const row = db.prepare('SELECT json FROM orders WHERE id = ?').get(id) as { json: string } | undefined;
     if (!row) throw new OrderError(404, 'Venta no encontrada');
-    const order = { ...(JSON.parse(row.json) as Order), ...changes } as Order;
+    const current = JSON.parse(row.json) as Order;
+    if (BUYER_FIELDS.some((k) => k in changes) && current.sriStatus === 'autorizada') {
+      throw new OrderError(409, 'La factura ya está autorizada por el SRI: no se pueden cambiar los datos del comprador');
+    }
+    const order = { ...current, ...changes } as Order;
+    if (changes.status === 'cancelado' && current.status !== 'cancelado') {
+      order.sriStatus = 'anulada';
+      restoreForCancel(db, current, new Date().toISOString());
+    }
     db.prepare('UPDATE orders SET json = ?, status = ?, change_seq = ? WHERE id = ?').run(
       JSON.stringify(order),
       order.status,
