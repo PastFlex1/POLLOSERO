@@ -26,6 +26,7 @@ import {
 import {
   formatSriDocumentNumber,
   getLastEmittedSequential,
+  getSequentialMax,
   normalizeSeriesPart,
 } from '../../../src/utils/sriConfigLogic';
 import type { SessionUser } from '../auth/sessions.ts';
@@ -134,6 +135,7 @@ function parseCreditNoteInput(raw: unknown): NewCreditNoteInput {
   if (typeof reason !== 'string' || !reason.trim()) throw new OrderError(400, 'Motivo requerido');
   if (items === undefined || items === null) return { orderId, reason: reason.trim() };
   if (!Array.isArray(items) || items.length === 0) throw new OrderError(400, 'Items inválidos');
+  const seen = new Set<string>();
   return {
     orderId,
     reason: reason.trim(),
@@ -141,6 +143,8 @@ function parseCreditNoteInput(raw: unknown): NewCreditNoteInput {
       if (!isObj(it) || typeof it.cartItemId !== 'string' || !isFiniteNum(it.quantity) || it.quantity <= 0) {
         throw new OrderError(400, 'Item inválido');
       }
+      if (seen.has(it.cartItemId)) throw new OrderError(400, `Línea repetida: ${it.cartItemId}`);
+      seen.add(it.cartItemId);
       return { cartItemId: it.cartItemId, quantity: it.quantity };
     }),
   };
@@ -209,6 +213,10 @@ function reserveSequential(
   const table = docType === '04' ? 'credit_notes' : 'orders';
   const floor = Math.max(ep ? getLastEmittedSequential(ep, docType) : 0, maxNumberInSeries(db, table, prefix, docType));
   const seq = nextCounter(db, `seq:${est}:${pto}:${docType}`, floor);
+  if (seq > getSequentialMax(docType)) {
+    // Lanza dentro de la transacción: el ROLLBACK devuelve el contador.
+    throw new OrderError(409, `Secuencial agotado para la serie ${est}-${pto} (${docType})`);
+  }
   return { est, pto, seq };
 }
 
@@ -399,12 +407,23 @@ export function createCreditNote(db: DatabaseSync, rawInput: unknown, _user: Ses
         if (!line) throw new OrderError(400, `Línea no pertenece a la venta: ${req.cartItemId}`);
         return { ...line, quantity: Math.min(line.quantity, req.quantity) };
       });
-      const rawGross = roundMoney(items.reduce((s, it) => s + it.unitPrice * it.quantity, 0));
-      const afterDiscount = roundMoney(rawGross * (1 - (order.discountPercent || 0) / 100));
-      const b = calculateInvoiceTax(afterDiscount, order.taxRate, Boolean(config?.admin?.pricesIncludeTax));
-      subtotalBeforeTax = b.subtotalBeforeTax;
-      taxAmount = b.taxAmount;
-      total = b.grandTotal;
+      const fullyCovered = order.items.every((line) =>
+        items.some((it) => it.cartItemId === line.cartItemId && it.quantity >= line.quantity),
+      );
+      if (fullyCovered) {
+        // Cubre toda la venta: mismas cifras que la factura, sin deriva de redondeo.
+        items = order.items;
+        subtotalBeforeTax = order.subtotalBeforeTax;
+        taxAmount = order.taxAmount;
+        total = order.total;
+      } else {
+        // Proporcional a las cifras guardadas de la venta (nunca a la config actual).
+        const creditedGross = items.reduce((s, it) => s + it.unitPrice * it.quantity, 0);
+        const ratio = order.subtotal > 0 ? Math.min(1, creditedGross / order.subtotal) : 0;
+        total = Math.min(order.total, roundMoney(order.total * ratio));
+        subtotalBeforeTax = Math.min(total, order.subtotalBeforeTax, roundMoney(order.subtotalBeforeTax * ratio));
+        taxAmount = roundMoney(total - subtotalBeforeTax);
+      }
     }
 
     const { est, pto, seq } = reserveSequential(db, config, '04');
@@ -485,7 +504,7 @@ function parsePatch(raw: unknown, fields: Record<string, FieldCheck>): Record<st
   const keys = Object.keys(raw);
   if (keys.length === 0) throw new OrderError(400, 'No hay campos para actualizar');
   for (const k of keys) {
-    const check = fields[k];
+    const check = Object.hasOwn(fields, k) ? fields[k] : undefined;
     if (!check) throw new OrderError(400, `Campo no editable: ${k}`);
     if (!check(raw[k])) throw new OrderError(400, `Valor inválido para ${k}`);
   }

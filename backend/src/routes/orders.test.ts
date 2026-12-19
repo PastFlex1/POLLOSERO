@@ -323,6 +323,63 @@ test('nota de crédito: segunda para la misma venta 409; venta 02 409; venta ine
   assert.equal(count(db, 'credit_notes'), 1);
 });
 
+test('nota de crédito: cartItemId repetido 400 y nada escrito', () => {
+  const db = memDb();
+  const o = createOrder(db, baseInput(), ADMIN);
+  const id = o.items[0].cartItemId;
+  assert.throws(
+    () => createCreditNote(db, { orderId: o.id, reason: 'x', items: [{ cartItemId: id, quantity: 2 }, { cartItemId: id, quantity: 2 }] }, ADMIN),
+    (e: any) => e instanceof OrderError && e.status === 400,
+  );
+  assert.equal(count(db, 'credit_notes'), 0);
+  assert.equal(counter(db, 'seq:001:002:04'), undefined);
+});
+
+test('nota de crédito: cambiar pricesIncludeTax tras la venta no altera el total', () => {
+  const db = memDb();
+  const o = createOrder(db, baseInput({ items: [{ productId: 'p1', quantity: 2 }, { productId: 'p2', quantity: 4 }] }), ADMIN);
+  const cfg = getDoc(db, 'config');
+  putDoc(db, 'config', { ...(cfg.value as any), admin: { pricesIncludeTax: false } }, cfg.rev);
+  // Parcial que cubre todas las líneas completas: igual a la venta, sin deriva.
+  const nc = createCreditNote(
+    db,
+    { orderId: o.id, reason: 'x', items: o.items.map((i) => ({ cartItemId: i.cartItemId, quantity: i.quantity + 5 })) },
+    ADMIN,
+  );
+  assert.equal(nc.total, o.total);
+  assert.equal(nc.subtotalBeforeTax, o.subtotalBeforeTax);
+  assert.equal(nc.taxAmount, o.taxAmount);
+  assert.deepEqual(nc.items, o.items);
+  const o2 = createOrder(db, baseInput(), ADMIN);
+  const full = createCreditNote(db, { orderId: o2.id, reason: 'x' }, ADMIN);
+  assert.equal(full.total, o2.total);
+});
+
+test('nota de crédito parcial: total proporcional y nunca mayor que la venta', () => {
+  const db = memDb();
+  const o = createOrder(db, baseInput({ discountPercent: 7, items: [{ productId: 'p1', quantity: 3 }, { productId: 'p2', quantity: 3 }] }), ADMIN);
+  const cfg = getDoc(db, 'config');
+  putDoc(db, 'config', { ...(cfg.value as any), admin: { pricesIncludeTax: false } }, cfg.rev);
+  const p1 = o.items.find((i) => i.productId === 'p1')!;
+  const nc = createCreditNote(db, { orderId: o.id, reason: 'x', items: [{ cartItemId: p1.cartItemId, quantity: 3 }] }, ADMIN);
+  assert.ok(nc.total < o.total);
+  assert.ok(nc.total <= o.total);
+  assert.equal(nc.total, Math.round(o.total * (30 / 37.5) * 100) / 100);
+  assert.equal(Math.round((nc.subtotalBeforeTax + nc.taxAmount) * 100) / 100, nc.total);
+});
+
+test('secuencial agotado: 409, rollback y contador intacto', () => {
+  const db = memDb();
+  db.prepare("INSERT INTO counters (key, value) VALUES ('seq:001:002:02', 9999999)").run();
+  assert.throws(
+    () => createOrder(db, baseInput({ documentType: '02' }), ADMIN),
+    (e: any) => e instanceof OrderError && e.status === 409,
+  );
+  assert.equal(counter(db, 'seq:001:002:02'), 9999999);
+  assert.equal(counter(db, 'folio'), undefined);
+  assert.equal(count(db, 'orders'), 0);
+});
+
 /* --------------------------------- HTTP ---------------------------------- */
 
 type Ctx = { base: string; db: DatabaseSync; admin: string; caja: string; cocina: string; bodega: string };
@@ -461,6 +518,8 @@ test('PATCH /api/orders/:id: estado y SRI; Cocina sólo estado; campos ajenos 40
     assert.equal((await patch(base, caja, `/api/orders/${o.id}`, { status: 'volando' })).status, 400);
     assert.equal((await patch(base, caja, `/api/orders/${o.id}`, { sriMessages: [1] })).status, 400);
     assert.equal((await patch(base, caja, `/api/orders/${o.id}`, {})).status, 400);
+    assert.equal((await patch(base, caja, `/api/orders/${o.id}`, { constructor: 'x' })).status, 400);
+    assert.equal((await patch(base, caja, `/api/orders/${o.id}`, { toString: 'x' })).status, 400);
     assert.equal((await patch(base, caja, `/api/orders/nada`, { status: 'listo' })).status, 404);
   });
 });
