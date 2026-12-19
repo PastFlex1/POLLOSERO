@@ -3,12 +3,22 @@ import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
+import {createSriApiMiddleware} from './server/sriHttpMiddleware';
 
 export default defineConfig(() => {
   return {
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'sri-lookup-api',
+        configureServer(server) {
+          server.middlewares.use(createSriApiMiddleware());
+        },
+        configurePreviewServer(server) {
+          server.middlewares.use(createSriApiMiddleware());
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

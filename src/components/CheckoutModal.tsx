@@ -17,9 +17,11 @@ interface CheckoutModalProps {
   deliveryAddress: string;
   discountPercent: number;
   availableChickens: number;
+  defaultDocumentType?: '01' | '02';
   onClose: () => void;
   onConfirmPayment: (payload: {
     paymentMethod: PaymentMethod;
+    documentType: '01' | '02';
     cashReceived?: number;
     changeGiven?: number;
   }) => void;
@@ -44,21 +46,24 @@ export function CheckoutModal({
   deliveryAddress,
   discountPercent,
   availableChickens,
+  defaultDocumentType = '01',
   onClose,
   onConfirmPayment,
 }: CheckoutModalProps) {
   const totals = calculateCartTotals(items, discountPercent);
+  const [documentType, setDocumentType] = useState<'01' | '02'>(defaultDocumentType);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('efectivo');
   const [cashInput, setCashInput] = useState<string>('');
   const [errors, setErrors] = useState<string[]>([]);
 
   useEffect(() => {
     if (open) {
+      setDocumentType(defaultDocumentType);
       setPaymentMethod('efectivo');
       setCashInput(totals.total > 0 ? totals.total.toFixed(2) : '');
       setErrors([]);
     }
-  }, [open, totals.total]);
+  }, [open, totals.total, defaultDocumentType]);
 
   if (!open) return null;
 
@@ -68,7 +73,7 @@ export function CheckoutModal({
   const quickAmounts = Array.from(
     new Set([
       totals.total,
-      ...[100, 200, 500, 1000].filter((bill) => bill >= totals.total),
+      ...[5, 10, 20, 50, 100].filter((bill) => bill >= totals.total),
     ])
   ).slice(0, 4);
 
@@ -93,6 +98,7 @@ export function CheckoutModal({
 
     onConfirmPayment({
       paymentMethod,
+      documentType,
       cashReceived: paymentMethod === 'efectivo' ? parsedCash : undefined,
       changeGiven: paymentMethod === 'efectivo' ? changeResult.change : undefined,
     });
@@ -144,6 +150,38 @@ export function CheckoutModal({
             </span>
           </div>
 
+          {/* Document Type (01 Factura vs 02 Nota de Venta) */}
+          <div className="space-y-1.5">
+            <span className="block text-xs font-semibold text-[#57534E]">
+              Tipo de comprobante
+            </span>
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  { id: '01', label: 'Factura Electrónica', sub: 'Estab.-Pto.-9 dígitos' },
+                  { id: '02', label: 'Nota de Venta (RIMPE)', sub: 'Pto.-Estab.-7 dígitos' },
+                ] as const
+              ).map((doc) => {
+                const active = documentType === doc.id;
+                return (
+                  <button
+                    key={doc.id}
+                    type="button"
+                    onClick={() => setDocumentType(doc.id)}
+                    className={`py-2 px-3 rounded-lg border text-left transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#FFF3EC] border-[#F26B21] text-[#C2410C]'
+                        : 'bg-white border-[#E5E2DC] text-[#57534E] hover:border-[#A8A29E]'
+                    }`}
+                  >
+                    <span className="block text-xs font-bold">{doc.label}</span>
+                    <span className="block text-[10px] opacity-80">{doc.sub}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Payment Method */}
           <div className="space-y-2">
             <span className="block text-xs font-semibold text-[#57534E]">
@@ -188,7 +226,7 @@ export function CheckoutModal({
                 <input
                   id="checkout-cash-input"
                   type="number"
-                  step="0.50"
+                  step="0.01"
                   min="0"
                   value={cashInput}
                   onChange={(e) => {
@@ -247,7 +285,7 @@ export function CheckoutModal({
 
           {paymentMethod === 'transferencia' && (
             <p className="text-xs text-[#57534E] bg-[#FAF9F7] border border-[#E5E2DC] rounded-lg p-3">
-              Confirma la recepción del comprobante SPEI por {formatCurrency(totals.total)}.
+              Confirma la recepción de la transferencia bancaria o Deuna! por {formatCurrency(totals.total)}.
             </p>
           )}
 

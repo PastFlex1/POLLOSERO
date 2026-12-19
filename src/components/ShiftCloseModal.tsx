@@ -1,35 +1,62 @@
-import { X } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { Order, ShiftClosure } from '../types/pos';
+import { Download, Printer, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  CashShift,
+  Order,
+  Purchase,
+  ShiftClosure,
+  SystemConfig,
+} from '../types/pos';
+import { downloadCashClosingPdf } from '../utils/cashClosingPdfGenerator';
+import { computeShiftSummary } from '../utils/cashShift';
 import {
   calculateCashDiscrepancy,
-  calculateShiftSummary,
   formatChickenCount,
   formatCurrency,
 } from '../utils/posLogic';
+import { CloseShiftPayload } from './CajaTurnosView';
 
 interface ShiftCloseModalProps {
   open: boolean;
+  registerOpen: boolean;
+  currentShift: CashShift;
+  activeUserName: string;
   orders: Order[];
+  purchases: Purchase[];
   openingFloat: number;
   shiftClosures: ShiftClosure[];
+  config: SystemConfig;
   onOpeningFloatChange: (val: number) => void;
-  onRegisterClosure: (countedCash: number) => void;
+  onRegisterClosure: (payload: CloseShiftPayload) => ShiftClosure | null;
+  onGoToFullCaja: () => void;
   onClose: () => void;
 }
 
 export function ShiftCloseModal({
   open,
+  registerOpen,
+  currentShift,
+  activeUserName,
   orders,
+  purchases,
   openingFloat,
   shiftClosures,
+  config,
   onOpeningFloatChange,
   onRegisterClosure,
+  onGoToFullCaja,
   onClose,
 }: ShiftCloseModalProps) {
-  const summary = calculateShiftSummary(orders, openingFloat);
+  const { summary, transactions } = useMemo(
+    () => computeShiftSummary(currentShift, orders, purchases),
+    [currentShift, orders, purchases]
+  );
+
   const [floatInput, setFloatInput] = useState(String(openingFloat));
   const [countedInput, setCountedInput] = useState('');
+  const [transferInput, setTransferInput] = useState('');
+  const [cardInput, setCardInput] = useState('');
+  const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
   const [savedNotice, setSavedNotice] = useState(false);
 
@@ -37,19 +64,33 @@ export function ShiftCloseModal({
     if (open) {
       setFloatInput(String(openingFloat));
       setCountedInput(summary.expectedCash.toFixed(2));
+      setTransferInput(summary.expectedTransfer.toFixed(2));
+      setCardInput(summary.expectedCard.toFixed(2));
+      setNotes('');
       setError('');
       setSavedNotice(false);
     }
-  }, [open, openingFloat, summary.expectedCash]);
+  }, [open, openingFloat, summary.expectedCash, summary.expectedTransfer, summary.expectedCard]);
 
   if (!open) return null;
 
   const parsedCounted = parseFloat(countedInput);
+  const parsedTransfer = parseFloat(transferInput);
+  const parsedCard = parseFloat(cardInput);
   const isValidCounted = Number.isFinite(parsedCounted) && parsedCounted >= 0;
+  const safeTransfer = Number.isFinite(parsedTransfer) && parsedTransfer >= 0 ? parsedTransfer : 0;
+  const safeCard = Number.isFinite(parsedCard) && parsedCard >= 0 ? parsedCard : 0;
+
   const discrepancy = calculateCashDiscrepancy(
     summary.expectedCash,
     isValidCounted ? parsedCounted : 0
   );
+  const transferDiff = Math.round((safeTransfer - summary.expectedTransfer) * 100) / 100;
+  const cardDiff = Math.round((safeCard - summary.expectedCard) * 100) / 100;
+  const isAllSquare =
+    discrepancy.status === 'cuadrado' &&
+    Math.abs(transferDiff) < 0.01 &&
+    Math.abs(cardDiff) < 0.01;
 
   const handleFloatBlur = () => {
     const parsed = parseFloat(floatInput);
@@ -66,14 +107,25 @@ export function ShiftCloseModal({
       setError('Ingresa el monto de efectivo contado en caja.');
       return;
     }
+    if (!isAllSquare && !notes.trim()) {
+      setError('Hay diferencias en el arqueo. Ingresa una observación antes de registrar.');
+      return;
+    }
     setError('');
-    onRegisterClosure(parsedCounted);
+    onRegisterClosure({
+      countedCash: parsedCounted,
+      actualTransferCounted: safeTransfer,
+      actualCardCounted: safeCard,
+      closedBy: activeUserName,
+      notes: notes.trim() || undefined,
+      closeRegister: false,
+    });
     setSavedNotice(true);
   };
 
   const statusText =
     discrepancy.status === 'cuadrado'
-      ? 'Caja cuadrada'
+      ? 'Efectivo cuadrado'
       : discrepancy.status === 'sobrante'
       ? `Sobrante de ${formatCurrency(discrepancy.difference)}`
       : `Faltante de ${formatCurrency(Math.abs(discrepancy.difference))}`;
@@ -94,34 +146,59 @@ export function ShiftCloseModal({
     >
       <div className="bg-white border border-[#E5E2DC] rounded-xl w-full max-w-2xl max-h-[92dvh] overflow-y-auto shadow-xl">
         {/* Header */}
-        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[#E5E2DC] flex items-center justify-between sticky top-0 bg-white z-10">
-          <div>
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[#E5E2DC] flex items-center justify-between sticky top-0 bg-white z-10 gap-2">
+          <div className="min-w-0">
             <h2
               id="shift-close-title"
-              className="text-lg font-bold text-[#18181B]"
+              className="text-lg font-bold text-[#18181B] truncate"
             >
-              Corte de caja del turno
+              Arqueo rápido · {currentShift.shiftNumber}
             </h2>
             <p className="text-xs text-[#57534E] tabular-nums">
-              {summary.completedCount} ventas vigentes
+              {registerOpen ? 'Caja abierta' : 'Caja cerrada'}
               <span aria-hidden="true"> · </span>
-              {formatChickenCount(summary.totalChickensSold)} vendidos
-              {summary.cancelledCount > 0 && (
-                <>
-                  <span aria-hidden="true"> · </span>
-                  {summary.cancelledCount} canceladas
-                </>
-              )}
+              {summary.invoicesCount} ventas vigentes
+              <span aria-hidden="true"> · </span>
+              {formatChickenCount(summary.chickensSold)} vendidos
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar corte de caja"
-            className="p-2 text-[#57534E] hover:text-[#18181B] rounded-lg hover:bg-[#F1EFEA] cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() =>
+                downloadCashClosingPdf({
+                  shift: currentShift,
+                  summary,
+                  transactions,
+                  config,
+                  isPartial: true,
+                })
+              }
+              title="Descargar Corte Parcial PDF (A4)"
+              className="px-2.5 py-1.5 text-xs font-semibold text-[#15803D] bg-[#F0FDF4] hover:bg-[#DCFCE7] border border-[#BBF7D0] rounded-lg inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">PDF (X)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onGoToFullCaja();
+              }}
+              className="px-2.5 py-1.5 text-xs font-semibold text-[#C2410C] bg-[#FFF3EC] hover:bg-[#FFEDD5] rounded-lg cursor-pointer"
+            >
+              Caja completa
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Cerrar corte de caja"
+              className="p-2 text-[#57534E] hover:text-[#18181B] rounded-lg hover:bg-[#F1EFEA] cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         <div className="p-4 sm:p-6 space-y-5 sm:space-y-6">
@@ -148,14 +225,14 @@ export function ShiftCloseModal({
             <div className="bg-[#1C1917] text-white rounded-lg p-3.5">
               <p className="text-xs text-[#D6D3CD]">Venta total</p>
               <p className="font-mono tabular-nums text-base font-bold mt-1">
-                {formatCurrency(summary.totalSales)}
+                {formatCurrency(summary.grossSales)}
               </p>
             </div>
           </div>
 
           {/* Reconciliation Form */}
           <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label
                   htmlFor="shift-opening-float"
@@ -166,7 +243,7 @@ export function ShiftCloseModal({
                 <input
                   id="shift-opening-float"
                   type="number"
-                  step="10"
+                  step="5"
                   min="0"
                   value={floatInput}
                   onChange={(e) => setFloatInput(e.target.value)}
@@ -197,7 +274,7 @@ export function ShiftCloseModal({
                 <input
                   id="shift-counted-cash"
                   type="number"
-                  step="0.50"
+                  step="0.01"
                   min="0"
                   value={countedInput}
                   onChange={(e) => {
@@ -208,6 +285,71 @@ export function ShiftCloseModal({
                   className="w-full px-3 py-2 text-sm font-mono tabular-nums font-semibold bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] focus:outline-none focus:border-[#C2410C]"
                 />
               </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label
+                  htmlFor="shift-counted-transfer"
+                  className="block text-xs font-semibold text-[#57534E] mb-1"
+                >
+                  Transferencias / Deuna! (esp. {formatCurrency(summary.expectedTransfer)})
+                </label>
+                <input
+                  id="shift-counted-transfer"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={transferInput}
+                  onChange={(e) => {
+                    setTransferInput(e.target.value);
+                    setError('');
+                    setSavedNotice(false);
+                  }}
+                  className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] focus:outline-none focus:border-[#C2410C]"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="shift-counted-card"
+                  className="block text-xs font-semibold text-[#57534E] mb-1"
+                >
+                  Tarjetas / Datafast (esp. {formatCurrency(summary.expectedCard)})
+                </label>
+                <input
+                  id="shift-counted-card"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={cardInput}
+                  onChange={(e) => {
+                    setCardInput(e.target.value);
+                    setError('');
+                    setSavedNotice(false);
+                  }}
+                  className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] focus:outline-none focus:border-[#C2410C]"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="shift-close-notes"
+                className="block text-xs font-semibold text-[#57534E] mb-1"
+              >
+                Observaciones {isAllSquare ? '(opcional)' : '*'}
+              </label>
+              <input
+                id="shift-close-notes"
+                type="text"
+                value={notes}
+                onChange={(e) => {
+                  setNotes(e.target.value);
+                  setError('');
+                }}
+                placeholder="Notas del arqueo"
+                className="w-full px-3 py-2 text-sm bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] focus:outline-none focus:border-[#C2410C]"
+              />
             </div>
 
             {isValidCounted && (
@@ -235,7 +377,7 @@ export function ShiftCloseModal({
               </p>
             )}
 
-            <div className="flex items-center justify-end gap-3 pt-1">
+            <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
               <button
                 type="button"
                 onClick={onClose}
@@ -245,9 +387,10 @@ export function ShiftCloseModal({
               </button>
               <button
                 type="submit"
-                className="px-5 py-2 text-sm font-semibold text-white bg-[#C2410C] hover:bg-[#9A3412] rounded-lg transition-colors cursor-pointer"
+                className="px-5 py-2 text-sm font-semibold text-white bg-[#C2410C] hover:bg-[#9A3412] rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1.5"
               >
-                Registrar corte
+                <Printer className="w-4 h-4" />
+                <span>Registrar corte</span>
               </button>
             </div>
           </form>
@@ -262,6 +405,7 @@ export function ShiftCloseModal({
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="bg-[#FAF9F7] border-b border-[#E5E2DC] text-[#57534E]">
+                      <th className="py-2 px-3">Turno</th>
                       <th className="py-2 px-3">Fecha y hora</th>
                       <th className="py-2 px-3 text-right">Venta total</th>
                       <th className="py-2 px-3 text-right">Contado</th>
@@ -269,37 +413,41 @@ export function ShiftCloseModal({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#F1EFEA]">
-                    {shiftClosures.map((sc) => (
-                      <tr key={sc.id}>
-                        <td className="py-2 px-3 tabular-nums text-[#57534E]">
-                          {new Intl.DateTimeFormat('es-MX', {
-                            dateStyle: 'short',
-                            timeStyle: 'short',
-                          }).format(new Date(sc.closedAt))}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono tabular-nums font-semibold text-[#18181B]">
-                          {formatCurrency(sc.totalSales)}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono tabular-nums text-[#18181B]">
-                          {formatCurrency(sc.countedCash)}
-                        </td>
-                        <td
-                          className={`py-2 px-3 text-right font-mono tabular-nums font-semibold ${
-                            sc.status === 'cuadrado'
-                              ? 'text-[#15803D]'
-                              : sc.status === 'sobrante'
-                              ? 'text-[#B45309]'
-                              : 'text-[#B91C1C]'
-                          }`}
-                        >
-                          {sc.status === 'cuadrado'
-                            ? 'Cuadrado'
-                            : `${sc.difference > 0 ? '+' : ''}${formatCurrency(
-                                sc.difference
-                              )}`}
-                        </td>
-                      </tr>
-                    ))}
+                    {shiftClosures.map((sc) => {
+                      const d = sc.totalDiscrepancy ?? sc.difference;
+                      return (
+                        <tr key={sc.id}>
+                          <td className="py-2 px-3 font-mono font-bold text-[#18181B]">
+                            {sc.shiftNumber || '—'}
+                          </td>
+                          <td className="py-2 px-3 tabular-nums text-[#57534E]">
+                            {new Intl.DateTimeFormat('es-EC', {
+                              dateStyle: 'short',
+                              timeStyle: 'short',
+                            }).format(new Date(sc.closedAt))}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono tabular-nums font-semibold text-[#18181B]">
+                            {formatCurrency(sc.totalSales)}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono tabular-nums text-[#18181B]">
+                            {formatCurrency(sc.countedCash)}
+                          </td>
+                          <td
+                            className={`py-2 px-3 text-right font-mono tabular-nums font-semibold ${
+                              Math.abs(d) < 0.01
+                                ? 'text-[#15803D]'
+                                : d > 0
+                                ? 'text-[#B45309]'
+                                : 'text-[#B91C1C]'
+                            }`}
+                          >
+                            {Math.abs(d) < 0.01
+                              ? 'Cuadrado'
+                              : `${d > 0 ? '+' : ''}${formatCurrency(d)}`}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

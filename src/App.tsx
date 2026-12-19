@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CheckoutModal } from './components/CheckoutModal';
+import { CreditNotesView } from './components/CreditNotesView';
 import { DashboardView } from './components/DashboardView';
 import {
   AjusteStockView,
@@ -18,17 +19,17 @@ import {
 } from './components/PurchasesModules';
 import { ReceiptModal } from './components/ReceiptModal';
 import { SalesHistory } from './components/SalesHistory';
-import {
-  CajaTurnosView,
-  ClientesView,
-  DevueltasSriView,
-} from './components/SalesModules';
+import { CajaTurnosView, CloseShiftPayload } from './components/CajaTurnosView';
+import { ClientesView, DevueltasSriView } from './components/SalesModules';
 import { SettingsModules } from './components/SettingsModules';
 import { ShiftCloseModal } from './components/ShiftCloseModal';
 import { TopBar } from './components/TopBar';
 import {
   ActiveTab,
   CartItem,
+  CashMovementType,
+  CashShift,
+  CreditNote,
   Customer,
   HeldTicket,
   KardexEntry,
@@ -52,13 +53,18 @@ import {
   calculateCashDiscrepancy,
   calculateInvoiceTax,
   calculatePurchaseTotals,
-  calculateShiftSummary,
   formatSriInvoiceNumber,
   generateSriAccessKey,
   roundMoney,
 } from './utils/posLogic';
+import { computeShiftSummary } from './utils/cashShift';
 import { clearPosState, loadPosState, savePosState } from './utils/storage';
-import { reserveNextSequential } from './utils/sriConfigLogic';
+import {
+  checkSriAuthorizationByKey,
+  emitFacturaToSri,
+  emitNotaCreditoToSri,
+} from './utils/sriApiClient';
+import { formatSriDocumentNumber, reserveNextSequential } from './utils/sriConfigLogic';
 
 export default function App() {
   const [posState, setPosState] = useState<PosState>(() => loadPosState());
@@ -77,6 +83,7 @@ export default function App() {
   // Modals & notifications
   const [checkoutOpen, setCheckoutOpen] = useState<boolean>(false);
   const [receiptOrder, setReceiptOrder] = useState<Order | null>(null);
+  const [creditNoteTargetOrderId, setCreditNoteTargetOrderId] = useState<string | null>(null);
   const [shiftModalOpen, setShiftModalOpen] = useState<boolean>(false);
   const [openTicketsModalOpen, setOpenTicketsModalOpen] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -228,13 +235,15 @@ export default function App() {
     showToast('Ticket abierto descartado.');
   };
 
-  // Complete Checkout (SRI Invoice + Stock & Kardex deduction)
+  // Complete Checkout (SRI Invoice / Nota de Venta + Stock & Kardex deduction)
   const handleConfirmPayment = ({
     paymentMethod,
+    documentType = '01',
     cashReceived,
     changeGiven,
   }: {
     paymentMethod: PaymentMethod;
+    documentType?: '01' | '02';
     cashReceived?: number;
     changeGiven?: number;
   }) => {
@@ -245,29 +254,35 @@ export default function App() {
     const activeEp =
       posState.config.emissionPoints.find((ep) => ep.active) ??
       posState.config.emissionPoints[0];
-    const seriesPrefix = `${activeEp?.establishment ?? '001'}-${activeEp?.emissionPoint ?? '001'}-`;
+    const est = activeEp?.establishment ?? '001';
+    const pto = activeEp?.emissionPoint ?? '001';
+    const seriesPrefix =
+      documentType === '02' ? `${pto}-${est}-` : `${est}-${pto}-`;
     const lastKnownInOrders = posState.orders.reduce((maxSeq, ord) => {
+      if ((ord.documentType ?? '01') !== documentType) return maxSeq;
       if (!ord.invoiceNumber.startsWith(seriesPrefix)) return maxSeq;
       const num = parseInt(ord.invoiceNumber.slice(seriesPrefix.length), 10);
       return Number.isFinite(num) && num > maxSeq ? num : maxSeq;
     }, 0);
 
     const reserved = activeEp
-      ? reserveNextSequential(activeEp, '01', lastKnownInOrders)
+      ? reserveNextSequential(activeEp, documentType, lastKnownInOrders)
       : null;
     const nextSeq = reserved ? reserved.sequentialNumber : folio;
-    const invoiceNumber = formatSriInvoiceNumber(
-      activeEp?.establishment ?? '001',
-      activeEp?.emissionPoint ?? '001',
-      nextSeq
-    );
-    const accessKey = generateSriAccessKey(
-      nowIso,
-      posState.config.company.ruc,
-      invoiceNumber,
-      posState.config.signature.environment,
-      '01'
-    );
+    const invoiceNumber =
+      documentType === '02'
+        ? formatSriDocumentNumber(est, pto, nextSeq, '02')
+        : formatSriInvoiceNumber(est, pto, nextSeq);
+    const accessKey =
+      documentType === '01'
+        ? generateSriAccessKey(
+            nowIso,
+            posState.config.company.ruc,
+            invoiceNumber,
+            posState.config.signature.environment,
+            '01'
+          )
+        : '';
 
     const defaultTax =
       posState.config.taxes.find((t) => t.isDefault) ?? posState.config.taxes[0];
@@ -283,9 +298,10 @@ export default function App() {
     const newOrder: Order = {
       id: `ord-${folio}-${Date.now()}`,
       folio,
+      documentType,
       invoiceNumber,
       accessKey,
-      sriStatus: posState.config.admin.autoSendSri ? 'autorizada' : 'pendiente',
+      sriStatus: documentType === '02' ? 'autorizada' : 'pendiente',
       createdAt: nowIso,
       serviceType,
       tableNumber: serviceType === 'mesa' ? tableNumber : undefined,
@@ -330,7 +346,7 @@ export default function App() {
           productSku: prod.sku,
           productName: prod.name,
           type: 'venta',
-          reference: `FACT ${invoiceNumber}`,
+          reference: `${documentType === '02' ? 'NV' : 'FACT'} ${invoiceNumber}`,
           qtyIn: 0,
           qtyOut: soldQty,
           previousStock: prod.stock,
@@ -364,7 +380,77 @@ export default function App() {
       setReceiptOrder(newOrder);
     }
     handleClearCart();
-    showToast(`Factura ${invoiceNumber} cobrada y enviada a cocina.`);
+    showToast(
+      `${
+        documentType === '02' ? 'Nota de Venta' : 'Factura'
+      } ${invoiceNumber} cobrada y enviada a cocina.`
+    );
+
+    if (documentType === '01' && posState.config.admin.autoSendSri) {
+      void sendOrderToSriReal(newOrder, posState.config);
+    }
+  };
+
+  const applySriOrderResult = (
+    orderId: string,
+    res: Awaited<ReturnType<typeof emitFacturaToSri>>
+  ) => {
+    setPosState((prev) => ({
+      ...prev,
+      orders: prev.orders.map((o) =>
+        o.id === orderId
+          ? {
+              ...o,
+              accessKey: res.claveAcceso || o.accessKey,
+              sriStatus: res.status,
+              sriAuthorizationNumber: res.numeroAutorizacion,
+              sriAuthorizationDate: res.fechaAutorizacion,
+              sriSignedXml: res.signedXml || o.sriSignedXml,
+              sriAuthorizedXml: res.authorizedXml || o.sriAuthorizedXml,
+              sriErrorMessage:
+                res.status === 'autorizada' ? undefined : res.errorMessage,
+              sriMessages: res.messages.map((m) => m.mensaje),
+            }
+          : o
+      ),
+    }));
+    setReceiptOrder((curr) =>
+      curr && curr.id === orderId
+        ? {
+            ...curr,
+            accessKey: res.claveAcceso || curr.accessKey,
+            sriStatus: res.status,
+            sriAuthorizationNumber: res.numeroAutorizacion,
+            sriAuthorizationDate: res.fechaAutorizacion,
+            sriSignedXml: res.signedXml || curr.sriSignedXml,
+            sriAuthorizedXml: res.authorizedXml || curr.sriAuthorizedXml,
+            sriErrorMessage:
+              res.status === 'autorizada' ? undefined : res.errorMessage,
+          }
+        : curr
+    );
+  };
+
+  const sendOrderToSriReal = async (order: Order, config: SystemConfig) => {
+    try {
+      const res = await emitFacturaToSri({ order, config });
+      applySriOrderResult(order.id, res);
+      if (res.status === 'autorizada') {
+        showToast(`Factura ${order.invoiceNumber} AUTORIZADA por el SRI.`);
+      } else if (res.status === 'devuelta') {
+        showToast(`Factura ${order.invoiceNumber} DEVUELTA por el SRI: ${res.errorMessage || 'Revisa Devueltas SRI'}`);
+      } else if (res.errorMessage) {
+        showToast(`Factura ${order.invoiceNumber} pendiente SRI: ${res.errorMessage}`);
+      }
+    } catch (err) {
+      const msg = (err as Error)?.message || 'Error de conexión con servidor SRI.';
+      setPosState((prev) => ({
+        ...prev,
+        orders: prev.orders.map((o) =>
+          o.id === order.id ? { ...o, sriStatus: 'pendiente', sriErrorMessage: msg } : o
+        ),
+      }));
+    }
   };
 
   // Kitchen & Order Status Updates
@@ -430,37 +516,214 @@ export default function App() {
     }
   };
 
-  // SRI Retry Handler
-  const handleRetrySri = (
+  // SRI Retry & Check Handlers
+  const handleRetrySri = async (
     orderId: string,
     updates: { customerIdentification: string; customerName: string; customerEmail: string }
   ) => {
+    const target = posState.orders.find((o) => o.id === orderId);
+    if (!target) return;
+
+    const updatedOrder: Order = {
+      ...target,
+      customerIdentification: updates.customerIdentification,
+      customerName: updates.customerName,
+      customerEmail: updates.customerEmail,
+      sriStatus: 'pendiente',
+      sriErrorMessage: undefined,
+      accessKey: generateSriAccessKey(
+        target.createdAt || new Date().toISOString(),
+        posState.config.company.ruc,
+        target.invoiceNumber,
+        posState.config.signature.environment,
+        '01'
+      ),
+    };
+
     setPosState((prev) => ({
       ...prev,
-      orders: prev.orders.map((o) =>
-        o.id === orderId
+      orders: prev.orders.map((o) => (o.id === orderId ? updatedOrder : o)),
+    }));
+
+    await sendOrderToSriReal(updatedOrder, posState.config);
+  };
+
+  const handleSyncSriOrder = async (orderId: string) => {
+    const target = posState.orders.find((o) => o.id === orderId);
+    if (!target) return;
+    if (target.sriSignedXml && target.accessKey) {
+      const envCode = posState.config.signature.environment === 'produccion' ? '2' : '1';
+      const checkRes = await checkSriAuthorizationByKey(
+        target.accessKey,
+        envCode,
+        target.sriSignedXml
+      );
+      if (checkRes.status === 'autorizada' || checkRes.status === 'devuelta') {
+        applySriOrderResult(orderId, checkRes);
+        showToast(
+          checkRes.status === 'autorizada'
+            ? `Factura ${target.invoiceNumber} AUTORIZADA por el SRI.`
+            : `SRI devolvió ${target.invoiceNumber}: ${checkRes.errorMessage || ''}`
+        );
+        return;
+      }
+    }
+    await sendOrderToSriReal(target, posState.config);
+  };
+
+  // Credit Notes (04) Handlers
+  const applySriCreditNoteResult = (
+    creditNoteId: string,
+    res: Awaited<ReturnType<typeof emitNotaCreditoToSri>>
+  ) => {
+    setPosState((prev) => ({
+      ...prev,
+      creditNotes: prev.creditNotes.map((cn) =>
+        cn.id === creditNoteId
           ? {
-              ...o,
-              customerIdentification: updates.customerIdentification,
-              customerName: updates.customerName,
-              customerEmail: updates.customerEmail,
-              sriStatus: 'autorizada',
-              sriErrorMessage: undefined,
-              accessKey: generateSriAccessKey(
-                new Date().toISOString(),
-                prev.config.company.ruc,
-                o.invoiceNumber,
-                prev.config.signature.environment
-              ),
+              ...cn,
+              accessKey: res.claveAcceso || cn.accessKey,
+              sriStatus: res.status,
+              authorizationNumber: res.numeroAutorizacion,
+              authorizationDate: res.fechaAutorizacion,
+              signedXml: res.signedXml || cn.signedXml,
+              authorizedXml: res.authorizedXml || cn.authorizedXml,
+              sriErrorMessage:
+                res.status === 'autorizada' ? undefined : res.errorMessage,
+              sriMessages: res.messages.map((m) => m.mensaje),
             }
-          : o
+          : cn
       ),
     }));
-    showToast('Factura reenviada y autorizada correctamente por el SRI.');
+  };
+
+  const handleEmitCreditNote = async (payload: {
+    affectedOrder: Order;
+    reason: string;
+    items: CartItem[];
+    subtotalBeforeTax: number;
+    taxRate: number;
+    taxAmount: number;
+    total: number;
+  }) => {
+    const nowIso = new Date().toISOString();
+    const activeEp =
+      posState.config.emissionPoints.find((ep) => ep.active) ??
+      posState.config.emissionPoints[0];
+    const est = activeEp?.establishment ?? '001';
+    const pto = activeEp?.emissionPoint ?? '001';
+    const seriesPrefix = `${est}-${pto}-`;
+    const lastKnownNc = posState.creditNotes.reduce((maxSeq, cn) => {
+      if (!cn.creditNoteNumber.startsWith(seriesPrefix)) return maxSeq;
+      const num = parseInt(cn.creditNoteNumber.slice(seriesPrefix.length), 10);
+      return Number.isFinite(num) && num > maxSeq ? num : maxSeq;
+    }, 0);
+
+    const reserved = activeEp
+      ? reserveNextSequential(activeEp, '04', lastKnownNc)
+      : null;
+    const seq = reserved ? reserved.sequentialNumber : lastKnownNc + 1;
+    const creditNoteNumber = formatSriDocumentNumber(est, pto, seq, '04');
+    const accessKey = generateSriAccessKey(
+      nowIso,
+      posState.config.company.ruc,
+      creditNoteNumber,
+      posState.config.signature.environment,
+      '04'
+    );
+
+    const newNc: CreditNote = {
+      id: `nc-${Date.now()}`,
+      creditNoteNumber,
+      accessKey,
+      sriStatus: 'pendiente',
+      createdAt: nowIso,
+      affectedOrderId: payload.affectedOrder.id,
+      affectedInvoiceNumber: payload.affectedOrder.invoiceNumber,
+      affectedInvoiceDate: payload.affectedOrder.createdAt,
+      customerIdentification:
+        payload.affectedOrder.customerIdentification || '9999999999999',
+      customerName: payload.affectedOrder.customerName || 'CONSUMIDOR FINAL',
+      customerEmail: payload.affectedOrder.customerEmail,
+      reason: payload.reason,
+      items: payload.items,
+      subtotalBeforeTax: payload.subtotalBeforeTax,
+      taxRate: payload.taxRate,
+      taxAmount: payload.taxAmount,
+      total: payload.total,
+    };
+
+    setPosState((prev) => ({
+      ...prev,
+      creditNotes: [newNc, ...prev.creditNotes],
+      orders: prev.orders.map((o) =>
+        o.id === payload.affectedOrder.id
+          ? { ...o, creditNoteId: newNc.id, creditNoteNumber: newNc.creditNoteNumber }
+          : o
+      ),
+      config: {
+        ...prev.config,
+        emissionPoints: prev.config.emissionPoints.map((ep) =>
+          ep.id === activeEp?.id && reserved ? reserved.updatedPoint : ep
+        ),
+      },
+    }));
+
+    try {
+      const res = await emitNotaCreditoToSri({
+        creditNote: newNc,
+        config: posState.config,
+      });
+      applySriCreditNoteResult(newNc.id, res);
+      if (res.status === 'autorizada') {
+        showToast(`Nota de Crédito ${creditNoteNumber} AUTORIZADA por el SRI.`);
+      } else if (res.status === 'devuelta') {
+        showToast(`Nota de Crédito ${creditNoteNumber} DEVUELTA: ${res.errorMessage || ''}`);
+      } else {
+        showToast(`Nota de Crédito ${creditNoteNumber} pendiente: ${res.errorMessage || ''}`);
+      }
+    } catch (err) {
+      const msg = (err as Error)?.message || 'Error enviando Nota de Crédito al SRI.';
+      setPosState((prev) => ({
+        ...prev,
+        creditNotes: prev.creditNotes.map((cn) =>
+          cn.id === newNc.id ? { ...cn, sriErrorMessage: msg } : cn
+        ),
+      }));
+      showToast(msg);
+    }
+  };
+
+  const handleCheckCreditNoteAuth = async (creditNoteId: string) => {
+    const nc = posState.creditNotes.find((c) => c.id === creditNoteId);
+    if (!nc) return;
+    const envCode = posState.config.signature.environment === 'produccion' ? '2' : '1';
+    const res = await checkSriAuthorizationByKey(nc.accessKey, envCode, nc.signedXml);
+    applySriCreditNoteResult(creditNoteId, res);
+    showToast(
+      res.status === 'autorizada'
+        ? `Nota de Crédito ${nc.creditNoteNumber} AUTORIZADA.`
+        : res.errorMessage || `Estado SRI: ${res.status}`
+    );
+  };
+
+  const handleRetryCreditNote = async (creditNoteId: string) => {
+    const nc = posState.creditNotes.find((c) => c.id === creditNoteId);
+    if (!nc) return;
+    const res = await emitNotaCreditoToSri({
+      creditNote: nc,
+      config: posState.config,
+    });
+    applySriCreditNoteResult(creditNoteId, res);
+    showToast(
+      res.status === 'autorizada'
+        ? `Nota de Crédito ${nc.creditNoteNumber} AUTORIZADA por el SRI.`
+        : res.errorMessage || `Estado SRI: ${res.status}`
+    );
   };
 
   // Customers CRUD
-  const handleAddCustomer = (input: Omit<Customer, 'id' | 'createdAt'>) => {
+  const handleAddCustomer = (input: Omit<Customer, 'id' | 'createdAt'>): Customer => {
     const created: Customer = {
       ...input,
       id: `cust-${Date.now()}`,
@@ -468,6 +731,7 @@ export default function App() {
     };
     setPosState((prev) => ({ ...prev, customers: [created, ...prev.customers] }));
     showToast(`Cliente "${created.name}" registrado.`);
+    return created;
   };
 
   const handleDeleteCustomer = (id: string) => {
@@ -761,91 +1025,203 @@ export default function App() {
     showToast('Ajuste de stock aplicado y registrado en Kardex.');
   };
 
+  const activeShift: CashShift = posState.currentShift ?? {
+    id: 'shift-fallback',
+    shiftNumber: `T-${String((posState.shiftClosures?.length ?? 0) + 1).padStart(3, '0')}`,
+    status: posState.registerOpen ? 'open' : 'closed',
+    openedAt: posState.registerOpenedAt,
+    openedBy: activeUser?.name ?? 'Cajero',
+    openingCash: posState.openingFloat,
+    movements: posState.cashMovements,
+  };
+
   // Register Open / Close & Shift Reconciliation
   const handleOpeningFloatChange = (val: number) => {
+    const rounded = roundMoney(val);
     setPosState((prev) => ({
       ...prev,
-      openingFloat: roundMoney(val),
+      openingFloat: rounded,
+      currentShift: prev.currentShift
+        ? { ...prev.currentShift, openingCash: rounded }
+        : undefined,
     }));
   };
 
-  const handleOpenRegister = (openingAmount: number, note: string) => {
+  const handleOpenRegister = (
+    openingAmount: number,
+    note: string,
+    openedBy?: string
+  ) => {
     const nowIso = new Date().toISOString();
+    const seqNum = posState.nextShiftSeq ?? posState.shiftClosures.length + 1;
+    const shiftNumber = `T-${String(seqNum).padStart(3, '0')}`;
+    const opener = openedBy?.trim() || activeUser?.name || 'Cajero';
+    const openingMov = {
+      id: `cm-${Date.now()}`,
+      createdAt: nowIso,
+      type: 'apertura' as const,
+      amount: roundMoney(openingAmount),
+      reason: note,
+      userName: opener,
+    };
+    const nextShift: CashShift = {
+      id: `shift-${Date.now()}`,
+      shiftNumber,
+      status: 'open',
+      openedAt: nowIso,
+      openedBy: opener,
+      openedById: activeUser?.id,
+      openingCash: roundMoney(openingAmount),
+      openingNote: note,
+      movements: [openingMov],
+    };
+
     setPosState((prev) => ({
       ...prev,
       registerOpen: true,
       registerOpenedAt: nowIso,
       openingFloat: roundMoney(openingAmount),
-      cashMovements: [
-        {
-          id: `cm-${Date.now()}`,
-          createdAt: nowIso,
-          type: 'apertura',
-          amount: roundMoney(openingAmount),
-          reason: note,
-          userName: activeUser?.name ?? 'Cajero',
-        },
-        ...prev.cashMovements,
-      ],
+      currentShift: nextShift,
+      nextShiftSeq: seqNum + 1,
+      cashMovements: [openingMov, ...prev.cashMovements],
     }));
-    showToast('Caja abierta correctamente.');
+    showToast(`Turno ${shiftNumber} abierto correctamente.`);
   };
 
   const handleAddCashMovement = (
-    type: 'ingreso' | 'egreso',
+    type: Extract<CashMovementType, 'ingreso' | 'retiro' | 'deposito_banco'>,
     amount: number,
     reason: string
   ) => {
-    setPosState((prev) => ({
-      ...prev,
-      cashMovements: [
-        {
-          id: `cm-${Date.now()}`,
-          createdAt: new Date().toISOString(),
-          type,
-          amount: roundMoney(amount),
-          reason,
-          userName: activeUser?.name ?? 'Cajero',
+    const movement = {
+      id: `cm-${Date.now()}`,
+      createdAt: new Date().toISOString(),
+      type,
+      amount: roundMoney(amount),
+      reason,
+      userName: activeUser?.name ?? 'Cajero',
+    };
+    setPosState((prev) => {
+      const current = prev.currentShift ?? activeShift;
+      return {
+        ...prev,
+        currentShift: {
+          ...current,
+          movements: [...(current.movements || []), movement],
         },
-        ...prev.cashMovements,
-      ],
-    }));
-    showToast(`Movimiento de ${type} registrado en caja.`);
+        cashMovements: [movement, ...prev.cashMovements],
+      };
+    });
+    const label =
+      type === 'deposito_banco'
+        ? 'depósito bancario'
+        : type === 'retiro'
+        ? 'retiro'
+        : 'ingreso';
+    showToast(`Movimiento de ${label} registrado en caja.`);
   };
 
-  const handleRegisterShiftClosure = (countedCash: number, closeRegister = false) => {
-    const summary = calculateShiftSummary(posState.orders, posState.openingFloat);
-    const manualDelta = posState.cashMovements.reduce((acc, m) => {
-      if (m.type === 'ingreso') return acc + m.amount;
-      if (m.type === 'egreso') return acc - m.amount;
-      return acc;
-    }, 0);
-    const expected = roundMoney(Math.max(0, summary.expectedCash + manualDelta));
-    const discrepancy = calculateCashDiscrepancy(expected, countedCash);
+  const handleRemoveCashMovement = (movementId: string) => {
+    setPosState((prev) => {
+      const current = prev.currentShift ?? activeShift;
+      return {
+        ...prev,
+        currentShift: {
+          ...current,
+          movements: (current.movements || []).filter((m) => m.id !== movementId),
+        },
+        cashMovements: prev.cashMovements.filter((m) => m.id !== movementId),
+      };
+    });
+    showToast('Movimiento eliminado del turno.');
+  };
+
+  const handleRegisterShiftClosure = (payload: CloseShiftPayload): ShiftClosure | null => {
+    const closedAt = new Date().toISOString();
+    const shiftSnapshot: CashShift = {
+      ...activeShift,
+      closedAt: payload.closeRegister ? closedAt : undefined,
+    };
+    const { summary } = computeShiftSummary(
+      shiftSnapshot,
+      posState.orders,
+      posState.purchases
+    );
+    const countedCash = roundMoney(payload.countedCash);
+    const discrepancy = calculateCashDiscrepancy(summary.expectedCash, countedCash);
+    const transferDiff = roundMoney(payload.actualTransferCounted - summary.expectedTransfer);
+    const cardDiff = roundMoney(payload.actualCardCounted - summary.expectedCard);
+    const countedTotal = roundMoney(
+      countedCash + payload.actualTransferCounted + payload.actualCardCounted
+    );
+    const totalDiff = roundMoney(countedTotal - summary.expectedTotal);
 
     const closure: ShiftClosure = {
       id: `shift-${Date.now()}`,
-      closedAt: new Date().toISOString(),
-      cashierName: activeUser?.name,
-      openingFloat: posState.openingFloat,
+      shiftNumber: activeShift.shiftNumber,
+      openedAt: activeShift.openedAt,
+      openedBy: activeShift.openedBy,
+      closedAt,
+      cashierName: payload.closedBy || activeUser?.name,
+      closedBy: payload.closedBy || activeUser?.name,
+      openingFloat: summary.openingCash,
       cashSales: summary.cashSales,
       cardSales: summary.cardSales,
       transferSales: summary.transferSales,
-      totalSales: summary.totalSales,
-      completedOrders: summary.completedCount,
-      chickensSold: summary.totalChickensSold,
-      expectedCash: expected,
-      countedCash: roundMoney(countedCash),
+      totalSales: summary.grossSales,
+      completedOrders: summary.invoicesCount,
+      chickensSold: summary.chickensSold,
+      expectedCash: summary.expectedCash,
+      countedCash,
       difference: discrepancy.difference,
-      status: discrepancy.status,
+      expectedTransfer: summary.expectedTransfer,
+      actualTransferCounted: roundMoney(payload.actualTransferCounted),
+      transferDiscrepancy: transferDiff,
+      expectedCard: summary.expectedCard,
+      actualCardCounted: roundMoney(payload.actualCardCounted),
+      cardDiscrepancy: cardDiff,
+      totalDiscrepancy: totalDiff,
+      closingDenominations: payload.closingDenominations,
+      notes: payload.notes,
+      closingSummary: summary,
+      movements: activeShift.movements,
+      status:
+        Math.abs(totalDiff) < 0.01 && discrepancy.status === 'cuadrado'
+          ? 'cuadrado'
+          : totalDiff > 0
+          ? 'sobrante'
+          : 'faltante',
     };
 
     setPosState((prev) => ({
       ...prev,
-      registerOpen: closeRegister ? false : prev.registerOpen,
+      registerOpen: payload.closeRegister ? false : prev.registerOpen,
+      currentShift: payload.closeRegister
+        ? {
+            ...activeShift,
+            status: 'closed',
+            closedAt,
+            closedBy: closure.closedBy,
+            notes: payload.notes,
+            actualCashCounted: countedCash,
+            actualTransferCounted: closure.actualTransferCounted,
+            actualCardCounted: closure.actualCardCounted,
+            discrepancy: discrepancy.difference,
+            transferDiscrepancy: transferDiff,
+            cardDiscrepancy: cardDiff,
+            totalDiscrepancy: totalDiff,
+            closingDenominations: payload.closingDenominations,
+            closingSummary: summary,
+          }
+        : prev.currentShift,
       shiftClosures: [closure, ...prev.shiftClosures],
     }));
-    showToast(closeRegister ? 'Caja cerrada y corte registrado.' : 'Corte de caja registrado.');
+    showToast(
+      payload.closeRegister
+        ? `Caja ${activeShift.shiftNumber} cerrada y acta registrada.`
+        : `Corte parcial ${activeShift.shiftNumber} registrado.`
+    );
+    return closure;
   };
 
   // Config updates & DB operations
@@ -916,6 +1292,7 @@ export default function App() {
             onServiceTypeChange={setServiceType}
             onTableNumberChange={setTableNumber}
             onSelectCustomer={handleSelectCustomerForTicket}
+            onQuickCreateCustomer={handleAddCustomer}
             onCustomerNameChange={setCustomerName}
             onCustomerPhoneChange={setCustomerPhone}
             onDeliveryAddressChange={setDeliveryAddress}
@@ -944,6 +1321,23 @@ export default function App() {
             onCancelOrder={(orderId) =>
               handleUpdateOrderStatus(orderId, 'cancelado')
             }
+            onCreateCreditNote={(order) => {
+              setCreditNoteTargetOrderId(order.id);
+              setActiveTab('notas_credito');
+            }}
+            onSyncSriOrder={handleSyncSriOrder}
+          />
+        )}
+
+        {activeTab === 'notas_credito' && (
+          <CreditNotesView
+            orders={posState.orders}
+            creditNotes={posState.creditNotes}
+            config={posState.config}
+            initialOrderId={creditNoteTargetOrderId}
+            onEmitCreditNote={handleEmitCreditNote}
+            onCheckAuthorization={handleCheckCreditNoteAuth}
+            onRetryCreditNote={handleRetryCreditNote}
           />
         )}
 
@@ -971,14 +1365,16 @@ export default function App() {
         {activeTab === 'caja_turnos' && (
           <CajaTurnosView
             registerOpen={posState.registerOpen}
-            registerName={posState.config.register.registerName}
-            openingFloat={posState.openingFloat}
+            currentShift={activeShift}
+            activeUserName={activeUser?.name ?? 'Cajero'}
             orders={posState.orders}
-            cashMovements={posState.cashMovements}
+            purchases={posState.purchases}
             shiftClosures={posState.shiftClosures}
+            config={posState.config}
             onOpenRegister={handleOpenRegister}
             onAddCashMovement={handleAddCashMovement}
-            onCloseRegister={(counted) => handleRegisterShiftClosure(counted, true)}
+            onRemoveCashMovement={handleRemoveCashMovement}
+            onCloseRegister={handleRegisterShiftClosure}
           />
         )}
 
@@ -1084,6 +1480,11 @@ export default function App() {
         deliveryAddress={deliveryAddress}
         discountPercent={discountPercent}
         availableChickens={posState.ovenAvailable}
+        defaultDocumentType={
+          posState.config.company.taxRegime === 'RIMPE_NEGOCIO_POPULAR'
+            ? '02'
+            : '01'
+        }
         onClose={() => setCheckoutOpen(false)}
         onConfirmPayment={handleConfirmPayment}
       />
@@ -1096,11 +1497,17 @@ export default function App() {
 
       <ShiftCloseModal
         open={shiftModalOpen}
+        registerOpen={posState.registerOpen}
+        currentShift={activeShift}
+        activeUserName={activeUser?.name ?? 'Cajero'}
         orders={posState.orders}
+        purchases={posState.purchases}
         openingFloat={posState.openingFloat}
         shiftClosures={posState.shiftClosures}
+        config={posState.config}
         onOpeningFloatChange={handleOpeningFloatChange}
-        onRegisterClosure={(counted) => handleRegisterShiftClosure(counted, false)}
+        onRegisterClosure={handleRegisterShiftClosure}
+        onGoToFullCaja={() => setActiveTab('caja_turnos')}
         onClose={() => setShiftModalOpen(false)}
       />
 

@@ -109,9 +109,15 @@ export function generateSriAccessKey(
   docType: SriDocumentCode = '01'
 ): string {
   const d = new Date(dateIso);
-  const dd = String(d.getDate()).padStart(2, '0');
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const yyyy = String(d.getFullYear());
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'America/Guayaquil',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).formatToParts(d);
+  const dd = parts.find((p) => p.type === 'day')?.value ?? '01';
+  const mm = parts.find((p) => p.type === 'month')?.value ?? '01';
+  const yyyy = parts.find((p) => p.type === 'year')?.value ?? '2026';
   const cleanRuc = ruc.replace(/\D/g, '').padEnd(13, '0').slice(0, 13);
   const envDigit = environment === 'produccion' ? '2' : '1';
   const cleanSeries = invoiceNumber.replace(/\D/g, '').padEnd(15, '0').slice(0, 15);

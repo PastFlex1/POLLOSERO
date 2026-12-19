@@ -21,9 +21,9 @@ import {
 export const INITIAL_CATEGORIES: CategoryItem[] = [
   { id: 'pollos', label: 'Pollos', description: 'Pollos asados, broaster y piezas', active: true },
   { id: 'combos', label: 'Combos', description: 'Paquetes familiares y promociones', active: true },
-  { id: 'guarniciones', label: 'Guarniciones', description: 'Papas, arroz, frijoles y ensaladas', active: true },
-  { id: 'bebidas', label: 'Bebidas', description: 'Aguas frescas y refrescos', active: true },
-  { id: 'extras', label: 'Extras', description: 'Tortillas, salsas y cebollitas', active: true },
+  { id: 'guarniciones', label: 'Guarniciones', description: 'Papas, arroz, menestra y ensaladas', active: true },
+  { id: 'bebidas', label: 'Bebidas', description: 'Jugos naturales y gaseosas', active: true },
+  { id: 'extras', label: 'Extras', description: 'Patacones, maduros, ají y cebollitas', active: true },
 ];
 
 // Backward-compatible constant for legacy imports
@@ -45,7 +45,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     id: 'prod-pollo-entero',
     sku: '101',
     name: 'Pollo Entero a la Leña',
-    description: 'Asado lento en carbón de encino con tortillas, cebollitas y salsas.',
+    description: 'Asado lento al carbón con papas fritas, patacones y ají criollo.',
     category: 'pollos',
     price: 16.5,
     cost: 8.2,
@@ -75,7 +75,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     id: 'prod-combo-familiar',
     sku: '103',
     name: 'Combo Familiar Brasa',
-    description: '1 pollo entero, papas gajo grandes, ensalada de col, tortillas y 2 salsas.',
+    description: '1 pollo entero, papas gajo grandes, ensalada de col, maduros y 2 salsas.',
     category: 'combos',
     price: 22.5,
     cost: 11.4,
@@ -119,7 +119,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     id: 'prod-ensalada-col',
     sku: '106',
     name: 'Ensalada de Col',
-    description: 'Col crujiente, zanahoria rallada y aderezo ligero con chiles en escabeche.',
+    description: 'Col crujiente, zanahoria rallada y aderezo cremoso de la casa.',
     category: 'guarniciones',
     price: 2.75,
     cost: 0.95,
@@ -148,7 +148,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     id: 'prod-combo-doble',
     sku: '108',
     name: 'Paquete Doble Asadero',
-    description: '2 pollos enteros, 2 guarniciones grandes, tortillas y gaseosa 2L.',
+    description: '2 pollos enteros, 2 guarniciones grandes, porción de maduros y gaseosa 2 L.',
     category: 'combos',
     price: 36.0,
     cost: 18.5,
@@ -162,8 +162,8 @@ export const INITIAL_PRODUCTS: Product[] = [
   {
     id: 'prod-arroz-rojo',
     sku: '109',
-    name: 'Arroz Rojo Casero',
-    description: 'Porción de 500 g con tomate rostizado y arvejas.',
+    name: 'Arroz con Menestra',
+    description: 'Arroz blanco graneado acompañado de menestra criolla de lenteja.',
     category: 'guarniciones',
     price: 2.5,
     cost: 0.8,
@@ -176,8 +176,8 @@ export const INITIAL_PRODUCTS: Product[] = [
   {
     id: 'prod-frijoles-charros',
     sku: '110',
-    name: 'Menestra / Frijoles',
-    description: '500 g preparados con tocino dorado, especias y cilantro fresco.',
+    name: 'Menestra de Fréjol',
+    description: 'Porción de 500 g preparada con refrito criollo, tocino y cilantro.',
     category: 'guarniciones',
     price: 2.8,
     cost: 0.95,
@@ -204,8 +204,8 @@ export const INITIAL_PRODUCTS: Product[] = [
   {
     id: 'prod-horchata',
     sku: '112',
-    name: 'Jarra de Horchata 1 L',
-    description: 'Preparada al día con canela natural y hielo.',
+    name: 'Jarra de Limonada 1 L',
+    description: 'Limonada fresca preparada al día con limón sutil y hielo.',
     category: 'bebidas',
     price: 3.25,
     cost: 1.05,
@@ -232,8 +232,8 @@ export const INITIAL_PRODUCTS: Product[] = [
   {
     id: 'prod-tortillas-extra',
     sku: '114',
-    name: 'Tortillas Calientes ½ kg',
-    description: 'Medio kilo de tortillas recién hechas.',
+    name: 'Patacones / Maduros',
+    description: 'Porción crocante de plátano verde en patacones o maduro frito.',
     category: 'extras',
     price: 1.5,
     cost: 0.5,
@@ -246,8 +246,8 @@ export const INITIAL_PRODUCTS: Product[] = [
   {
     id: 'prod-salsa-macha',
     sku: '115',
-    name: 'Salsa Ají de la Casa',
-    description: 'Receta artesanal picante con hierbas y limón.',
+    name: 'Salsa Ají Criollo',
+    description: 'Receta ecuatoriana de ají con tomate de árbol, cebolla y cilantro.',
     category: 'extras',
     price: 1.75,
     cost: 0.55,
@@ -577,7 +577,7 @@ export function createInitialPosState(): PosState {
         {
           cartItemId: 'ci-1003-2',
           productId: 'prod-arroz-rojo',
-          name: 'Arroz Rojo Casero',
+          name: 'Arroz con Menestra',
           unitPrice: 2.5,
           quantity: 1,
           chickenUnits: 0,
@@ -658,7 +658,7 @@ export function createInitialPosState(): PosState {
         {
           cartItemId: 'ci-1001-2',
           productId: 'prod-horchata',
-          name: 'Jarra de Horchata 1 L',
+          name: 'Jarra de Limonada 1 L',
           unitPrice: 3.25,
           quantity: 1,
           chickenUnits: 0,
@@ -845,10 +845,11 @@ export function createInitialPosState(): PosState {
     },
   ];
 
+  const openedIso = minutesAgoIso(240);
   const initialCashMovements: CashMovement[] = [
     {
       id: 'cm-1',
-      createdAt: minutesAgoIso(240),
+      createdAt: openedIso,
       type: 'apertura',
       amount: 150,
       reason: 'Apertura de turno mañana · CAJA 1',
@@ -857,7 +858,7 @@ export function createInitialPosState(): PosState {
     {
       id: 'cm-2',
       createdAt: minutesAgoIso(110),
-      type: 'egreso',
+      type: 'retiro',
       amount: 12,
       reason: 'Compra de hielo y servilletas caja chica',
       userName: 'Andrea Villacís',
@@ -869,6 +870,7 @@ export function createInitialPosState(): PosState {
     products: INITIAL_PRODUCTS,
     categories: INITIAL_CATEGORIES,
     orders: initialOrders,
+    creditNotes: [],
     heldTickets: [],
     customers: initialCustomers,
     suppliers: initialSuppliers,
@@ -880,8 +882,20 @@ export function createInitialPosState(): PosState {
     ovenCookedToday: 28,
     ovenBatches: initialBatches,
     registerOpen: true,
-    registerOpenedAt: minutesAgoIso(240),
+    registerOpenedAt: openedIso,
     openingFloat: 150,
+    currentShift: {
+      id: 'shift-open-001',
+      shiftNumber: 'T-001',
+      status: 'open',
+      openedAt: openedIso,
+      openedBy: 'Juan Carlos Flores',
+      openedById: 'usr-admin',
+      openingCash: 150,
+      openingNote: 'Apertura de turno mañana · CAJA 1',
+      movements: initialCashMovements,
+    },
+    nextShiftSeq: 2,
     cashMovements: initialCashMovements,
     shiftClosures: [],
     config,

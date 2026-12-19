@@ -26,6 +26,7 @@ import { generateSqliteDump } from '../utils/posLogic';
 import { SriCompanySection } from './SriCompanySection';
 import { SriSecuencialesSection } from './SriSecuencialesSection';
 import { SriSignatureSection } from './SriSignatureSection';
+import { CustomSelect } from './ui/CustomSelect';
 
 type ConfigTab = Extract<
   ActiveTab,
@@ -500,17 +501,18 @@ export function SettingsModules({
                   />
                 </div>
                 <div className="sm:col-span-3">
-                  <label className="block text-xs font-semibold text-[#4B5563] mb-1">Rol</label>
-                  <select
+                  <label htmlFor="cfg-user-role" className="block text-xs font-semibold text-[#4B5563] mb-1">Rol</label>
+                  <CustomSelect
+                    id="cfg-user-role"
                     value={newUserRole}
-                    onChange={(e) => setNewUserRole(e.target.value as AppUser['role'])}
-                    className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg"
-                  >
-                    <option value="Cajero">Cajero</option>
-                    <option value="Administrador">Administrador</option>
-                    <option value="Cocina">Cocina</option>
-                    <option value="Bodega">Bodega</option>
-                  </select>
+                    onChange={(val) => setNewUserRole(val as AppUser['role'])}
+                    options={[
+                      { value: 'Cajero', label: 'Cajero' },
+                      { value: 'Administrador', label: 'Administrador' },
+                      { value: 'Cocina', label: 'Cocina' },
+                      { value: 'Bodega', label: 'Bodega' },
+                    ]}
+                  />
                 </div>
                 <div className="sm:col-span-2">
                   <button
@@ -536,26 +538,27 @@ export function SettingsModules({
                   </p>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#4B5563] mb-1">
+                  <label htmlFor="cfg-paper-size" className="block text-xs font-semibold text-[#4B5563] mb-1">
                     Ancho de papel
                   </label>
-                  <select
+                  <CustomSelect
+                    id="cfg-paper-size"
                     value={config.printFormat.paperSize}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       onUpdateConfig((prev) => ({
                         ...prev,
                         printFormat: {
                           ...prev.printFormat,
-                          paperSize: e.target.value as SystemConfig['printFormat']['paperSize'],
+                          paperSize: val as SystemConfig['printFormat']['paperSize'],
                         },
                       }))
                     }
-                    className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg"
-                  >
-                    <option value="80mm">Impresora Térmica 80 mm</option>
-                    <option value="58mm">Impresora Térmica 58 mm</option>
-                    <option value="A4">Factura Completa A4 (RIDE)</option>
-                  </select>
+                    options={[
+                      { value: '80mm', label: 'Impresora Térmica 80 mm', badge: '80mm' },
+                      { value: '58mm', label: 'Impresora Térmica 58 mm', badge: '58mm' },
+                      { value: 'A4', label: 'Factura Completa A4 (RIDE)', badge: 'A4' },
+                    ]}
+                  />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-[#4B5563] mb-1">

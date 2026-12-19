@@ -2,6 +2,7 @@ import { Download, Plus, Tag, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { CategoryItem, KardexEntry, KardexMovementType, Product, Promotion } from '../types/pos';
 import { applyStockAdjustment, formatCurrency, kardexToCsv } from '../utils/posLogic';
+import { CustomSelect } from './ui/CustomSelect';
 
 /* ==================== 1. CATEGORÍAS ==================== */
 interface CategoriasViewProps {
@@ -243,33 +244,29 @@ export function PromocionesView({
               <label htmlFor="promo-type" className="block text-xs font-semibold text-[#4B5563] mb-1">
                 Tipo
               </label>
-              <select
+              <CustomSelect
                 id="promo-type"
                 value={type}
-                onChange={(e) => setType(e.target.value as Promotion['type'])}
-                className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg"
-              >
-                <option value="porcentaje">Porcentaje (%)</option>
-                <option value="monto_fijo">Monto fijo ($)</option>
-              </select>
+                onChange={(val) => setType(val as Promotion['type'])}
+                options={[
+                  { value: 'porcentaje', label: 'Porcentaje', badge: '%' },
+                  { value: 'monto_fijo', label: 'Monto fijo', badge: '$' },
+                ]}
+              />
             </div>
             <div>
               <label htmlFor="promo-scope" className="block text-xs font-semibold text-[#4B5563] mb-1">
                 Aplica a
               </label>
-              <select
+              <CustomSelect
                 id="promo-scope"
                 value={scope}
-                onChange={(e) => setScope(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg"
-              >
-                <option value="todo">Todo el ticket</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.label}
-                  </option>
-                ))}
-              </select>
+                onChange={setScope}
+                options={[
+                  { value: 'todo', label: 'Todo el ticket' },
+                  ...categories.map((c) => ({ value: c.id, label: c.label })),
+                ]}
+              />
             </div>
           </div>
           <div>
@@ -400,38 +397,39 @@ export function AjusteStockView({ products, onAdjustStock }: AjusteStockViewProp
             <label htmlFor="adj-prod" className="block text-xs font-semibold text-[#4B5563] mb-1">
               Producto
             </label>
-            <select
+            <CustomSelect
               id="adj-prod"
+              searchable
+              searchPlaceholder="Buscar por SKU o producto..."
               value={productId}
-              onChange={(e) => setProductId(e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg"
-            >
-              {products.map((p) => (
-                <option key={p.id} value={p.id}>
-                  #{p.sku} · {p.name} (Actual: {p.stock})
-                </option>
-              ))}
-            </select>
+              onChange={setProductId}
+              options={products.map((p) => ({
+                value: p.id,
+                label: p.name,
+                badge: `#${p.sku}`,
+                sublabel: `Stock actual: ${p.stock} · Mínimo: ${p.minStock}`,
+              }))}
+            />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="adj-mode" className="block text-xs font-semibold text-[#4B5563] mb-1">
                 Tipo de ajuste
               </label>
-              <select
+              <CustomSelect
                 id="adj-mode"
                 value={mode}
-                onChange={(e) =>
-                  setMode(e.target.value as 'entrada' | 'salida' | 'merma' | 'conteo')
+                onChange={(val) =>
+                  setMode(val as 'entrada' | 'salida' | 'merma' | 'conteo')
                 }
-                className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg"
-              >
-                <option value="entrada">Entrada (+)</option>
-                <option value="salida">Salida (-)</option>
-                <option value="merma">Merma / Desperdicio (-)</option>
-                <option value="conteo">Conteo físico (Stock exacto)</option>
-              </select>
+                options={[
+                  { value: 'entrada', label: 'Entrada', badge: '+' },
+                  { value: 'salida', label: 'Salida', badge: '-' },
+                  { value: 'merma', label: 'Merma / Desperdicio', badge: '-' },
+                  { value: 'conteo', label: 'Conteo físico', badge: '=' },
+                ]}
+              />
             </div>
             <div>
               <label htmlFor="adj-qty" className="block text-xs font-semibold text-[#4B5563] mb-1">
@@ -591,34 +589,39 @@ export function KardexView({ entries, products }: KardexViewProps) {
       </div>
 
       <div className="bg-white border border-[#E5E7EB] rounded-2xl p-4 flex flex-wrap items-center gap-3">
-        <select
-          aria-label="Filtrar Kardex por producto"
+        <CustomSelect
+          ariaLabel="Filtrar Kardex por producto"
+          size="sm"
+          searchable
+          className="w-full sm:w-64"
           value={productFilter}
-          onChange={(e) => setProductFilter(e.target.value)}
-          className="px-3 py-2 text-xs font-semibold bg-white border border-[#D1D5DB] rounded-lg"
-        >
-          <option value="todos">Todos los productos</option>
-          {products.map((p) => (
-            <option key={p.id} value={p.id}>
-              #{p.sku} · {p.name}
-            </option>
-          ))}
-        </select>
+          onChange={setProductFilter}
+          options={[
+            { value: 'todos', label: 'Todos los productos' },
+            ...products.map((p) => ({
+              value: p.id,
+              label: p.name,
+              badge: `#${p.sku}`,
+            })),
+          ]}
+        />
 
-        <select
-          aria-label="Filtrar Kardex por tipo de movimiento"
+        <CustomSelect
+          ariaLabel="Filtrar Kardex por tipo de movimiento"
+          size="sm"
+          className="w-full sm:w-52"
           value={typeFilter}
-          onChange={(e) => setTypeFilter(e.target.value as 'todos' | KardexMovementType)}
-          className="px-3 py-2 text-xs font-semibold bg-white border border-[#D1D5DB] rounded-lg"
-        >
-          <option value="todos">Todos los movimientos</option>
-          <option value="compra">Compras</option>
-          <option value="venta">Ventas</option>
-          <option value="ajuste_entrada">Ajuste entrada</option>
-          <option value="ajuste_salida">Ajuste salida</option>
-          <option value="merma">Mermas</option>
-          <option value="devolucion">Devoluciones</option>
-        </select>
+          onChange={(val) => setTypeFilter(val as 'todos' | KardexMovementType)}
+          options={[
+            { value: 'todos', label: 'Todos los movimientos' },
+            { value: 'compra', label: 'Compras' },
+            { value: 'venta', label: 'Ventas' },
+            { value: 'ajuste_entrada', label: 'Ajuste entrada' },
+            { value: 'ajuste_salida', label: 'Ajuste salida' },
+            { value: 'merma', label: 'Mermas' },
+            { value: 'devolucion', label: 'Devoluciones' },
+          ]}
+        />
 
         <span className="text-xs text-[#6B7280] ml-auto tabular-nums">
           {filtered.length} movimiento(s)

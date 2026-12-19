@@ -14,6 +14,9 @@ import {
   SRI_REGIME_OPTIONS,
   validateEcuadorianId,
 } from '../utils/sriConfigLogic';
+import { mapSriRegimeString } from '../utils/sriLookupClient';
+import { SriIdLookupButton } from './SriIdLookupButton';
+import { CustomSelect } from './ui/CustomSelect';
 
 interface SriCompanySectionProps {
   config: SystemConfig;
@@ -33,6 +36,10 @@ export function SriCompanySection({ config, onUpdateConfig }: SriCompanySectionP
   const [loadingLogo, setLoadingLogo] = useState(false);
   const [logoError, setLogoError] = useState('');
   const [rucWarningConfirm, setRucWarningConfirm] = useState<string | null>(null);
+  const [lookupStatus, setLookupStatus] = useState<{
+    type: 'ok' | 'err';
+    text: string;
+  } | null>(null);
   const [formError, setFormError] = useState('');
   const [savedFlag, setSavedFlag] = useState(false);
 
@@ -227,18 +234,74 @@ export function SriCompanySection({ config, onUpdateConfig }: SriCompanySectionP
                   : 'Revisar dígito'}
               </span>
             </div>
-            <input
-              id="cfg-ruc"
-              type="text"
-              maxLength={13}
-              required
-              value={form.ruc}
-              onChange={(e) => {
-                setRucWarningConfirm(null);
-                setForm((prev) => ({ ...prev, ruc: e.target.value.replace(/\D/g, '') }));
-              }}
-              className="w-full px-3 py-2 text-sm font-mono font-bold bg-white border border-[#D1D5DB] rounded-lg focus:outline-none focus:border-[#F26B21]"
-            />
+            <div className="flex items-center gap-2">
+              <input
+                id="cfg-ruc"
+                type="text"
+                maxLength={13}
+                required
+                value={form.ruc}
+                onChange={(e) => {
+                  setRucWarningConfirm(null);
+                  setLookupStatus(null);
+                  setForm((prev) => ({ ...prev, ruc: e.target.value.replace(/\D/g, '') }));
+                }}
+                className="w-full px-3 py-2 text-sm font-mono font-bold bg-white border border-[#D1D5DB] rounded-lg focus:outline-none focus:border-[#F26B21]"
+              />
+              <SriIdLookupButton
+                identificacion={form.ruc}
+                mode="ruc"
+                label="SRI"
+                onSuccess={(res) => {
+                  const mappedRegime = mapSriRegimeString(res.regimen, res.categoria);
+                  setRucWarningConfirm(null);
+                  setForm((prev) => ({
+                    ...prev,
+                    ruc: res.identificacion || prev.ruc,
+                    legalName: (
+                      res.razonSocial ||
+                      res.nombreCompleto ||
+                      prev.legalName
+                    ).toUpperCase(),
+                    commercialName: (
+                      res.nombreComercial ||
+                      prev.commercialName ||
+                      ''
+                    ).toUpperCase(),
+                    accountingRequired:
+                      res.obligadoLlevarContabilidad === 'SI'
+                        ? true
+                        : res.obligadoLlevarContabilidad === 'NO'
+                        ? false
+                        : prev.accountingRequired,
+                    agenteRetencion:
+                      res.agenteRetencion && res.agenteRetencion !== 'NO'
+                        ? res.agenteRetencion
+                        : prev.agenteRetencion,
+                    contribuyenteEspecial:
+                      res.contribuyenteEspecial && res.contribuyenteEspecial !== 'NO'
+                        ? res.contribuyenteEspecial
+                        : prev.contribuyenteEspecial,
+                    taxRegime: mappedRegime,
+                  }));
+                  setLookupStatus({
+                    type: 'ok',
+                    text: `Datos cargados desde ${res.source || 'SRI'} (${res.estado || 'ACTIVO'}).`,
+                  });
+                }}
+                onError={(msg) => setLookupStatus({ type: 'err', text: msg })}
+              />
+            </div>
+            {lookupStatus && (
+              <p
+                role="status"
+                className={`text-[11px] font-medium mt-1 ${
+                  lookupStatus.type === 'ok' ? 'text-[#15803D]' : 'text-[#B91C1C]'
+                }`}
+              >
+                {lookupStatus.text}
+              </p>
+            )}
           </div>
 
           <div>
@@ -396,20 +459,21 @@ export function SriCompanySection({ config, onUpdateConfig }: SriCompanySectionP
             <label htmlFor="cfg-regime" className="block text-xs font-semibold text-[#4B5563]">
               Régimen tributario del contribuyente
             </label>
-            <select
+            <CustomSelect
               id="cfg-regime"
+              searchable
+              searchPlaceholder="Buscar régimen tributario..."
               value={form.taxRegime}
-              onChange={(e) =>
-                setForm((prev) => ({ ...prev, taxRegime: e.target.value as TaxRegime }))
+              onChange={(val) =>
+                setForm((prev) => ({ ...prev, taxRegime: val as TaxRegime }))
               }
-              className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg focus:outline-none focus:border-[#F26B21]"
-            >
-              {SRI_REGIME_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+              options={SRI_REGIME_OPTIONS.map((opt) => ({
+                value: opt.value,
+                label: opt.label,
+                badge: opt.badge,
+                sublabel: opt.sublabel,
+              }))}
+            />
             {selectedRegimeMeta && (
               <p className="text-[11px] text-[#6B7280]">{selectedRegimeMeta.sublabel}</p>
             )}
@@ -442,20 +506,30 @@ export function SriCompanySection({ config, onUpdateConfig }: SriCompanySectionP
             <label htmlFor="cfg-accounting" className="block text-xs font-semibold text-[#4B5563] mb-1">
               ¿Obligado a llevar contabilidad?
             </label>
-            <select
+            <CustomSelect
               id="cfg-accounting"
               value={form.accountingRequired ? 'SI' : 'NO'}
-              onChange={(e) =>
+              onChange={(val) =>
                 setForm((prev) => ({
                   ...prev,
-                  accountingRequired: e.target.value === 'SI',
+                  accountingRequired: val === 'SI',
                 }))
               }
-              className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg"
-            >
-              <option value="SI">SÍ — Obligado a llevar contabilidad</option>
-              <option value="NO">NO — No obligado</option>
-            </select>
+              options={[
+                {
+                  value: 'SI',
+                  label: 'SÍ — Obligado a llevar contabilidad',
+                  badge: 'Obligado',
+                  sublabel: 'Sociedades y personas con ingresos > $300k',
+                },
+                {
+                  value: 'NO',
+                  label: 'NO — No obligado',
+                  badge: 'No Obligado',
+                  sublabel: 'Personas naturales no obligadas',
+                },
+              ]}
+            />
           </div>
 
           <div>
@@ -494,18 +568,25 @@ export function SriCompanySection({ config, onUpdateConfig }: SriCompanySectionP
             <label htmlFor="cfg-env" className="block text-xs font-semibold text-[#4B5563] mb-1">
               Ambiente del SRI
             </label>
-            <select
+            <CustomSelect
               id="cfg-env"
               value={environment}
-              onChange={(e) =>
-                setEnvironment(e.target.value as 'pruebas' | 'produccion')
-              }
-              className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg"
-            >
-              <option value="1" hidden />
-              <option value="pruebas">1 - PRUEBAS / CERTIFICACIÓN</option>
-              <option value="produccion">2 - PRODUCCIÓN (Validez legal)</option>
-            </select>
+              onChange={(val) => setEnvironment(val as 'pruebas' | 'produccion')}
+              options={[
+                {
+                  value: 'pruebas',
+                  label: '1 - PRUEBAS / CERTIFICACIÓN',
+                  badge: 'Pruebas',
+                  sublabel: 'Ambiente de pruebas SRI (celcer.sri.gob.ec)',
+                },
+                {
+                  value: 'produccion',
+                  label: '2 - PRODUCCIÓN',
+                  badge: 'Producción',
+                  sublabel: 'Ambiente oficial con validez tributaria',
+                },
+              ]}
+            />
           </div>
 
           <div>

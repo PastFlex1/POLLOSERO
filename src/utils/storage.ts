@@ -45,10 +45,27 @@ export function loadPosState(): PosState {
           }
         : defaults.config;
 
+      const migratedShift = parsed.currentShift ?? {
+        id: 'shift-migrated',
+        shiftNumber: `T-${String((parsed.shiftClosures?.length ?? 0) + 1).padStart(3, '0')}`,
+        status: parsed.registerOpen === false ? ('closed' as const) : ('open' as const),
+        openedAt: parsed.registerOpenedAt || defaults.registerOpenedAt,
+        openedBy:
+          parsed.config?.users?.[0]?.name ?? defaults.config.users[0].name,
+        openingCash:
+          typeof parsed.openingFloat === 'number'
+            ? parsed.openingFloat
+            : defaults.openingFloat,
+        movements: Array.isArray(parsed.cashMovements)
+          ? parsed.cashMovements
+          : defaults.cashMovements,
+      };
+
       return {
         ...defaults,
         ...(parsed as PosState),
         categories: Array.isArray(parsed.categories) ? parsed.categories : defaults.categories,
+        creditNotes: Array.isArray(parsed.creditNotes) ? parsed.creditNotes : [],
         heldTickets: Array.isArray(parsed.heldTickets) ? parsed.heldTickets : [],
         customers: Array.isArray(parsed.customers) ? parsed.customers : defaults.customers,
         suppliers: Array.isArray(parsed.suppliers) ? parsed.suppliers : defaults.suppliers,
@@ -58,6 +75,11 @@ export function loadPosState(): PosState {
         cashMovements: Array.isArray(parsed.cashMovements)
           ? parsed.cashMovements
           : defaults.cashMovements,
+        currentShift: migratedShift,
+        nextShiftSeq:
+          typeof parsed.nextShiftSeq === 'number'
+            ? parsed.nextShiftSeq
+            : (parsed.shiftClosures?.length ?? 0) + 2,
         config: mergedConfig,
       };
     }
