@@ -25,6 +25,7 @@ import {
   availableUnits,
   computeStockMovements,
   formatChickenCount,
+  formatPolloStock,
   getPortionParent,
   formatCurrency,
 } from '../utils/posLogic';
@@ -914,7 +915,7 @@ export function PosTerminal({
             >
               Stock insuficiente:{' '}
               {stockShortages
-                .map((s) => `${s.product.name} (pide ${s.needed}, quedan ${s.product.stock})`)
+                .map((s) => `${s.product.name} (pide ${formatPolloStock(s.needed)}, quedan ${formatPolloStock(s.product.stock)})`)
                 .join(', ')}
               .
             </p>

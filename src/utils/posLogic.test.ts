@@ -373,3 +373,14 @@ test('porciones: descuentan del principal y muestran cuántas quedan', async () 
   // Un principal no puede ser porción de otro: la cadena se corta.
   assert.equal(getPortionParent({ ...presa, portionOfId: 'medio' }, products), undefined);
 });
+
+test('stock del pollo principal en pollos y presas', async () => {
+  const { formatPolloStock } = await import('./posLogic');
+  assert.equal(formatPolloStock(17), '17 pollos');
+  assert.equal(formatPolloStock(17.75), '17 pollos y 6 presas');
+  assert.equal(formatPolloStock(16.875), '16 pollos y 7 presas');
+  assert.equal(formatPolloStock(1.125), '1 pollo y 1 presa');
+  assert.equal(formatPolloStock(0.25), '2 presas');
+  assert.equal(formatPolloStock(0), '0 pollos');
+  assert.equal(formatPolloStock(2.3), '2.3');
+});

@@ -459,6 +459,25 @@ export function formatCurrency(amount: number): string {
   }).format(safe);
 }
 
+/** Presas por pollo entero (2 alas, 2 pechugas, 2 piernas, 2 caderas). */
+export const PRESAS_POR_POLLO = 8;
+
+/**
+ * Stock de un pollo principal en pollos enteros y presas sueltas: 16.875 → "16 pollos y 7 presas".
+ * Si la fracción no es un número exacto de presas, muestra el decimal.
+ */
+export function formatPolloStock(stock: number): string {
+  const value = roundChickens(Math.max(0, stock));
+  const whole = Math.floor(value + 1e-9);
+  const presas = Math.round((value - whole) * PRESAS_POR_POLLO);
+  if (Math.abs(presas / PRESAS_POR_POLLO - (value - whole)) > 0.001) return String(value);
+  if (presas === PRESAS_POR_POLLO) return formatPolloStock(whole + 1);
+  const pollos = `${whole} ${whole === 1 ? 'pollo' : 'pollos'}`;
+  if (presas === 0) return pollos;
+  const sueltas = `${presas} ${presas === 1 ? 'presa' : 'presas'}`;
+  return whole === 0 ? sueltas : `${pollos} y ${sueltas}`;
+}
+
 export function formatChickenCount(units: number): string {
   const rounded = roundChickens(units);
   if (rounded === 1) return '1 pollo';

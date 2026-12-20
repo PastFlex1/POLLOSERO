@@ -10,6 +10,7 @@ import {
 import {
   availableUnits,
   formatChickenCount,
+  formatPolloStock,
   getPortionParent,
   formatCurrency,
   validateNewProduct,
@@ -620,6 +621,7 @@ export function MenuManager({
               categories.find((c) => c.id === product.category)?.label ??
               product.category;
             const portionParent = getPortionParent(product, products);
+            const isMainProduct = products.some((p) => getPortionParent(p, products)?.id === product.id);
             const lowStock = !portionParent && product.stock <= product.minStock;
             const isConfirmingDelete = confirmDeleteId === product.id;
             return (
@@ -658,7 +660,11 @@ export function MenuManager({
                     <span className="font-mono tabular-nums">
                       Stock:{' '}
                       <strong className={lowStock ? 'text-[#B91C1C]' : 'text-[#18181B]'}>
-                        {portionParent ? availableUnits(product, products) : product.stock}
+                        {portionParent
+                          ? availableUnits(product, products)
+                          : isMainProduct
+                          ? formatPolloStock(product.stock)
+                          : product.stock}
                       </strong>
                       <span className="text-[#9CA3AF]">
                         {portionParent ? ` (de ${portionParent.name})` : `/${product.minStock}`}
@@ -738,6 +744,7 @@ export function MenuManager({
                   categories.find((c) => c.id === product.category)?.label ??
                   product.category;
                 const portionParent = getPortionParent(product, products);
+                const isMainProduct = products.some((p) => getPortionParent(p, products)?.id === product.id);
                 const lowStock = !portionParent && product.stock <= product.minStock;
                 const isConfirmingDelete = confirmDeleteId === product.id;
                 return (
@@ -775,7 +782,11 @@ export function MenuManager({
                     </td>
                     <td className="py-3 px-4 text-right font-mono tabular-nums text-xs">
                       <span className={lowStock ? 'font-bold text-[#B91C1C]' : 'font-semibold text-[#18181B]'}>
-                        {portionParent ? availableUnits(product, products) : product.stock}
+                        {portionParent
+                          ? availableUnits(product, products)
+                          : isMainProduct
+                          ? formatPolloStock(product.stock)
+                          : product.stock}
                       </span>
                       <span className="text-[#9CA3AF]">
                         {portionParent ? ' disp.' : ` / ${product.minStock}`}
