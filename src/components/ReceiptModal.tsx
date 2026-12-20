@@ -1,4 +1,4 @@
-import { ArrowRight, CheckCircle2, ChefHat, FileCode2, Printer, ReceiptText, X } from 'lucide-react';
+import { ArrowRight, CheckCircle2, ChefHat, Download, FileCode2, Printer, ReceiptText, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Order, SystemConfig } from '../types/pos';
 import {
@@ -8,6 +8,7 @@ import {
   formatServiceLabel,
 } from '../utils/posLogic';
 import { downloadOrderXml, orderHasXml } from '../api/sriXml';
+import { downloadInvoiceRidePdf } from '../utils/ridePdfGenerator';
 import { getTaxRegimeLabel } from '../utils/sriConfigLogic';
 import { SriAccessKeyBarcode } from './SriAccessKeyBarcode';
 
@@ -365,20 +366,30 @@ export function ReceiptModal({
 
         {/* Actions */}
         <div className="px-4 sm:px-5 py-3.5 sm:py-4 bg-[#FAF9F7] border-t border-[#E5E2DC] flex items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-[#18181B] bg-white border border-[#D6D3CD] hover:bg-[#F1EFEA] rounded-lg transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#18181B] bg-white border border-[#D6D3CD] hover:bg-[#F1EFEA] rounded-lg transition-colors cursor-pointer"
             >
               <Printer className="w-4 h-4" />
               <span>{step === 'comanda' ? 'Imprimir Comanda' : 'Imprimir'}</span>
             </button>
+            {step === 'ticket' && order.documentType !== '02' && (
+              <button
+                type="button"
+                onClick={() => downloadInvoiceRidePdf(order, config)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold text-[#C2410C] bg-[#FFF7ED] border border-[#FED7AA] hover:bg-[#FFEDD5] rounded-lg transition-colors cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+                <span>RIDE PDF</span>
+              </button>
+            )}
             {step === 'ticket' && orderHasXml(order) && (
               <button
                 type="button"
                 onClick={() => void downloadOrderXml(order)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold text-[#18181B] bg-white border border-[#D6D3CD] hover:bg-[#F1EFEA] rounded-lg transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold text-[#18181B] bg-white border border-[#D6D3CD] hover:bg-[#F1EFEA] rounded-lg transition-colors cursor-pointer"
               >
                 <FileCode2 className="w-4 h-4" />
                 <span>XML</span>

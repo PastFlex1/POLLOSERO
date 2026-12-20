@@ -1,6 +1,6 @@
 import { Download, FileCode2, FileMinus2, ReceiptText, RefreshCw, Search, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Order, OrderStatus, PaymentMethod } from '../types/pos';
+import { Order, OrderStatus, PaymentMethod, SystemConfig } from '../types/pos';
 import {
   formatChickenCount,
   formatCurrency,
@@ -9,11 +9,13 @@ import {
   ordersToCsv,
 } from '../utils/posLogic';
 import { downloadOrderXml, orderHasXml } from '../api/sriXml';
+import { downloadInvoiceRidePdf } from '../utils/ridePdfGenerator';
 import { CustomDatePicker } from './ui/CustomDatePicker';
 import { CustomSelect } from './ui/CustomSelect';
 
 interface SalesHistoryProps {
   orders: Order[];
+  config?: SystemConfig;
   onViewReceipt: (order: Order) => void;
   onCancelOrder: (orderId: string) => void;
   onCreateCreditNote: (order: Order) => void;
@@ -36,6 +38,7 @@ const STATUS_COLORS: Record<OrderStatus, string> = {
 
 export function SalesHistory({
   orders,
+  config,
   onViewReceipt,
   onCancelOrder,
   onCreateCreditNote,
@@ -302,6 +305,16 @@ export function SalesHistory({
                           <ReceiptText className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>Ticket</span>
                         </button>
+                        {(order.documentType ?? '01') === '01' && (
+                          <button
+                            type="button"
+                            onClick={() => downloadInvoiceRidePdf(order, config)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#C2410C] bg-[#FFF7ED] hover:bg-[#FFEDD5] rounded-md transition-colors cursor-pointer"
+                          >
+                            <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>RIDE</span>
+                          </button>
+                        )}
                         {orderHasXml(order) && (
                           <button
                             type="button"
@@ -484,6 +497,17 @@ export function SalesHistory({
                             <ReceiptText className="w-3.5 h-3.5" aria-hidden="true" />
                             <span>Ticket</span>
                           </button>
+                          {(order.documentType ?? '01') === '01' && (
+                            <button
+                              type="button"
+                              onClick={() => downloadInvoiceRidePdf(order, config)}
+                              title="Descargar RIDE en PDF"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#C2410C] bg-[#FFF7ED] hover:bg-[#FFEDD5] rounded-md transition-colors cursor-pointer"
+                            >
+                              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>RIDE</span>
+                            </button>
+                          )}
                           {orderHasXml(order) && (
                             <button
                               type="button"

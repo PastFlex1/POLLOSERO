@@ -1211,6 +1211,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
         {activeTab === 'historial' && (
           <SalesHistory
             orders={posState.orders}
+            config={posState.config}
             onViewReceipt={(o) => {
               setReceiptInitialStep('ticket');
               setReceiptOrder(o);

@@ -216,8 +216,8 @@ export function CheckoutModal({
             <div className="grid grid-cols-2 gap-2">
               {(
                 [
-                  { id: '01', label: 'Factura Electrónica', sub: 'Estab.-Pto.-9 dígitos' },
-                  { id: '02', label: 'Nota de Venta (RIMPE)', sub: 'Estab.-Pto.-7 dígitos' },
+                  { id: '01', label: 'Factura Electrónica' },
+                  { id: '02', label: 'Nota de Venta' },
                 ] as const
               ).map((doc) => {
                 const active = documentType === doc.id;
@@ -229,14 +229,13 @@ export function CheckoutModal({
                       setDocumentType(doc.id);
                       onDocumentTypeChange?.(doc.id);
                     }}
-                    className={`py-2 px-3 rounded-lg border text-left transition-colors cursor-pointer ${
+                    className={`py-2.5 px-3 rounded-lg border text-center text-xs font-bold transition-colors cursor-pointer ${
                       active
                         ? 'bg-[#FFF3EC] border-[#F26B21] text-[#C2410C]'
                         : 'bg-white border-[#E5E2DC] text-[#57534E] hover:border-[#A8A29E]'
                     }`}
                   >
-                    <span className="block text-xs font-bold">{doc.label}</span>
-                    <span className="block text-[10px] opacity-80">{doc.sub}</span>
+                    {doc.label}
                   </button>
                 );
               })}
