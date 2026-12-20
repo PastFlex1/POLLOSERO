@@ -49,7 +49,8 @@ interface PosTerminalProps {
   pricesIncludeTax?: boolean;
   heldTicketsCount: number;
   pendingKitchenCount: number;
-  onAddProduct: (product: Product) => void;
+  onAddProduct: (product: Product, variant?: string) => void;
+  onUpdateVariant?: (cartItemId: string, variant: string) => void;
   onUpdateQuantity: (cartItemId: string, delta: number) => void;
   onRemoveItem: (cartItemId: string) => void;
   onUpdateItemNote: (cartItemId: string, note: string) => void;
@@ -88,6 +89,7 @@ export function PosTerminal({
   taxRate = 15,
   pricesIncludeTax = true,
   onAddProduct,
+  onUpdateVariant,
   onUpdateQuantity,
   onRemoveItem,
   onClearCart,
@@ -109,6 +111,7 @@ export function PosTerminal({
   const [scanCode, setScanCode] = useState('');
   const [quickSriId, setQuickSriId] = useState('');
   const [quickSriFeedback, setQuickSriFeedback] = useState('');
+  const [variantModalProduct, setVariantModalProduct] = useState<Product | null>(null);
   const [manualCustomerOpen, setManualCustomerOpen] = useState(false);
   const [manualNotice, setManualNotice] = useState('');
   const [manualIdType, setManualIdType] = useState<'cedula' | 'ruc' | 'pasaporte'>('cedula');
@@ -229,18 +232,27 @@ export function PosTerminal({
 
   const exceedsStock = totals.totalChickenUnits > ovenAvailable;
 
+  const handleProductSelect = (product: Product) => {
+    if (!product.available) return;
+    if (product.variants && product.variants.length > 0) {
+      setVariantModalProduct(product);
+      return;
+    }
+    onAddProduct(product);
+  };
+
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = searchQuery.trim();
     if (!trimmed) return;
     const match = findProductByScanCode(products, trimmed);
     if (match) {
-      onAddProduct(match);
+      handleProductSelect(match);
       setSearchQuery('');
       return;
     }
     if (filteredProducts.length === 1 && filteredProducts[0].available) {
-      onAddProduct(filteredProducts[0]);
+      handleProductSelect(filteredProducts[0]);
       setSearchQuery('');
     }
   };
@@ -249,7 +261,7 @@ export function PosTerminal({
     e.preventDefault();
     const match = findProductByScanCode(products, scanCode);
     if (match) {
-      onAddProduct(match);
+      handleProductSelect(match);
       setScanCode('');
       setScanOpen(false);
     } else if (scanCode.trim()) {
@@ -433,7 +445,7 @@ export function PosTerminal({
                   key={product.id}
                   type="button"
                   disabled={isSoldOut}
-                  onClick={() => onAddProduct(product)}
+                  onClick={() => handleProductSelect(product)}
                   aria-label={`Agregar ${product.name} — ${formatCurrency(product.price)}${
                     isSoldOut ? ' (Agotado)' : ''
                   }`}
@@ -475,11 +487,15 @@ export function PosTerminal({
                       <span className="font-mono tabular-nums text-[12px] sm:text-[13px] font-bold text-white">
                         {formatCurrency(product.price)}
                       </span>
-                      {product.chickenUnits > 0 && (
+                      {product.variants && product.variants.length > 0 ? (
+                        <span className="text-[9px] sm:text-[10px] font-semibold text-[#FDBA74] truncate">
+                          {product.variants.length} var.
+                        </span>
+                      ) : product.chickenUnits > 0 ? (
                         <span className="text-[9px] sm:text-[10px] font-medium text-white/80 tabular-nums">
                           {formatChickenCount(product.chickenUnits)}
                         </span>
-                      )}
+                      ) : null}
                     </div>
                   </div>
 
@@ -790,17 +806,50 @@ export function PosTerminal({
               </p>
             </div>
           ) : (
-            cart.map((item, idx) => (
+            cart.map((item, idx) => {
+              const sourceProduct = products.find((p) => p.id === item.productId);
+              const availableVariants = sourceProduct?.variants ?? [];
+              const canCycleVariant =
+                availableVariants.length > 1 && Boolean(onUpdateVariant);
+
+              const handleCycleVariant = () => {
+                if (!canCycleVariant || !onUpdateVariant) return;
+                const currIdx = availableVariants.findIndex(
+                  (v) => v.toLowerCase() === (item.variant || '').toLowerCase()
+                );
+                const nextVariant =
+                  availableVariants[(currIdx + 1) % availableVariants.length];
+                onUpdateVariant(item.cartItemId, nextVariant);
+              };
+
+              return (
               <div
                 key={item.cartItemId}
                 className={`py-2 flex items-center gap-2 ${idx === 0 ? 'bg-[#FFFDFB]' : ''}`}
               >
-                <p
-                  title={item.name}
-                  className="flex-1 min-w-0 text-xs sm:text-[13px] font-semibold text-[#18181B] truncate"
-                >
-                  {item.name}
-                </p>
+                <div className="flex-1 min-w-0 flex items-center gap-1.5">
+                  <p
+                    title={item.variant ? `${item.name} (${item.variant})` : item.name}
+                    className="text-xs sm:text-[13px] font-semibold text-[#18181B] truncate"
+                  >
+                    {item.name}
+                  </p>
+                  {item.variant && (
+                    <button
+                      type="button"
+                      disabled={!canCycleVariant}
+                      onClick={handleCycleVariant}
+                      title={canCycleVariant ? 'Toca para cambiar variante' : item.variant}
+                      className={`shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                        canCycleVariant
+                          ? 'bg-[#FFF3EC] text-[#C2410C] border-[#FED7AA] hover:bg-[#FFEDD5] cursor-pointer'
+                          : 'bg-[#FFF3EC] text-[#C2410C] border-[#FED7AA]'
+                      }`}
+                    >
+                      {item.variant}
+                    </button>
+                  )}
+                </div>
 
                 <div className="flex items-center gap-1 shrink-0">
                   <button
@@ -840,7 +889,8 @@ export function PosTerminal({
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>
-            ))
+              );
+            })
           )}
         </div>
 
@@ -901,6 +951,69 @@ export function PosTerminal({
           </button>
         </div>
       </aside>
+
+      {/* Modal: Elegir variante de plato (ej. Ala y Pechuga / Pierna y Cadera) */}
+      {variantModalProduct && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="variant-modal-title"
+          className="fixed inset-0 z-50 bg-[#18181B]/50 flex items-center justify-center p-4"
+        >
+          <div className="bg-white border border-[#E5E2DC] rounded-2xl w-full max-w-sm overflow-hidden shadow-xl">
+            <div className="px-5 py-3.5 border-b border-[#E5E2DC] flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h2
+                  id="variant-modal-title"
+                  className="text-base font-bold text-[#18181B] truncate"
+                >
+                  {variantModalProduct.name}
+                </h2>
+                <p className="text-xs text-[#57534E]">
+                  Selecciona la variante de presa ·{' '}
+                  <strong className="font-mono text-[#18181B]">
+                    {formatCurrency(variantModalProduct.price)}
+                  </strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setVariantModalProduct(null)}
+                aria-label="Cerrar selección de variante"
+                className="p-1.5 text-[#57534E] hover:text-[#18181B] rounded-lg hover:bg-[#F1EFEA] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-2.5">
+              <div className="grid grid-cols-1 gap-2.5">
+                {(variantModalProduct.variants ?? []).map((variant) => (
+                  <button
+                    key={variant}
+                    type="button"
+                    onClick={() => {
+                      onAddProduct(variantModalProduct, variant);
+                      setVariantModalProduct(null);
+                    }}
+                    className="w-full py-3.5 px-4 rounded-xl border border-[#E5E2DC] bg-[#FAF9F7] hover:bg-[#FFF3EC] hover:border-[#F26B21] text-sm font-bold text-[#18181B] hover:text-[#C2410C] transition-colors text-center cursor-pointer"
+                  >
+                    {variant}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setVariantModalProduct(null)}
+                className="w-full py-2 text-xs font-semibold text-[#57534E] hover:text-[#18181B] cursor-pointer"
+              >
+                Cancelar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal: Registrar cliente manualmente cuando el SRI / Registro Civil no lo encuentra */}
       {manualCustomerOpen && (

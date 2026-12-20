@@ -166,7 +166,10 @@ export function ReceiptModal({
                 <div key={item.cartItemId} className="space-y-0.5">
                   <div className="flex items-baseline gap-2.5 text-sm font-bold text-[#18181B]">
                     <span className="tabular-nums shrink-0">{item.quantity}x</span>
-                    <span>{item.name}</span>
+                    <span>
+                      {item.name}
+                      {item.variant ? ` (${item.variant})` : ''}
+                    </span>
                   </div>
                   {item.note && (
                     <p className="text-xs font-semibold text-[#C2410C] pl-6">
@@ -261,6 +264,7 @@ export function ReceiptModal({
                 <div className="flex justify-between gap-3">
                   <span>
                     {item.quantity}x {item.name}
+                    {item.variant ? ` (${item.variant})` : ''}
                   </span>
                   <span className="tabular-nums shrink-0">
                     {formatCurrency(item.unitPrice * item.quantity)}

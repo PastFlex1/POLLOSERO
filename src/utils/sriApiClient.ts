@@ -102,9 +102,10 @@ export function buildSriLineItems(params: {
     );
     const taxVal = roundMoney((base * taxRate) / 100);
 
+    const itemTitle = item.variant ? `${item.name} - ${item.variant}` : item.name;
     return {
       codigoPrincipal: item.productId || 'ITEM',
-      descripcion: item.note ? `${item.name} (${item.note})` : item.name,
+      descripcion: item.note ? `${itemTitle} (${item.note})` : itemTitle,
       cantidad: qty,
       precioUnitario: unitRounded,
       descuento: recalculatedDiscount,

@@ -13,6 +13,7 @@ import { formatCurrency } from '../utils/posLogic';
 import { validateEcuadorianId } from '../utils/sriConfigLogic';
 import { SriIdLookupButton } from './SriIdLookupButton';
 import { CustomSelect } from './ui/CustomSelect';
+import { TablePagination, usePagination } from './ui/TablePagination';
 
 /* ==================== 1. DEVUELTAS SRI ==================== */
 interface DevueltasSriViewProps {
@@ -287,6 +288,8 @@ export function ClientesView({
     );
   }, [customers, search]);
 
+  const customersPagination = usePagination(filtered, 10, search);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!identification.trim() || !name.trim()) {
@@ -485,7 +488,7 @@ export function ClientesView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#F3F4F6]">
-                {filtered.map((c) => (
+                {customersPagination.pageItems.map((c) => (
                   <tr key={c.id} className="hover:bg-[#F9FAFB]">
                     <td className="py-3 px-4 font-mono text-xs font-semibold text-[#18181B]">
                       {c.identification}
@@ -526,6 +529,15 @@ export function ClientesView({
               </tbody>
             </table>
           </div>
+          <TablePagination
+            page={customersPagination.page}
+            totalPages={customersPagination.totalPages}
+            totalItems={customersPagination.totalItems}
+            startIndex={customersPagination.startIndex}
+            endIndex={customersPagination.endIndex}
+            onPageChange={customersPagination.setPage}
+            itemLabel="clientes"
+          />
         </section>
       </div>
     </main>

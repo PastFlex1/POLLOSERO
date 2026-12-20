@@ -12,6 +12,7 @@ import { downloadOrderXml, orderHasXml } from '../api/sriXml';
 import { downloadInvoiceRidePdf } from '../utils/ridePdfGenerator';
 import { CustomDatePicker } from './ui/CustomDatePicker';
 import { CustomSelect } from './ui/CustomSelect';
+import { TablePagination, usePagination } from './ui/TablePagination';
 
 interface SalesHistoryProps {
   orders: Order[];
@@ -79,6 +80,12 @@ export function SalesHistory({
         .filter((o) => o.status !== 'cancelado')
         .reduce((sum, o) => sum + o.total, 0),
     [filteredOrders]
+  );
+
+  const ordersPagination = usePagination(
+    filteredOrders,
+    10,
+    `${methodFilter}|${statusFilter}|${dateFilter}|${search}`
   );
 
   const handleExportCsv = () => {
@@ -228,7 +235,7 @@ export function SalesHistory({
           <>
             {/* Mobile Card List (< md) */}
             <div className="md:hidden divide-y divide-[#F1EFEA]">
-              {filteredOrders.map((order) => {
+              {ordersPagination.pageItems.map((order) => {
                 const timeStr = new Intl.DateTimeFormat('es-EC', {
                   hour: '2-digit',
                   minute: '2-digit',
@@ -266,7 +273,9 @@ export function SalesHistory({
                         </span>
                       </p>
                       <p className="text-[#57534E] line-clamp-2 mt-0.5">
-                        {order.items.map((i) => `${i.quantity}× ${i.name}`).join(', ')}
+                        {order.items
+                          .map((i) => `${i.quantity}× ${i.name}${i.variant ? ` (${i.variant})` : ''}`)
+                          .join(', ')}
                       </p>
                     </div>
 
@@ -405,7 +414,7 @@ export function SalesHistory({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#F1EFEA] text-sm">
-                  {filteredOrders.map((order) => {
+                  {ordersPagination.pageItems.map((order) => {
                     const timeStr = new Intl.DateTimeFormat('es-EC', {
                       hour: '2-digit',
                       minute: '2-digit',
@@ -443,7 +452,7 @@ export function SalesHistory({
                         <td className="py-3 px-4 max-w-xs">
                           <p className="text-xs text-[#18181B] truncate">
                             {order.items
-                              .map((i) => `${i.quantity}× ${i.name}`)
+                              .map((i) => `${i.quantity}× ${i.name}${i.variant ? ` (${i.variant})` : ''}`)
                               .join(', ')}
                           </p>
                           {order.totalChickenUnits > 0 && (
@@ -585,6 +594,16 @@ export function SalesHistory({
                 </tbody>
               </table>
             </div>
+
+            <TablePagination
+              page={ordersPagination.page}
+              totalPages={ordersPagination.totalPages}
+              totalItems={ordersPagination.totalItems}
+              startIndex={ordersPagination.startIndex}
+              endIndex={ordersPagination.endIndex}
+              onPageChange={ordersPagination.setPage}
+              itemLabel="ventas"
+            />
           </>
         )}
       </div>

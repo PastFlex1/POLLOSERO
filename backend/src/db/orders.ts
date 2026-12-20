@@ -50,6 +50,7 @@ export interface NewOrderItemInput {
   productId: string;
   quantity: number;
   note?: string;
+  variant?: string;
 }
 
 export interface NewOrderInput {
@@ -105,7 +106,16 @@ function parseOrderInput(raw: unknown): NewOrderInput {
     if (it.note !== undefined && it.note !== null && typeof it.note !== 'string') {
       throw new OrderError(400, 'Nota inválida');
     }
-    return { productId: it.productId, quantity: it.quantity, note: typeof it.note === 'string' ? it.note : '' };
+    if (it.variant !== undefined && it.variant !== null && typeof it.variant !== 'string') {
+      throw new OrderError(400, 'Variante inválida');
+    }
+    const cleanVariant = typeof it.variant === 'string' && it.variant.trim() ? it.variant.trim() : undefined;
+    return {
+      productId: it.productId,
+      quantity: it.quantity,
+      note: typeof it.note === 'string' ? it.note : '',
+      ...(cleanVariant ? { variant: cleanVariant } : {}),
+    };
   });
   const discount = discountPercent === undefined || discountPercent === null ? 0 : discountPercent;
   if (!isFiniteNum(discount) || discount < 0 || discount > 100) throw new OrderError(400, 'Descuento inválido');
@@ -270,6 +280,7 @@ export function createOrder(db: DatabaseSync, rawInput: unknown, _user: SessionU
         quantity: it.quantity,
         chickenUnits: p.chickenUnits ?? 0,
         note: it.note ?? '',
+        ...(it.variant ? { variant: it.variant } : {}),
         supportsCutNotes: p.supportsCutNotes,
       };
     });

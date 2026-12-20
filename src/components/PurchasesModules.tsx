@@ -9,6 +9,7 @@ import {
 } from '../utils/posLogic';
 import { CustomSelect } from './ui/CustomSelect';
 import { SriIdLookupButton } from './SriIdLookupButton';
+import { TablePagination, usePagination } from './ui/TablePagination';
 
 /* ==================== 1. REGISTRAR COMPRAS ==================== */
 interface RegistrarComprasViewProps {
@@ -367,6 +368,8 @@ export function HistorialComprasView({
     .filter((p) => p.status === 'registrada')
     .reduce((sum, p) => sum + p.total, 0);
 
+  const purchasesPagination = usePagination(filtered, 10, search);
+
   return (
     <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
@@ -409,7 +412,7 @@ export function HistorialComprasView({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F3F4F6]">
-              {filtered.map((p) => (
+              {purchasesPagination.pageItems.map((p) => (
                 <tr key={p.id} className="hover:bg-[#F9FAFB]">
                   <td className="py-3 px-4 font-mono text-xs font-bold text-[#18181B]">
                     {p.invoiceNumber}
@@ -455,6 +458,15 @@ export function HistorialComprasView({
             </tbody>
           </table>
         </div>
+        <TablePagination
+          page={purchasesPagination.page}
+          totalPages={purchasesPagination.totalPages}
+          totalItems={purchasesPagination.totalItems}
+          startIndex={purchasesPagination.startIndex}
+          endIndex={purchasesPagination.endIndex}
+          onPageChange={purchasesPagination.setPage}
+          itemLabel="compras"
+        />
       </section>
     </main>
   );
@@ -481,6 +493,7 @@ export function ProveedoresView({
   const [address, setAddress] = useState('');
   const [lookupHint, setLookupHint] = useState('');
   const [error, setError] = useState('');
+  const suppliersPagination = usePagination(suppliers, 10);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -670,7 +683,7 @@ export function ProveedoresView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#F3F4F6]">
-                {suppliers.map((s) => (
+                {suppliersPagination.pageItems.map((s) => (
                   <tr key={s.id} className="hover:bg-[#F9FAFB]">
                     <td className="py-3 px-4 font-mono text-xs font-semibold">{s.ruc}</td>
                     <td className="py-3 px-4">
@@ -697,6 +710,15 @@ export function ProveedoresView({
               </tbody>
             </table>
           </div>
+          <TablePagination
+            page={suppliersPagination.page}
+            totalPages={suppliersPagination.totalPages}
+            totalItems={suppliersPagination.totalItems}
+            startIndex={suppliersPagination.startIndex}
+            endIndex={suppliersPagination.endIndex}
+            onPageChange={suppliersPagination.setPage}
+            itemLabel="proveedores"
+          />
         </section>
       </div>
     </main>

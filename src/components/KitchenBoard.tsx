@@ -154,6 +154,11 @@ export function KitchenBoard({
                             </span>
                             <span className="font-medium text-[#18181B]">
                               {item.name}
+                              {item.variant && (
+                                <span className="ml-1.5 inline-block px-1.5 py-0.5 text-[11px] font-bold rounded bg-[#FFF3EC] text-[#C2410C] border border-[#FED7AA]">
+                                  {item.variant}
+                                </span>
+                              )}
                             </span>
                           </div>
                           {item.note && (

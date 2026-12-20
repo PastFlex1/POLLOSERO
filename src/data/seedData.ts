@@ -133,7 +133,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     id: 'prod-cuarto-pollo',
     sku: '107',
     name: 'Cuarto de Pollo',
-    description: 'Pierna y muslo o pechuga con papas y salsa de la casa.',
+    description: 'Ala y pechuga o pierna y cadera con papas y salsa de la casa.',
     category: 'pollos',
     price: 5.25,
     cost: 2.35,
@@ -143,6 +143,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     available: true,
     visualVariant: 'quarter_chicken',
     supportsCutNotes: true,
+    variants: ['Ala y Pechuga', 'Pierna y Cadera'],
   },
   {
     id: 'prod-combo-doble',

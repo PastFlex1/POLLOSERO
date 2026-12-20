@@ -33,7 +33,7 @@ export type StateUpdater = (prev: PosState) => PosState;
 
 export interface NewOrderInput {
   documentType: '01' | '02';
-  items: { productId: string; quantity: number; note?: string }[];
+  items: { productId: string; quantity: number; note?: string; variant?: string }[];
   discountPercent: number;
   serviceType: ServiceType;
   tableNumber?: number;

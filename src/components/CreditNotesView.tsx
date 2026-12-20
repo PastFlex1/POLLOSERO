@@ -14,6 +14,7 @@ import { calculateInvoiceTax, formatCurrency, roundMoney } from '../utils/posLog
 import { creditNoteHasXml, downloadCreditNoteXml } from '../api/sriXml';
 import { formatSriDocumentNumber, getNextSequential } from '../utils/sriConfigLogic';
 import { CustomSelect } from './ui/CustomSelect';
+import { TablePagination, usePagination } from './ui/TablePagination';
 
 interface CreditNotesViewProps {
   orders: Order[];
@@ -180,6 +181,8 @@ export function CreditNotesView({
       })
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }, [creditNotes, search]);
+
+  const notesPagination = usePagination(filteredNotes, 10, search);
 
   return (
     <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-6">
@@ -396,8 +399,9 @@ export function CreditNotesView({
             Aún no se han emitido Notas de Crédito electrónicas.
           </div>
         ) : (
-          <div className="divide-y divide-[#F1EFEA]">
-            {filteredNotes.map((nc) => {
+          <>
+            <div className="divide-y divide-[#F1EFEA]">
+              {notesPagination.pageItems.map((nc) => {
               const xmlAvailable = creditNoteHasXml(nc);
               const isBusy = busyId === nc.id;
               return (
@@ -503,7 +507,17 @@ export function CreditNotesView({
                 </div>
               );
             })}
-          </div>
+            </div>
+            <TablePagination
+              page={notesPagination.page}
+              totalPages={notesPagination.totalPages}
+              totalItems={notesPagination.totalItems}
+              startIndex={notesPagination.startIndex}
+              endIndex={notesPagination.endIndex}
+              onPageChange={notesPagination.setPage}
+              itemLabel="notas de crédito"
+            />
+          </>
         )}
       </div>
     </main>

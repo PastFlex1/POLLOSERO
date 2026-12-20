@@ -320,3 +320,17 @@ test('calculatePurchaseTotals, applyStockAdjustment, and generateSqliteDump', ()
   assert.match(dump, /INSERT OR REPLACE INTO orders/);
   assert.match(dump, /COMMIT;/);
 });
+
+test('addProductToCartTop keeps distinct variants as separate cart items and merges same variant', () => {
+  const cuarto = INITIAL_PRODUCTS.find((p) => p.id === 'prod-cuarto-pollo')!;
+  let cart = addProductToCartTop([], cuarto, 'Ala y Pechuga', () => 'ci-ala');
+  cart = addProductToCartTop(cart, cuarto, 'Pierna y Cadera', () => 'ci-pierna');
+  assert.equal(cart.length, 2);
+  assert.equal(cart[0].variant, 'Pierna y Cadera');
+  assert.equal(cart[1].variant, 'Ala y Pechuga');
+
+  cart = addProductToCartTop(cart, cuarto, 'Ala y Pechuga', () => 'ci-ala-2');
+  assert.equal(cart.length, 2);
+  assert.equal(cart[0].variant, 'Ala y Pechuga');
+  assert.equal(cart[0].quantity, 2);
+});

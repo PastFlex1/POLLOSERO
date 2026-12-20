@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { CategoryItem, KardexEntry, KardexMovementType, Product, Promotion } from '../types/pos';
 import { applyStockAdjustment, formatCurrency, kardexToCsv } from '../utils/posLogic';
 import { CustomSelect } from './ui/CustomSelect';
+import { TablePagination, usePagination } from './ui/TablePagination';
 
 /* ==================== 1. CATEGORÍAS ==================== */
 interface CategoriasViewProps {
@@ -356,6 +357,7 @@ export function AjusteStockView({ products, onAdjustStock }: AjusteStockViewProp
   const [mode, setMode] = useState<'entrada' | 'salida' | 'merma' | 'conteo'>('entrada');
   const [qty, setQty] = useState('5');
   const [reason, setReason] = useState('');
+  const stockPagination = usePagination(products, 10);
 
   const selectedProduct = products.find((p) => p.id === productId);
   const parsedQty = parseFloat(qty);
@@ -485,7 +487,7 @@ export function AjusteStockView({ products, onAdjustStock }: AjusteStockViewProp
           <div className="px-5 py-4 border-b border-[#E5E7EB]">
             <h2 className="text-base font-bold text-[#18181B]">Resumen de existencias</h2>
           </div>
-          <div className="overflow-x-auto max-h-[480px] overflow-y-auto">
+          <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-[#F9FAFB] border-b border-[#E5E7EB] text-[#6B7280]">
@@ -497,7 +499,7 @@ export function AjusteStockView({ products, onAdjustStock }: AjusteStockViewProp
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#F3F4F6]">
-                {products.map((p) => {
+                {stockPagination.pageItems.map((p) => {
                   const low = p.stock <= p.minStock;
                   return (
                     <tr key={p.id} className="hover:bg-[#F9FAFB]">
@@ -520,6 +522,15 @@ export function AjusteStockView({ products, onAdjustStock }: AjusteStockViewProp
               </tbody>
             </table>
           </div>
+          <TablePagination
+            page={stockPagination.page}
+            totalPages={stockPagination.totalPages}
+            totalItems={stockPagination.totalItems}
+            startIndex={stockPagination.startIndex}
+            endIndex={stockPagination.endIndex}
+            onPageChange={stockPagination.setPage}
+            itemLabel="productos"
+          />
         </section>
       </div>
     </main>
@@ -553,6 +564,12 @@ export function KardexView({ entries, products }: KardexViewProps) {
         return matchProd && matchType;
       }),
     [entries, productFilter, typeFilter]
+  );
+
+  const kardexPagination = usePagination(
+    filtered,
+    10,
+    `${productFilter}|${typeFilter}`
   );
 
   const handleExportCsv = () => {
@@ -645,7 +662,7 @@ export function KardexView({ entries, products }: KardexViewProps) {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F3F4F6]">
-              {filtered.map((k) => (
+              {kardexPagination.pageItems.map((k) => (
                 <tr key={k.id} className="hover:bg-[#F9FAFB]">
                   <td className="py-2.5 px-4 font-mono text-[#6B7280] whitespace-nowrap">
                     {new Intl.DateTimeFormat('es-EC', {
@@ -678,6 +695,15 @@ export function KardexView({ entries, products }: KardexViewProps) {
             </tbody>
           </table>
         </div>
+        <TablePagination
+          page={kardexPagination.page}
+          totalPages={kardexPagination.totalPages}
+          totalItems={kardexPagination.totalItems}
+          startIndex={kardexPagination.startIndex}
+          endIndex={kardexPagination.endIndex}
+          onPageChange={kardexPagination.setPage}
+          itemLabel="movimientos"
+        />
       </section>
     </main>
   );

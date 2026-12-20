@@ -354,6 +354,24 @@ test('nota de crédito: contador 04 propio, referencia la venta y la marca', () 
   assert.equal(ord.creditNoteNumber, nc.creditNoteNumber);
 });
 
+test('createOrder guarda variantes de producto (Ala y Pechuga / Pierna y Cadera) en order items', () => {
+  const db = memDb();
+  const o = createOrder(
+    db,
+    baseInput({
+      items: [
+        { productId: 'p1', quantity: 1, variant: 'Ala y Pechuga' },
+        { productId: 'p1', quantity: 2, variant: 'Pierna y Cadera' },
+      ],
+    }),
+    ADMIN
+  );
+  assert.equal(o.items.length, 2);
+  assert.equal(o.items[0].variant, 'Ala y Pechuga');
+  assert.equal(o.items[1].variant, 'Pierna y Cadera');
+  assert.equal(o.total, 30);
+});
+
 test('nota de crédito parcial recalcula con descuento y tarifa de la venta', () => {
   const db = memDb();
   const o = createOrder(db, baseInput({ discountPercent: 10, items: [{ productId: 'p1', quantity: 2 }, { productId: 'p2', quantity: 4 }] }), ADMIN);

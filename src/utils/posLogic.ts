@@ -610,13 +610,26 @@ export function findProductByScanCode(
 export function addProductToCartTop(
   cart: CartItem[],
   product: Product,
-  idFactory: () => string = () =>
-    `ci-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+  variantOrIdFactory?: string | (() => string),
+  maybeIdFactory?: () => string
 ): CartItem[] {
   if (!product.available) return cart;
 
+  const selectedVariant =
+    typeof variantOrIdFactory === 'string' && variantOrIdFactory.trim()
+      ? variantOrIdFactory.trim()
+      : undefined;
+  const idFactory: () => string =
+    typeof variantOrIdFactory === 'function'
+      ? variantOrIdFactory
+      : maybeIdFactory ??
+        (() => `ci-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
+
   const existingIndex = cart.findIndex(
-    (item) => item.productId === product.id && item.note === ''
+    (item) =>
+      item.productId === product.id &&
+      (item.variant || undefined) === selectedVariant &&
+      item.note === ''
   );
 
   if (existingIndex >= 0) {
@@ -634,6 +647,7 @@ export function addProductToCartTop(
       quantity: 1,
       chickenUnits: product.chickenUnits,
       note: '',
+      ...(selectedVariant ? { variant: selectedVariant } : {}),
       supportsCutNotes: product.supportsCutNotes,
     },
     ...cart,

@@ -15,6 +15,7 @@ import {
   formatCurrency,
 } from '../utils/posLogic';
 import { CloseShiftPayload } from './CajaTurnosView';
+import { TablePagination, usePagination } from './ui/TablePagination';
 
 interface ShiftCloseModalProps {
   open: boolean;
@@ -60,6 +61,7 @@ export function ShiftCloseModal({
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
   const [savedNotice, setSavedNotice] = useState(false);
+  const closuresPagination = usePagination(shiftClosures, 10);
 
   useEffect(() => {
     if (open) {
@@ -421,7 +423,7 @@ export function ShiftCloseModal({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#F1EFEA]">
-                    {shiftClosures.map((sc) => {
+                    {closuresPagination.pageItems.map((sc) => {
                       const d = sc.totalDiscrepancy ?? sc.difference;
                       return (
                         <tr key={sc.id}>
@@ -458,6 +460,15 @@ export function ShiftCloseModal({
                     })}
                   </tbody>
                 </table>
+                <TablePagination
+                  page={closuresPagination.page}
+                  totalPages={closuresPagination.totalPages}
+                  totalItems={closuresPagination.totalItems}
+                  startIndex={closuresPagination.startIndex}
+                  endIndex={closuresPagination.endIndex}
+                  onPageChange={closuresPagination.setPage}
+                  itemLabel="cortes"
+                />
               </div>
             </div>
           )}

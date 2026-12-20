@@ -18,6 +18,11 @@ export type VisualVariant =
   | 'tortillas'
   | 'salsa';
 
+export const STANDARD_CHICKEN_VARIANTS = [
+  'Ala y Pechuga',
+  'Pierna y Cadera',
+] as const;
+
 export interface Product {
   id: string;
   sku: string;
@@ -34,6 +39,8 @@ export interface Product {
   imageUrl?: string;
   visualVariant?: VisualVariant;
   supportsCutNotes?: boolean;
+  /** Variantes elegibles en POS al agregar este plato (ej. ['Ala y Pechuga', 'Pierna y Cadera']) */
+  variants?: string[];
 }
 
 export interface CartItem {
@@ -44,6 +51,7 @@ export interface CartItem {
   quantity: number;
   chickenUnits: number;
   note: string;
+  variant?: string;
   supportsCutNotes?: boolean;
 }
 

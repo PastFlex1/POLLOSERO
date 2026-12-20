@@ -42,6 +42,7 @@ import {
 } from '../utils/cashShift';
 import { formatChickenCount, formatCurrency } from '../utils/posLogic';
 import { CashClosingTicketModal } from './CashClosingTicketModal';
+import { TablePagination, usePagination } from './ui/TablePagination';
 
 export interface CloseShiftPayload {
   countedCash: number;
@@ -180,6 +181,9 @@ export function CajaTurnosView({
     }
     return shiftTransactions;
   }, [shiftTransactions, txFilter]);
+
+  const txPagination = usePagination(visibleTx, 10, txFilter);
+  const closuresPagination = usePagination(shiftClosures, 10);
 
   const setDenom = (key: string, qty: number) =>
     setDenoms((prev) => ({ ...prev, [key]: Math.max(0, Math.floor(qty) || 0) }));
@@ -682,7 +686,7 @@ export function CajaTurnosView({
                 </div>
               </div>
 
-              <div className="border border-[#E5E7EB] rounded-xl overflow-hidden max-h-72 overflow-y-auto">
+              <div className="border border-[#E5E7EB] rounded-xl overflow-hidden">
                 {/* Mobile cards (< sm) */}
                 <div className="sm:hidden divide-y divide-[#F3F4F6]">
                   {visibleTx.length === 0 ? (
@@ -690,7 +694,7 @@ export function CajaTurnosView({
                       Sin movimientos en este turno.
                     </p>
                   ) : (
-                    visibleTx.map((t) => {
+                    txPagination.pageItems.map((t) => {
                       const isManual =
                         t.kind === 'ingreso' ||
                         t.kind === 'retiro' ||
@@ -763,7 +767,7 @@ export function CajaTurnosView({
                           </td>
                         </tr>
                       ) : (
-                        visibleTx.map((t) => {
+                        txPagination.pageItems.map((t) => {
                           const isManual =
                             t.kind === 'ingreso' ||
                             t.kind === 'retiro' ||
@@ -816,6 +820,16 @@ export function CajaTurnosView({
                     </tbody>
                   </table>
                 </div>
+
+                <TablePagination
+                  page={txPagination.page}
+                  totalPages={txPagination.totalPages}
+                  totalItems={txPagination.totalItems}
+                  startIndex={txPagination.startIndex}
+                  endIndex={txPagination.endIndex}
+                  onPageChange={txPagination.setPage}
+                  itemLabel="movimientos"
+                />
               </div>
 
               {/* Registrar movimiento manual */}
@@ -1316,7 +1330,7 @@ export function CajaTurnosView({
           <>
             {/* Mobile cards (< md) */}
             <div className="md:hidden divide-y divide-[#F3F4F6]">
-              {shiftClosures.map((sc) => {
+              {closuresPagination.pageItems.map((sc) => {
                 const d = sc.totalDiscrepancy ?? sc.difference;
                 return (
                   <div key={`m-sc-${sc.id}`} className="p-4 space-y-2.5 text-xs">
@@ -1410,7 +1424,7 @@ export function CajaTurnosView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#F3F4F6]">
-                  {shiftClosures.map((sc) => {
+                  {closuresPagination.pageItems.map((sc) => {
                     const d = sc.totalDiscrepancy ?? sc.difference;
                     return (
                       <tr key={sc.id} className="hover:bg-[#F9FAFB]">
@@ -1480,6 +1494,16 @@ export function CajaTurnosView({
                 </tbody>
               </table>
             </div>
+
+            <TablePagination
+              page={closuresPagination.page}
+              totalPages={closuresPagination.totalPages}
+              totalItems={closuresPagination.totalItems}
+              startIndex={closuresPagination.startIndex}
+              endIndex={closuresPagination.endIndex}
+              onPageChange={closuresPagination.setPage}
+              itemLabel="cierres"
+            />
           </>
         )}
       </section>

@@ -238,9 +238,17 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
   };
 
   // Cart Handlers
-  const handleAddProductToCart = (product: Product) => {
+  const handleAddProductToCart = (product: Product, variant?: string) => {
     if (!product.available) return;
-    setCart((prev) => addProductToCartTop(prev, product));
+    setCart((prev) => addProductToCartTop(prev, product, variant));
+  };
+
+  const handleUpdateCartVariant = (cartItemId: string, variant: string) => {
+    setCart((prev) =>
+      prev.map((item) =>
+        item.cartItemId === cartItemId ? { ...item, variant } : item
+      )
+    );
   };
 
   const handleUpdateCartQuantity = (cartItemId: string, delta: number) => {
@@ -388,7 +396,12 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
       // Folio, secuencial SRI, clave de acceso, totales, stock, kardex y horno los calcula el servidor.
       newOrder = await server.createOrder({
         documentType,
-        items: cart.map((ci) => ({ productId: ci.productId, quantity: ci.quantity, note: ci.note })),
+        items: cart.map((ci) => ({
+          productId: ci.productId,
+          quantity: ci.quantity,
+          note: ci.note,
+          ...(ci.variant ? { variant: ci.variant } : {}),
+        })),
         discountPercent,
         serviceType,
         tableNumber: serviceType === 'mesa' ? tableNumber : undefined,
@@ -850,23 +863,31 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
     showToast(`Se cargaron +${quantity} pollos al inventario del horno.`);
   };
 
-  const handleToggleProductAvailability = (productId: string) => {
+  const handleUpdateProduct = (
+    productId: string,
+    updates: Omit<Product, 'id' | 'sku'>
+  ) => {
     setPosState((prev) => ({
       ...prev,
       products: prev.products.map((p) =>
-        p.id === productId ? { ...p, available: !p.available } : p
+        p.id === productId ? { ...p, ...updates } : p
       ),
     }));
+    showToast(`"${updates.name}" actualizado en el inventario.`);
   };
 
-  const handleUpdateProductPrice = (productId: string, newPrice: number) => {
+  const handleDeleteProduct = (productId: string) => {
+    const target = posState.products.find((p) => p.id === productId);
     setPosState((prev) => ({
       ...prev,
-      products: prev.products.map((p) =>
-        p.id === productId ? { ...p, price: roundMoney(newPrice) } : p
-      ),
+      products: prev.products.filter((p) => p.id !== productId),
     }));
-    showToast('Precio actualizado en el catálogo.');
+    setCart((prev) => prev.filter((item) => item.productId !== productId));
+    showToast(
+      target
+        ? `"${target.name}" eliminado del inventario.`
+        : 'Producto eliminado del inventario.'
+    );
   };
 
   const handleAddNewProduct = (
@@ -1175,6 +1196,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
             heldTicketsCount={posState.heldTickets.length}
             pendingKitchenCount={pendingKitchenCount}
             onAddProduct={handleAddProductToCart}
+            onUpdateVariant={handleUpdateCartVariant}
             onUpdateQuantity={handleUpdateCartQuantity}
             onRemoveItem={handleRemoveCartItem}
             onUpdateItemNote={handleUpdateCartNote}
@@ -1312,9 +1334,9 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
             ovenCookedToday={posState.ovenCookedToday}
             ovenBatches={posState.ovenBatches}
             onAddOvenBatch={handleAddOvenBatch}
-            onToggleAvailability={handleToggleProductAvailability}
-            onUpdatePrice={handleUpdateProductPrice}
             onAddProduct={handleAddNewProduct}
+            onUpdateProduct={handleUpdateProduct}
+            onDeleteProduct={handleDeleteProduct}
           />
         )}
 

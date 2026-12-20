@@ -344,7 +344,8 @@ export function buildInvoiceRidePdfDoc(
     const netLine = roundMoney(grossLine - discLine);
 
     const codeStr = String(item.productId || 'ITEM').slice(0, 10);
-    const descLines = doc.splitTextToSize(item.name, cols[3].w - 3);
+    const descLabel = item.variant ? `${item.name} (${item.variant})` : item.name;
+    const descLines = doc.splitTextToSize(descLabel, cols[3].w - 3);
     const noteLines = item.note ? doc.splitTextToSize(item.note, cols[4].w - 3) : [];
     const maxLines = Math.max(1, descLines.length, noteLines.length);
     const rowH = Math.max(9.5, maxLines * 3.6 + 3.5);
