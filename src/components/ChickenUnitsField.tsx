@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { Product } from '../types/pos';
 import { CustomSelect } from './ui/CustomSelect';
 
 /** Fracciones de pollo entero que un producto descuenta del horno. */
@@ -79,5 +80,75 @@ export function ChickenUnitsField({ id, value, onChange }: ChickenUnitsFieldProp
         />
       )}
     </div>
+  );
+}
+
+interface PortionFieldsProps {
+  idPrefix: string;
+  products: Product[];
+  /** Producto que se está editando (no puede ser porción de sí mismo). */
+  selfId?: string;
+  portionOfId: string;
+  onPortionOfIdChange: (id: string) => void;
+  units: string;
+  onUnitsChange: (value: string) => void;
+}
+
+/** "Porción de": el producto descuenta una fracción del stock de su producto principal. */
+export function PortionFields({
+  idPrefix,
+  products,
+  selfId,
+  portionOfId,
+  onPortionOfIdChange,
+  units,
+  onUnitsChange,
+}: PortionFieldsProps) {
+  const isParentOfOthers = !!selfId && products.some((p) => p.portionOfId === selfId);
+  const parentOptions = products.filter((p) => p.id !== selfId && !p.portionOfId);
+  const parent = products.find((p) => p.id === portionOfId);
+
+  return (
+    <>
+      <div>
+        <label
+          htmlFor={`${idPrefix}-portion-of`}
+          className="block text-xs font-semibold text-[#57534E] mb-1"
+        >
+          Descuenta stock de
+        </label>
+        {isParentOfOthers ? (
+          <p className="text-xs text-[#57534E] bg-[#FAF9F7] border border-[#E5E2DC] rounded-lg px-3 py-2">
+            Es un producto principal: otras porciones descuentan de su stock.
+          </p>
+        ) : (
+          <CustomSelect
+            id={`${idPrefix}-portion-of`}
+            searchable
+            value={portionOfId}
+            onChange={onPortionOfIdChange}
+            options={[
+              { value: '', label: 'Su propio stock' },
+              ...parentOptions.map((p) => ({
+                value: p.id,
+                label: p.name,
+                badge: `stock ${p.stock}`,
+              })),
+            ]}
+          />
+        )}
+      </div>
+      {portionOfId && !isParentOfOthers && (
+        <div>
+          <label
+            htmlFor={`${idPrefix}-chickens`}
+            className="block text-xs font-semibold text-[#57534E] mb-1"
+          >
+            Cuánto de {parent?.name ?? 'el principal'} consume
+          </label>
+          <ChickenUnitsField id={`${idPrefix}-chickens`} value={units} onChange={onUnitsChange} />
+        </div>
+      )}
+    </>
   );
 }

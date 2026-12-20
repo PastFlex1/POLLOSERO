@@ -1399,7 +1399,6 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
         customerName={customerName}
         deliveryAddress={deliveryAddress}
         discountPercent={discountPercent}
-        availableChickens={posState.ovenAvailable}
         taxRate={activeTaxRate}
         pricesIncludeTax={pricesIncludeTax}
         defaultDocumentType={documentType}

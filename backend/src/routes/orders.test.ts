@@ -108,7 +108,7 @@ test('createOrder recalcula totales con el precio del servidor e impuesto por de
   assert.equal(o.customerIdentification, '9999999999999');
 });
 
-test('createOrder descuenta stock (sube rev de products), escribe kardex, items y horno', () => {
+test('createOrder descuenta stock (sube rev de products), escribe kardex e items; no toca el horno', () => {
   const db = memDb();
   const revBefore = getDoc(db, 'products').rev;
   const o = createOrder(db, baseInput({ items: [{ productId: 'p1', quantity: 2 }, { productId: 'p2', quantity: 1 }] }), ADMIN);
@@ -132,16 +132,54 @@ test('createOrder descuenta stock (sube rev de products), escribe kardex, items 
   assert.deepEqual(JSON.parse(row.json), o);
   assert.equal(row.status, 'preparando');
   assert.ok(row.change_seq > 0);
-  const oven = getDoc(db, 'oven');
-  assert.equal(oven.rev, 1);
-  assert.deepEqual(oven.value, { ovenAvailable: 0, ovenCookedToday: 0, ovenBatches: [] });
+  assert.deepEqual(o.stockMovements, [{ productId: 'p1', quantity: 2 }, { productId: 'p2', quantity: 1 }]);
+  assert.equal(getDoc(db, 'oven').rev, 0);
 });
 
-test('createOrder descuenta pollos del horno existente', () => {
+test('createOrder no descuenta el horno', () => {
   const db = memDb();
   putDoc(db, 'oven', { ovenAvailable: 10, ovenCookedToday: 12, ovenBatches: [{ id: 'b' }] }, 0);
   createOrder(db, baseInput({ items: [{ productId: 'p1', quantity: 3 }] }), ADMIN);
-  assert.deepEqual(getDoc(db, 'oven').value, { ovenAvailable: 7, ovenCookedToday: 12, ovenBatches: [{ id: 'b' }] });
+  assert.deepEqual(getDoc(db, 'oven').value, { ovenAvailable: 10, ovenCookedToday: 12, ovenBatches: [{ id: 'b' }] });
+});
+
+const PORTION_PRODUCTS = () => [
+  product('pollo', { name: 'Pollo Entero', stock: 3 }),
+  product('medio', { name: 'Medio Pollo', stock: 99, chickenUnits: 0.5, portionOfId: 'pollo' }),
+  product('presa', { name: 'Presa', stock: 99, chickenUnits: 0.125, portionOfId: 'pollo' }),
+  product('papas', { name: 'Papas', stock: 10, chickenUnits: 0 }),
+];
+
+test('porciones descuentan su fracción del pollo principal, no su propio stock', () => {
+  const db = memDb({ products: PORTION_PRODUCTS() });
+  const o = createOrder(db, baseInput({ items: [
+    { productId: 'medio', quantity: 2 },
+    { productId: 'presa', quantity: 3 },
+    { productId: 'pollo', quantity: 1 },
+    { productId: 'papas', quantity: 1 },
+  ] }), ADMIN);
+  const prods = getDoc(db, 'products').value as any[];
+  const stock = (id: string) => prods.find((p) => p.id === id).stock;
+  assert.equal(stock('pollo'), 0.625); // 3 - (2×½ + 3×⅛ + 1)
+  assert.equal(stock('medio'), 99);
+  assert.equal(stock('presa'), 99);
+  assert.equal(stock('papas'), 9);
+  assert.deepEqual(o.stockMovements, [{ productId: 'pollo', quantity: 2.375 }, { productId: 'papas', quantity: 1 }]);
+  const k = JSON.parse((db.prepare("SELECT json FROM kardex WHERE product_id = 'pollo'").get() as any).json);
+  assert.equal(k.qtyOut, 2.375);
+  assert.equal(k.newStock, 0.625);
+});
+
+test('anular una venta de porciones devuelve el stock al pollo principal y no toca el horno', async () => {
+  const { patchOrder } = await import('../db/orders.ts');
+  const db = memDb({ products: PORTION_PRODUCTS() });
+  putDoc(db, 'oven', { ovenAvailable: 5, ovenCookedToday: 5, ovenBatches: [] }, 0);
+  const o = createOrder(db, baseInput({ items: [{ productId: 'medio', quantity: 3 }] }), ADMIN);
+  patchOrder(db, o.id, { status: 'cancelado' }, true);
+  const prods = getDoc(db, 'products').value as any[];
+  assert.equal(prods.find((p) => p.id === 'pollo').stock, 3);
+  assert.equal(prods.find((p) => p.id === 'medio').stock, 99);
+  assert.equal((getDoc(db, 'oven').value as any).ovenAvailable, 5);
 });
 
 test('stock menor que la cantidad: la venta pasa, stock 0 y kardex qtyOut = cantidad', () => {

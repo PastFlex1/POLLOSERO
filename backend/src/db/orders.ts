@@ -19,6 +19,7 @@ import {
   calculateCartTotals,
   calculateChange,
   calculateInvoiceTax,
+  computeStockMovements,
   formatSriInvoiceNumber,
   generateSriAccessKey,
   roundChickens,
@@ -360,12 +361,15 @@ export function createOrder(db: DatabaseSync, rawInput: unknown, _user: SessionU
     });
 
     // Stock + kardex (stock nunca baja de 0; el kardex registra lo vendido).
+    // Las porciones (medio pollo, presa…) descuentan su fracción del producto principal.
     const reference = `${input.documentType === '02' ? 'NV' : 'FACT'} ${invoiceNumber}`;
+    const movements = computeStockMovements(cart, products);
+    order.stockMovements = movements;
     const kardex: KardexEntry[] = [];
     const updatedProducts = products.map((prod) => {
-      const soldQty = cart.filter((ci) => ci.productId === prod.id).reduce((s, ci) => s + ci.quantity, 0);
+      const soldQty = movements.find((m) => m.productId === prod.id)?.quantity ?? 0;
       if (soldQty <= 0) return prod;
-      const newStock = roundMoney(Math.max(0, prod.stock - soldQty));
+      const newStock = roundChickens(Math.max(0, prod.stock - soldQty));
       kardex.push({
         id: `kdx-${randomUUID()}`,
         createdAt: nowIso,
@@ -384,16 +388,7 @@ export function createOrder(db: DatabaseSync, rawInput: unknown, _user: SessionU
       return { ...prod, stock: newStock };
     });
     putDoc(db, 'products', updatedProducts, productsDoc.rev);
-
-    // Horno: descuenta pollos (si no existe el documento, se crea en ceros).
-    const ovenDoc = getDoc(db, 'oven');
-    const ovenPrev: OvenDoc = isObj(ovenDoc.value)
-      ? (ovenDoc.value as OvenDoc)
-      : { ovenAvailable: 0, ovenCookedToday: 0, ovenBatches: [] };
-    const ovenAvailable = roundChickens(Math.max(0, (Number(ovenPrev.ovenAvailable) || 0) - totals.totalChickenUnits));
-    if (ovenDoc.rev === 0 || ovenAvailable !== ovenPrev.ovenAvailable) {
-      putDoc(db, 'oven', { ...ovenPrev, ovenAvailable }, ovenDoc.rev);
-    }
+    // El horno ya no se descuenta al vender: el stock del producto principal es la fuente de verdad.
 
     const changeSeq = nextCounter(db, 'change_seq');
     db.prepare(
@@ -560,11 +555,16 @@ function restoreForCancel(db: DatabaseSync, order: Order, nowIso: string): void 
   const products: Product[] = Array.isArray(productsDoc.value) ? (productsDoc.value as Product[]) : [];
   const kardex: KardexEntry[] = [];
   let touched = false;
+  // Ventas nuevas guardan lo que descontaron; las anteriores descontaban por producto y del horno.
+  const legacy = !Array.isArray(order.stockMovements);
+  const movements = legacy
+    ? order.items.map((i) => ({ productId: i.productId, quantity: i.quantity }))
+    : order.stockMovements!;
   const updated = products.map((prod) => {
-    const qty = order.items.filter((i) => i.productId === prod.id).reduce((s, i) => s + i.quantity, 0);
+    const qty = roundChickens(movements.filter((m) => m.productId === prod.id).reduce((s, m) => s + m.quantity, 0));
     if (qty <= 0) return prod;
     touched = true;
-    const restored = roundMoney(prod.stock + qty);
+    const restored = roundChickens(prod.stock + qty);
     kardex.push({
       id: `kdx-void-${randomUUID()}`,
       createdAt: nowIso,
@@ -584,7 +584,7 @@ function restoreForCancel(db: DatabaseSync, order: Order, nowIso: string): void 
   });
   if (touched) putDoc(db, 'products', updated, productsDoc.rev);
 
-  const chickens = Number(order.totalChickenUnits) || 0;
+  const chickens = legacy ? Number(order.totalChickenUnits) || 0 : 0;
   if (chickens > 0) {
     const ovenDoc = getDoc(db, 'oven');
     const ovenPrev: OvenDoc = isObj(ovenDoc.value)

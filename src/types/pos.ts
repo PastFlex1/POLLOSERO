@@ -33,8 +33,13 @@ export interface Product {
   cost: number;
   stock: number;
   minStock: number;
-  /** Fraction of a whole rotisserie chicken deducted from oven stock (0, 0.25, 0.5, 1, 2) */
+  /**
+   * Fracción del producto principal que consume cada unidad vendida (⅛, ¼, ½, 1, 2…).
+   * Solo se usa cuando `portionOfId` apunta a un producto principal.
+   */
   chickenUnits: number;
+  /** Producto principal (ej. Pollo Entero) del que esta porción descuenta su stock. */
+  portionOfId?: string;
   available: boolean;
   imageUrl?: string;
   visualVariant?: VisualVariant;
@@ -53,6 +58,11 @@ export interface CartItem {
   note: string;
   variant?: string;
   supportsCutNotes?: boolean;
+}
+
+export interface StockMovement {
+  productId: string;
+  quantity: number;
 }
 
 export type ServiceType = 'para_llevar' | 'mesa' | 'domicilio';
@@ -98,6 +108,8 @@ export interface Order {
   taxAmount: number;
   total: number;
   totalChickenUnits: number;
+  /** Stock descontado por producto al vender (las porciones descuentan del principal). Se devuelve igual al anular. */
+  stockMovements?: StockMovement[];
   paymentMethod: PaymentMethod;
   paymentBank?: string;
   paymentReference?: string;

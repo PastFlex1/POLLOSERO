@@ -9,6 +9,7 @@ import {
   PurchaseItem,
   ServiceType,
   SriDocumentCode,
+  StockMovement,
 } from '../types/pos';
 
 export interface CartTotals {
@@ -22,6 +23,49 @@ export interface CartTotals {
 /** Pollos del horno: 3 decimales para que ⅛ (0,125) no se redondee a 0,13. */
 export function roundChickens(value: number): number {
   return Math.round((value + Number.EPSILON) * 1000) / 1000;
+}
+
+/**
+ * Producto principal del que descuenta una porción, o undefined si el producto lleva su propio stock.
+ * Un solo nivel: el principal no puede ser a su vez porción de otro.
+ */
+export function getPortionParent(
+  product: Pick<Product, 'id' | 'portionOfId' | 'chickenUnits'>,
+  products: Product[]
+): Product | undefined {
+  if (!product.portionOfId || product.portionOfId === product.id) return undefined;
+  if (!(product.chickenUnits > 0)) return undefined;
+  const parent = products.find((p) => p.id === product.portionOfId);
+  if (!parent || parent.portionOfId) return undefined;
+  return parent;
+}
+
+/** Cuánto stock descuenta cada producto al vender estas líneas (porciones → su principal). */
+export function computeStockMovements(
+  items: { productId: string; quantity: number }[],
+  products: Product[]
+): StockMovement[] {
+  const byId = new Map(products.map((p) => [p.id, p]));
+  const totals = new Map<string, number>();
+  for (const item of items) {
+    const product = byId.get(item.productId);
+    if (!product || !(item.quantity > 0)) continue;
+    const parent = getPortionParent(product, products);
+    const targetId = parent ? parent.id : product.id;
+    const qty = parent ? item.quantity * product.chickenUnits : item.quantity;
+    totals.set(targetId, (totals.get(targetId) ?? 0) + qty);
+  }
+  return [...totals.entries()].map(([productId, quantity]) => ({
+    productId,
+    quantity: roundChickens(quantity),
+  }));
+}
+
+/** Unidades vendibles: para una porción, cuántas salen del stock de su principal. */
+export function availableUnits(product: Product, products: Product[]): number {
+  const parent = getPortionParent(product, products);
+  if (!parent) return product.stock;
+  return Math.floor(roundChickens(Math.max(0, parent.stock) / product.chickenUnits));
 }
 
 export function roundMoney(value: number): number {
@@ -177,7 +221,6 @@ export interface CheckoutInput {
   paymentReference?: string;
   cashReceived: number;
   discountPercent: number;
-  availableChickens: number;
 }
 
 export interface ValidationResult {
@@ -192,15 +235,8 @@ export function validateCheckout(input: CheckoutInput): ValidationResult {
     errors.push('Agrega al menos un producto al pedido antes de cobrar.');
   }
 
+  // El stock (incluido el del pollo principal) no bloquea el cobro: se vende y queda en 0, como antes.
   const totals = calculateCartTotals(input.items, input.discountPercent);
-
-  if (totals.totalChickenUnits > input.availableChickens) {
-    errors.push(
-      `No hay suficientes pollos en horno (requiere ${formatChickenCount(
-        totals.totalChickenUnits
-      )}, disponibles: ${formatChickenCount(input.availableChickens)}).`
-    );
-  }
 
   if (input.serviceType === 'mesa') {
     if (!input.tableNumber || input.tableNumber < 1) {

@@ -22,7 +22,6 @@ interface CheckoutModalProps {
   customerName: string;
   deliveryAddress: string;
   discountPercent: number;
-  availableChickens: number;
   taxRate?: number;
   pricesIncludeTax?: boolean;
   defaultDocumentType?: '01' | '02';
@@ -56,7 +55,6 @@ export function CheckoutModal({
   customerName,
   deliveryAddress,
   discountPercent,
-  availableChickens,
   taxRate = 15,
   pricesIncludeTax = true,
   defaultDocumentType = '01',
@@ -125,7 +123,6 @@ export function CheckoutModal({
         paymentMethod === 'transferencia' ? paymentReference : paymentReference || undefined,
       cashReceived: parsedCash,
       discountPercent,
-      availableChickens,
     });
 
     if (!validation.valid) {

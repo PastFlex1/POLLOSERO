@@ -73,11 +73,10 @@ test('validateCheckout enforces delivery info, stock availability, and sufficien
     paymentMethod: 'efectivo',
     cashReceived: 10,
     discountPercent: 0,
-    availableChickens: 1,
   });
 
   assert.equal(invalidDelivery.valid, false);
-  assert.equal(invalidDelivery.errors.length, 4);
+  assert.equal(invalidDelivery.errors.length, 3);
 
   const validPickup = validateCheckout({
     items: sampleCart,
@@ -87,7 +86,6 @@ test('validateCheckout enforces delivery info, stock availability, and sufficien
     paymentMethod: 'efectivo',
     cashReceived: 40,
     discountPercent: 0,
-    availableChickens: 5,
   });
 
   assert.equal(validPickup.valid, true);
@@ -101,7 +99,6 @@ test('validateCheckout enforces delivery info, stock availability, and sufficien
     paymentMethod: 'transferencia',
     cashReceived: 0,
     discountPercent: 0,
-    availableChickens: 5,
   });
   assert.equal(missingTransferDetails.valid, false);
   assert.equal(missingTransferDetails.errors.length, 2);
@@ -116,7 +113,6 @@ test('validateCheckout enforces delivery info, stock availability, and sufficien
     paymentReference: 'TRF-90281',
     cashReceived: 0,
     discountPercent: 0,
-    availableChickens: 5,
   });
   assert.equal(validTransfer.valid, true);
 });
@@ -347,4 +343,33 @@ test('fracciones de pollo: presas de 1/8 no se redondean a 0.13', async () => {
   assert.equal(formatChickenCount(0.75), '¾ pollo');
   assert.equal(formatChickenCount(1.5), '1.5 pollos');
   assert.equal(formatChickenCount(0.375), '0.375 pollos');
+});
+
+test('porciones: descuentan del principal y muestran cuántas quedan', async () => {
+  const { computeStockMovements, availableUnits, getPortionParent } = await import('./posLogic');
+  const base = INITIAL_PRODUCTS[0];
+  const pollo = { ...base, id: 'pollo', stock: 3, portionOfId: undefined };
+  const medio = { ...base, id: 'medio', stock: 50, chickenUnits: 0.5, portionOfId: 'pollo' };
+  const presa = { ...base, id: 'presa', stock: 50, chickenUnits: 0.125, portionOfId: 'pollo' };
+  const huerfana = { ...base, id: 'huerfana', stock: 7, chickenUnits: 0.5, portionOfId: 'no-existe' };
+  const products = [pollo, medio, presa, huerfana];
+  assert.deepEqual(
+    computeStockMovements(
+      [
+        { productId: 'medio', quantity: 1 },
+        { productId: 'presa', quantity: 2 },
+        { productId: 'huerfana', quantity: 1 },
+      ],
+      products
+    ),
+    [
+      { productId: 'pollo', quantity: 0.75 },
+      { productId: 'huerfana', quantity: 1 },
+    ]
+  );
+  assert.equal(availableUnits(medio, products), 6);
+  assert.equal(availableUnits(presa, products), 24);
+  assert.equal(availableUnits(huerfana, products), 7);
+  // Un principal no puede ser porción de otro: la cadena se corta.
+  assert.equal(getPortionParent({ ...presa, portionOfId: 'medio' }, products), undefined);
 });

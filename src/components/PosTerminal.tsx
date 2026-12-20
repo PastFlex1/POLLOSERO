@@ -22,7 +22,10 @@ import {
   calculateCartTotals,
   calculateInvoiceTax,
   findProductByScanCode,
+  availableUnits,
+  computeStockMovements,
   formatChickenCount,
+  getPortionParent,
   formatCurrency,
 } from '../utils/posLogic';
 import { ProductVisual } from './ProductVisual';
@@ -230,7 +233,15 @@ export function PosTerminal({
     [totals.total, effectiveTaxRate, pricesIncludeTax]
   );
 
-  const exceedsStock = totals.totalChickenUnits > ovenAvailable;
+  // Productos cuyo stock no alcanza para el ticket (las porciones cuentan contra su principal).
+  const stockShortages = useMemo(
+    () =>
+      computeStockMovements(cart, products)
+        .map((m) => ({ product: products.find((p) => p.id === m.productId), needed: m.quantity }))
+        .filter((s): s is { product: Product; needed: number } => !!s.product && s.needed > s.product.stock),
+    [cart, products]
+  );
+  const exceedsStock = stockShortages.length > 0;
 
   const handleProductSelect = (product: Product) => {
     if (!product.available) return;
@@ -491,9 +502,9 @@ export function PosTerminal({
                         <span className="text-[9px] sm:text-[10px] font-semibold text-[#FDBA74] truncate">
                           {product.variants.length} var.
                         </span>
-                      ) : product.chickenUnits > 0 ? (
+                      ) : getPortionParent(product, products) ? (
                         <span className="text-[9px] sm:text-[10px] font-medium text-white/80 tabular-nums">
-                          {formatChickenCount(product.chickenUnits)}
+                          quedan {availableUnits(product, products)}
                         </span>
                       ) : null}
                     </div>
@@ -901,7 +912,11 @@ export function PosTerminal({
               role="alert"
               className="text-xs font-medium text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-2.5 py-1.5"
             >
-              Excede pollos en horno ({formatChickenCount(ovenAvailable)}).
+              Stock insuficiente:{' '}
+              {stockShortages
+                .map((s) => `${s.product.name} (pide ${s.needed}, quedan ${s.product.stock})`)
+                .join(', ')}
+              .
             </p>
           )}
 

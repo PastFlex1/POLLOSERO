@@ -8,11 +8,13 @@ import {
   STANDARD_CHICKEN_VARIANTS,
 } from '../types/pos';
 import {
+  availableUnits,
   formatChickenCount,
+  getPortionParent,
   formatCurrency,
   validateNewProduct,
 } from '../utils/posLogic';
-import { ChickenUnitsField } from './ChickenUnitsField';
+import { PortionFields } from './ChickenUnitsField';
 import { CustomSelect } from './ui/CustomSelect';
 import { TablePagination, usePagination } from './ui/TablePagination';
 
@@ -172,6 +174,7 @@ export function MenuManager({
   const [category, setCategory] = useState<CategoryId>('pollos');
   const [price, setPrice] = useState('');
   const [chickenUnits, setChickenUnits] = useState('0');
+  const [portionOfId, setPortionOfId] = useState('');
   const [variants, setVariants] = useState<string[]>([]);
   const [productErrors, setProductErrors] = useState<string[]>([]);
 
@@ -185,6 +188,7 @@ export function MenuManager({
   const [editStock, setEditStock] = useState('');
   const [editMinStock, setEditMinStock] = useState('');
   const [editChickenUnits, setEditChickenUnits] = useState('0');
+  const [editPortionOfId, setEditPortionOfId] = useState('');
   const [editAvailable, setEditAvailable] = useState(true);
   const [editVariants, setEditVariants] = useState<string[]>([]);
   const [editErrors, setEditErrors] = useState<string[]>([]);
@@ -219,8 +223,12 @@ export function MenuManager({
       chickenUnits: parsedUnits,
     });
 
-    if (!validation.valid) {
-      setProductErrors(validation.errors);
+    const createErrors = [...validation.errors];
+    if (portionOfId && !(parsedUnits > 0)) {
+      createErrors.push('Elige cuánto del producto principal consume esta porción.');
+    }
+    if (createErrors.length > 0) {
+      setProductErrors(createErrors);
       return;
     }
 
@@ -235,6 +243,7 @@ export function MenuManager({
       stock: 20,
       minStock: 6,
       chickenUnits: parsedUnits,
+      portionOfId: portionOfId || undefined,
       supportsCutNotes: category === 'pollos' || category === 'combos',
       variants: variants.length > 0 ? variants : undefined,
       visualVariant:
@@ -251,6 +260,7 @@ export function MenuManager({
     setDescription('');
     setPrice('');
     setChickenUnits('0');
+    setPortionOfId('');
     setVariants([]);
   };
 
@@ -264,6 +274,7 @@ export function MenuManager({
     setEditStock(String(product.stock));
     setEditMinStock(String(product.minStock));
     setEditChickenUnits(String(product.chickenUnits));
+    setEditPortionOfId(product.portionOfId ?? '');
     setEditAvailable(product.available);
     setEditVariants(product.variants ? [...product.variants] : []);
     setEditErrors([]);
@@ -294,6 +305,9 @@ export function MenuManager({
     if (!Number.isFinite(parsedMinStock) || parsedMinStock < 0) {
       extraErrors.push('El stock mínimo debe ser 0 o mayor.');
     }
+    if (editPortionOfId && !(parsedUnits > 0)) {
+      extraErrors.push('Elige cuánto del producto principal consume esta porción.');
+    }
 
     if (extraErrors.length > 0) {
       setEditErrors(extraErrors);
@@ -309,9 +323,10 @@ export function MenuManager({
         Number.isFinite(parsedCost) && parsedCost >= 0
           ? Math.round(parsedCost * 100) / 100
           : Math.round(parsedPrice * 0.45 * 100) / 100,
-      stock: Math.round(parsedStock * 100) / 100,
-      minStock: Math.round(parsedMinStock * 100) / 100,
+      stock: Math.round(parsedStock * 1000) / 1000,
+      minStock: Math.round(parsedMinStock * 1000) / 1000,
       chickenUnits: parsedUnits,
+      portionOfId: editPortionOfId || undefined,
       available: editAvailable,
       imageUrl: editingProduct.imageUrl,
       visualVariant: editingProduct.visualVariant,
@@ -542,19 +557,14 @@ export function MenuManager({
                 />
               </div>
 
-              <div>
-                <label
-                  htmlFor="new-prod-chickens"
-                  className="block text-xs font-semibold text-[#57534E] mb-1"
-                >
-                  Descuento de horno (pollos)
-                </label>
-                <ChickenUnitsField
-                  id="new-prod-chickens"
-                  value={chickenUnits}
-                  onChange={setChickenUnits}
-                />
-              </div>
+              <PortionFields
+                idPrefix="new-prod"
+                products={products}
+                portionOfId={portionOfId}
+                onPortionOfIdChange={setPortionOfId}
+                units={chickenUnits}
+                onUnitsChange={setChickenUnits}
+              />
             </div>
 
             <VariantToggleField
@@ -609,7 +619,8 @@ export function MenuManager({
             const catLabel =
               categories.find((c) => c.id === product.category)?.label ??
               product.category;
-            const lowStock = product.stock <= product.minStock;
+            const portionParent = getPortionParent(product, products);
+            const lowStock = !portionParent && product.stock <= product.minStock;
             const isConfirmingDelete = confirmDeleteId === product.id;
             return (
               <div key={product.id} className="p-4 space-y-2.5">
@@ -647,9 +658,11 @@ export function MenuManager({
                     <span className="font-mono tabular-nums">
                       Stock:{' '}
                       <strong className={lowStock ? 'text-[#B91C1C]' : 'text-[#18181B]'}>
-                        {product.stock}
+                        {portionParent ? availableUnits(product, products) : product.stock}
                       </strong>
-                      <span className="text-[#9CA3AF]">/{product.minStock}</span>
+                      <span className="text-[#9CA3AF]">
+                        {portionParent ? ` (de ${portionParent.name})` : `/${product.minStock}`}
+                      </span>
                     </span>
                     <span
                       className={`font-semibold ${
@@ -713,7 +726,7 @@ export function MenuManager({
                 <th className="py-3 px-5">Producto</th>
                 <th className="py-3 px-4">Categoría</th>
                 <th className="py-3 px-4 text-right">Stock</th>
-                <th className="py-3 px-4">Horno</th>
+                <th className="py-3 px-4">Porción de</th>
                 <th className="py-3 px-4 text-right">Precio</th>
                 <th className="py-3 px-4">Estado</th>
                 <th className="py-3 px-5 text-right">Acciones</th>
@@ -724,7 +737,8 @@ export function MenuManager({
                 const catLabel =
                   categories.find((c) => c.id === product.category)?.label ??
                   product.category;
-                const lowStock = product.stock <= product.minStock;
+                const portionParent = getPortionParent(product, products);
+                const lowStock = !portionParent && product.stock <= product.minStock;
                 const isConfirmingDelete = confirmDeleteId === product.id;
                 return (
                   <tr
@@ -761,13 +775,15 @@ export function MenuManager({
                     </td>
                     <td className="py-3 px-4 text-right font-mono tabular-nums text-xs">
                       <span className={lowStock ? 'font-bold text-[#B91C1C]' : 'font-semibold text-[#18181B]'}>
-                        {product.stock}
+                        {portionParent ? availableUnits(product, products) : product.stock}
                       </span>
-                      <span className="text-[#9CA3AF]"> / {product.minStock}</span>
+                      <span className="text-[#9CA3AF]">
+                        {portionParent ? ' disp.' : ` / ${product.minStock}`}
+                      </span>
                     </td>
                     <td className="py-3 px-4 text-xs font-mono tabular-nums text-[#57534E]">
-                      {product.chickenUnits > 0
-                        ? formatChickenCount(product.chickenUnits)
+                      {portionParent
+                        ? `${formatChickenCount(product.chickenUnits).replace(/ pollos?$/, '')} de ${portionParent.name}`
                         : '—'}
                     </td>
                     <td className="py-3 px-4 text-right font-mono tabular-nums font-semibold text-[#18181B]">
@@ -961,8 +977,10 @@ export function MenuManager({
                   <input
                     id="edit-prod-stock"
                     type="number"
-                    step="1"
+                    step="any"
                     min="0"
+                    disabled={!!editPortionOfId}
+                    title={editPortionOfId ? 'Esta porción descuenta del stock de su producto principal' : undefined}
                     value={editStock}
                     onChange={(e) => setEditStock(e.target.value)}
                     className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] focus:outline-none focus:border-[#C2410C]"
@@ -976,8 +994,9 @@ export function MenuManager({
                   <input
                     id="edit-prod-minstock"
                     type="number"
-                    step="1"
+                    step="any"
                     min="0"
+                    disabled={!!editPortionOfId}
                     value={editMinStock}
                     onChange={(e) => setEditMinStock(e.target.value)}
                     className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] focus:outline-none focus:border-[#C2410C]"
@@ -986,16 +1005,15 @@ export function MenuManager({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="edit-prod-chickens" className="block text-xs font-semibold text-[#57534E] mb-1">
-                    Descuento de horno (pollos)
-                  </label>
-                  <ChickenUnitsField
-                  id="edit-prod-chickens"
-                  value={editChickenUnits}
-                  onChange={setEditChickenUnits}
+                <PortionFields
+                  idPrefix="edit-prod"
+                  products={products}
+                  selfId={editingProduct?.id}
+                  portionOfId={editPortionOfId}
+                  onPortionOfIdChange={setEditPortionOfId}
+                  units={editChickenUnits}
+                  onUnitsChange={setEditChickenUnits}
                 />
-                </div>
 
                 <div>
                   <label htmlFor="edit-prod-status" className="block text-xs font-semibold text-[#57534E] mb-1">
