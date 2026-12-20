@@ -348,7 +348,7 @@ export function SriSecuencialesSection({
                         <div className="font-semibold text-[#18181B]">{doc.name}</div>
                         <div className="text-[10px] text-[#6B7280]">
                           {doc.badge}
-                          {doc.code === '02' && ' · Pto. Emisión - Estab. - 7 dígitos'}
+                          {doc.code === '02' && ' · Estab. - Pto. Emisión - 7 dígitos'}
                         </div>
                       </td>
                       <td className="px-4 py-2.5 text-right font-mono text-[#6B7280]">

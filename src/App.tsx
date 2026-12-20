@@ -64,6 +64,7 @@ import {
   emitFacturaToSri,
   emitNotaCreditoToSri,
 } from './utils/sriApiClient';
+import { formatSriDocumentNumber, getServerNextSequential } from './utils/sriConfigLogic';
 
 const errorMessage = (err: unknown, fallback: string) =>
   (err as Error)?.message || fallback;
@@ -1079,6 +1080,23 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
   const activeTaxRate = defaultTax?.rate ?? 15;
   const pricesIncludeTax = posState.config.admin.pricesIncludeTax !== false;
 
+  const activeEmissionPoint =
+    posState.config.emissionPoints.find((ep) => ep.active) ??
+    posState.config.emissionPoints[0];
+  const nextDocumentNumber = activeEmissionPoint
+    ? formatSriDocumentNumber(
+        activeEmissionPoint.establishment,
+        activeEmissionPoint.emissionPoint,
+        getServerNextSequential(
+          activeEmissionPoint,
+          documentType,
+          posState.orders,
+          posState.creditNotes
+        ),
+        documentType
+      )
+    : undefined;
+
   const isConfigTab = activeTab.startsWith('config_');
 
   return (
@@ -1137,6 +1155,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
             deliveryAddress={deliveryAddress}
             discountPercent={discountPercent}
             documentType={documentType}
+            nextDocumentNumber={nextDocumentNumber}
             taxRate={activeTaxRate}
             pricesIncludeTax={pricesIncludeTax}
             heldTicketsCount={posState.heldTickets.length}

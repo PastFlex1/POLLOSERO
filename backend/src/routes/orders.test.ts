@@ -216,11 +216,11 @@ test('efectivo insuficiente: 400 y rollback sin consumir folio', () => {
   assert.equal(t.changeGiven, undefined);
 });
 
-test('ventas 02 usan 7 dígitos, serie pto-est, sin clave y autorizadas; contador propio', () => {
+test('ventas 02 usan 7 dígitos, serie est-pto, sin clave y autorizadas; contador propio', () => {
   const db = memDb();
   const nv = createOrder(db, baseInput({ documentType: '02' }), ADMIN);
   const f = createOrder(db, baseInput(), ADMIN);
-  assert.equal(nv.invoiceNumber, '002-001-0000001');
+  assert.equal(nv.invoiceNumber, '001-002-0000001');
   assert.equal(nv.accessKey, '');
   assert.equal(nv.sriStatus, 'autorizada');
   assert.equal(nv.taxRate, 0);
@@ -230,7 +230,7 @@ test('ventas 02 usan 7 dígitos, serie pto-est, sin clave y autorizadas; contado
   assert.equal(f.invoiceNumber, '001-002-000000001');
   assert.equal(f.folio, 2);
   const k = JSON.parse((db.prepare('SELECT json FROM kardex WHERE reference LIKE ?').get('NV %') as any).json);
-  assert.equal(k.reference, 'NV 002-001-0000001');
+  assert.equal(k.reference, 'NV 001-002-0000001');
 });
 
 test('createOrder sin pricesIncludeTax definido desglosa el IVA 15% sin aumentarlo al total', () => {

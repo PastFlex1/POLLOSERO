@@ -217,7 +217,7 @@ export function CheckoutModal({
               {(
                 [
                   { id: '01', label: 'Factura Electrónica', sub: 'Estab.-Pto.-9 dígitos' },
-                  { id: '02', label: 'Nota de Venta (RIMPE)', sub: 'Pto.-Estab.-7 dígitos' },
+                  { id: '02', label: 'Nota de Venta (RIMPE)', sub: 'Estab.-Pto.-7 dígitos' },
                 ] as const
               ).map((doc) => {
                 const active = documentType === doc.id;

@@ -265,7 +265,7 @@ export function getSequentialMax(docCode: SriDocumentCode): number {
 
 /**
  * Formatea el número completo del documento SRI:
- * - Nota de Venta (02): punto de emisión + establecimiento + 0000001 (7 dígitos)
+ * - Nota de Venta (02): establecimiento + punto de emisión + 0000001 (7 dígitos)
  * - Otros comprobantes (01, 03-07): establecimiento + punto de emisión + 000000001 (9 dígitos)
  */
 export function formatSriDocumentNumber(
@@ -280,7 +280,7 @@ export function formatSriDocumentNumber(
   const max = getSequentialMax(docCode);
   const safeSeq = Math.min(max, Math.max(1, Math.floor(sequential)));
   const padded = String(safeSeq).padStart(digits, '0');
-  return docCode === '02' ? `${pto}-${est}-${padded}` : `${est}-${pto}-${padded}`;
+  return `${est}-${pto}-${padded}`;
 }
 
 export function getLastEmittedSequential(
@@ -314,7 +314,7 @@ export function getServerNextSequential(
 ): number {
   const est = normalizeSeriesPart(ep.establishment, '001');
   const pto = normalizeSeriesPart(ep.emissionPoint, '001');
-  const prefix = docCode === '02' ? `${pto}-${est}-` : `${est}-${pto}-`;
+  const prefix = `${est}-${pto}-`;
   const numbers: string[] =
     docCode === '04'
       ? creditNotes.map((n) => n.creditNoteNumber)

@@ -88,17 +88,17 @@ test('SRI sequentials cover 01..07, reserve atomically without duplicates, and s
   assert.equal(ep.nextCreditNoteSeq, 25);
   assert.equal(getLastEmittedSequential(ep, '04'), 24);
 
-  // Nota de Venta (02) formats as pto-est-0000001 (7 digits)
+  // Nota de Venta (02) formats as est-pto-0000001 (7 digits)
   assert.equal(getSequentialDigits('02'), 7);
   assert.equal(getSequentialDigits('01'), 9);
-  assert.equal(formatSriDocumentNumber('001', '002', 1, '02'), '002-001-0000001');
+  assert.equal(formatSriDocumentNumber('001', '002', 1, '02'), '001-002-0000001');
   assert.equal(formatSriDocumentNumber('001', '002', 1, '01'), '001-002-000000001');
 
   const nvReserved = reserveNextSequential(ep, '02', 0);
   assert.equal(nvReserved.formattedSeq, '0000001');
   assert.equal(
     formatSriDocumentNumber('001', '002', nvReserved.sequentialNumber, '02'),
-    '002-001-0000001'
+    '001-002-0000001'
   );
 });
 
@@ -123,7 +123,7 @@ test('getServerNextSequential: el mayor número ya emitido en la serie manda sob
     { documentType: '01', invoiceNumber: '001-002-000000041' },
     { invoiceNumber: '001-002-000000040' },
     { documentType: '01', invoiceNumber: '001-001-000000900' }, // otra serie
-    { documentType: '02', invoiceNumber: '002-001-0000007' },
+    { documentType: '02', invoiceNumber: '001-002-0000007' },
   ] as any[];
   const notes = [{ creditNoteNumber: '001-002-000000003' }, { creditNoteNumber: '001-009-000000050' }] as any[];
   assert.equal(getServerNextSequential(ep, '01', orders, notes), 42);

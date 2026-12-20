@@ -45,6 +45,7 @@ interface PosTerminalProps {
   deliveryAddress: string;
   discountPercent: number;
   documentType?: '01' | '02';
+  nextDocumentNumber?: string;
   taxRate?: number;
   pricesIncludeTax?: boolean;
   heldTicketsCount: number;
@@ -84,6 +85,7 @@ export function PosTerminal({
   deliveryAddress,
   discountPercent,
   documentType = '01',
+  nextDocumentNumber,
   taxRate = 15,
   pricesIncludeTax = true,
   heldTicketsCount,
@@ -110,7 +112,6 @@ export function PosTerminal({
   const [selectedCategory, setSelectedCategory] = useState<'todos' | CategoryId>('todos');
   const [searchQuery, setSearchQuery] = useState('');
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
-  const [editingCustomer, setEditingCustomer] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
   const [scanCode, setScanCode] = useState('');
   const [quickSriId, setQuickSriId] = useState('');
@@ -189,19 +190,26 @@ export function PosTerminal({
     }
   };
 
-  const customerHeadline =
-    serviceType === 'mesa'
-      ? `MESA ${tableNumber}${customerName.trim() ? ` · ${customerName.trim().toUpperCase()}` : ''}`
-      : serviceType === 'domicilio'
-      ? (customerName.trim() || 'PEDIDO A DOMICILIO').toUpperCase()
-      : (customerName.trim() || 'PÚBLICO EN GENERAL').toUpperCase();
+  const consumidorFinalCustomer: Customer =
+    customers.find(
+      (c) => c.id === 'cust-cf' || c.identification === '9999999999999'
+    ) ?? {
+      id: 'cust-cf',
+      idType: 'consumidor_final',
+      identification: '9999999999999',
+      name: 'CONSUMIDOR FINAL',
+      email: '',
+      phone: '',
+      address: '',
+      createdAt: '',
+    };
 
-  const customerSubline =
-    serviceType === 'mesa'
-      ? 'Servicio en comedor'
-      : serviceType === 'domicilio'
-      ? deliveryAddress.trim() || 'Falta capturar dirección'
-      : 'Lista 1 · Para llevar';
+  const selectedCustomer =
+    customers.find((c) => c.id === selectedCustomerId) ??
+    consumidorFinalCustomer;
+  const isConsumidorFinal =
+    selectedCustomer.id === 'cust-cf' ||
+    selectedCustomer.identification === '9999999999999';
 
   return (
     <div className="w-full min-h-[calc(100dvh-3.5rem)] bg-[#F4F5F7] flex flex-col lg:flex-row">
@@ -495,11 +503,12 @@ export function PosTerminal({
             : 'hidden lg:flex'
         } lg:static lg:z-auto lg:w-[340px] xl:w-[380px] 2xl:w-[400px] lg:shadow-none shrink-0 bg-white border-l border-[#E5E7EB] flex-col lg:sticky lg:top-14 lg:h-[calc(100dvh-3.5rem)] overflow-hidden`}
       >
-        {/* Ticket Header */}
+        {/* Document Header with Live SRI / Nota de Venta Sequential */}
         <div className="px-4 pt-3.5 pb-2.5 flex items-start justify-between gap-2 shrink-0">
-          <div>
-            <h2 className="font-display text-base font-bold text-[#EA580C] leading-tight">
-              Ticket
+          <div className="min-w-0">
+            <h2 className="font-display text-sm sm:text-base font-bold text-[#EA580C] leading-tight font-mono tabular-nums truncate">
+              {documentType === '02' ? 'Nota de Venta' : 'Factura'}{' '}
+              {nextDocumentNumber || ''}
             </h2>
             <p className="text-xs text-[#6B7280] tabular-nums mt-0.5">
               {totals.totalItems} artículo(s)
@@ -532,7 +541,7 @@ export function PosTerminal({
           </div>
         </div>
 
-        {/* Cliente / Servicio Selector Card */}
+        {/* Comprobante & Direct Customer Selector Card */}
         <div className="px-4 pb-2.5 shrink-0 space-y-2.5">
           {/* Comprobante Selector: Factura (01) vs Nota de Venta (02) */}
           <div
@@ -566,132 +575,121 @@ export function PosTerminal({
             })}
           </div>
 
-          <div className="bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl p-3 space-y-2.5">
+          <div className="bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl p-2.5 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <span className="block text-[10px] font-semibold tracking-wider text-[#9CA3AF]">
                   CLIENTE
                 </span>
-                <p className="text-xs font-bold text-[#18181B] truncate mt-0.5">
-                  {customerHeadline}
+                <p className="text-xs font-bold text-[#18181B] truncate">
+                  {selectedCustomer.name}
                 </p>
-                <p className="text-[11px] text-[#6B7280] truncate">
-                  {customerSubline}
+                <p className="text-[11px] font-mono text-[#6B7280] truncate">
+                  {selectedCustomer.identification}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setEditingCustomer((prev) => !prev)}
-                aria-expanded={editingCustomer}
-                className="text-xs font-semibold text-[#EA580C] hover:text-[#C2410C] px-2.5 py-1.5 rounded-lg hover:bg-[#FFF3EC] transition-colors shrink-0 cursor-pointer"
+                onClick={() => {
+                  onSelectCustomer(consumidorFinalCustomer);
+                  setQuickSriFeedback('');
+                }}
+                className={`px-2.5 py-1.5 text-[11px] font-bold rounded-lg border transition-colors shrink-0 cursor-pointer ${
+                  isConsumidorFinal
+                    ? 'bg-[#FFF3EC] border-[#F26B21] text-[#C2410C]'
+                    : 'bg-white border-[#D1D5DB] text-[#374151] hover:border-[#F26B21] hover:text-[#C2410C]'
+                }`}
               >
-                {editingCustomer ? 'Listo' : 'Cambiar'}
+                Consumidor Final
               </button>
             </div>
 
-            {editingCustomer && (
-              <div className="pt-2 border-t border-[#E5E7EB] space-y-2.5">
-                {customers.length > 0 && (
-                  <div>
-                    <label
-                      htmlFor="pos-saved-customer"
-                      className="block text-[11px] font-semibold text-[#4B5563] mb-1"
-                    >
-                      Cliente facturación (SRI)
-                    </label>
-                    <CustomSelect
-                      id="pos-saved-customer"
-                      size="sm"
-                      searchable
-                      searchPlaceholder="Buscar cliente o cédula/RUC..."
-                      value={selectedCustomerId || 'cust-cf'}
-                      onChange={(val) => {
-                        const found = customers.find((c) => c.id === val);
-                        if (found) onSelectCustomer(found);
-                      }}
-                      options={customers.map((c) => ({
-                        value: c.id,
-                        label: c.name,
-                        badge: c.identification,
-                        sublabel: c.email || c.address || undefined,
-                      }))}
-                    />
-                  </div>
-                )}
+            {customers.length > 0 && (
+              <CustomSelect
+                id="pos-saved-customer"
+                ariaLabel="Encontrar cliente guardado"
+                size="sm"
+                searchable
+                searchPlaceholder="Buscar cliente por nombre o Cédula/RUC..."
+                value={selectedCustomer.id}
+                onChange={(val) => {
+                  const found = customers.find((c) => c.id === val);
+                  if (found) onSelectCustomer(found);
+                }}
+                options={customers.map((c) => ({
+                  value: c.id,
+                  label: c.name,
+                  badge: c.identification,
+                  sublabel: c.email || c.address || undefined,
+                }))}
+              />
+            )}
 
-                {onQuickCreateCustomer && (
-                  <div>
-                    <label
-                      htmlFor="pos-quick-sri-id"
-                      className="block text-[11px] font-semibold text-[#4B5563] mb-1"
-                    >
-                      Buscar cliente por Cédula / RUC
-                    </label>
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        id="pos-quick-sri-id"
-                        type="text"
-                        value={quickSriId}
-                        onChange={(e) => {
-                          setQuickSriId(e.target.value);
-                          setQuickSriFeedback('');
-                        }}
-                        placeholder="Ej. 1791251237001 o cédula"
-                        className="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-[#D1D5DB] rounded-lg text-[#18181B] focus:outline-none focus:border-[#F26B21]"
-                      />
-                      <SriIdLookupButton
-                        identificacion={quickSriId}
-                        label="Buscar"
-                        className="py-1.5 px-2.5 rounded-lg"
-                        beforeLookup={(ident) => {
-                          const saved = customers.find(
-                            (c) => c.identification.trim() === ident
-                          );
-                          if (!saved) return false;
-                          onSelectCustomer(saved);
-                          setQuickSriFeedback(`Cliente guardado: ${saved.name}`);
-                          setQuickSriId('');
-                          return true;
-                        }}
-                        onSuccess={(res) => {
-                          const targetIdent = res.identificacion || quickSriId.trim();
-                          const existing = customers.find(
-                            (c) => c.identification === targetIdent
-                          );
-                          if (existing) {
-                            onSelectCustomer(existing);
-                            setQuickSriFeedback(`Seleccionado: ${existing.name}`);
-                            setQuickSriId('');
-                            return;
-                          }
-                          const created = onQuickCreateCustomer({
-                            idType:
-                              res.tipoIdentificacion === 'RUC'
-                                ? 'ruc'
-                                : res.tipoIdentificacion === 'CEDULA'
-                                ? 'cedula'
-                                : 'pasaporte',
-                            identification: targetIdent,
-                            name: res.nombreCompleto || res.razonSocial || 'CLIENTE SRI',
-                            email: '',
-                            phone: '',
-                            address: '',
-                          });
-                          onSelectCustomer(created);
-                          setQuickSriFeedback(`Registrado desde Registro Civil / SRI: ${created.name}`);
-                          setQuickSriId('');
-                        }}
-                        onError={(msg) => setQuickSriFeedback(msg)}
-                      />
-                    </div>
-                    {quickSriFeedback && (
-                      <p className="text-[10px] font-medium text-[#4B5563] mt-1">
-                        {quickSriFeedback}
-                      </p>
-                    )}
-                  </div>
+            {onQuickCreateCustomer && (
+              <div>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    id="pos-quick-sri-id"
+                    aria-label="Buscar cliente por Cédula o RUC"
+                    type="text"
+                    value={quickSriId}
+                    onChange={(e) => {
+                      setQuickSriId(e.target.value);
+                      setQuickSriFeedback('');
+                    }}
+                    placeholder="Cédula / RUC nuevo o guardado..."
+                    className="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-[#D1D5DB] rounded-lg text-[#18181B] focus:outline-none focus:border-[#F26B21]"
+                  />
+                  <SriIdLookupButton
+                    identificacion={quickSriId}
+                    label="Buscar"
+                    className="py-1.5 px-2.5 rounded-lg"
+                    beforeLookup={(ident) => {
+                      const saved = customers.find(
+                        (c) => c.identification.trim() === ident
+                      );
+                      if (!saved) return false;
+                      onSelectCustomer(saved);
+                      setQuickSriFeedback(`Cliente seleccionado: ${saved.name}`);
+                      setQuickSriId('');
+                      return true;
+                    }}
+                    onSuccess={(res) => {
+                      const targetIdent = res.identificacion || quickSriId.trim();
+                      const existing = customers.find(
+                        (c) => c.identification === targetIdent
+                      );
+                      if (existing) {
+                        onSelectCustomer(existing);
+                        setQuickSriFeedback(`Seleccionado: ${existing.name}`);
+                        setQuickSriId('');
+                        return;
+                      }
+                      const created = onQuickCreateCustomer({
+                        idType:
+                          res.tipoIdentificacion === 'RUC'
+                            ? 'ruc'
+                            : res.tipoIdentificacion === 'CEDULA'
+                            ? 'cedula'
+                            : 'pasaporte',
+                        identification: targetIdent,
+                        name: res.nombreCompleto || res.razonSocial || 'CLIENTE SRI',
+                        email: '',
+                        phone: '',
+                        address: '',
+                      });
+                      onSelectCustomer(created);
+                      setQuickSriFeedback(`Registrado: ${created.name}`);
+                      setQuickSriId('');
+                    }}
+                    onError={(msg) => setQuickSriFeedback(msg)}
+                  />
+                </div>
+                {quickSriFeedback && (
+                  <p className="text-[10px] font-medium text-[#4B5563] mt-1">
+                    {quickSriFeedback}
+                  </p>
                 )}
-
               </div>
             )}
           </div>

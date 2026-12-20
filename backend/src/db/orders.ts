@@ -215,7 +215,7 @@ function reserveSequential(
   const ep = activeEmissionPoint(config);
   const est = normalizeSeriesPart(ep?.establishment ?? '001');
   const pto = normalizeSeriesPart(ep?.emissionPoint ?? '001');
-  const prefix = docType === '02' ? `${pto}-${est}-` : `${est}-${pto}-`;
+  const prefix = `${est}-${pto}-`;
   const table = docType === '04' ? 'credit_notes' : 'orders';
   const key = `seq:${est}:${pto}:${docType}`;
   const configFloor = ep ? getLastEmittedSequential(ep, docType) : 0;
