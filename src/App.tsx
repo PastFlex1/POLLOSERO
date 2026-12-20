@@ -163,9 +163,24 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
   const [customerPhone, setCustomerPhone] = useState<string>('');
   const [deliveryAddress, setDeliveryAddress] = useState<string>('');
   const [discountPercent, setDiscountPercent] = useState<number>(0);
-  const [documentType, setDocumentType] = useState<'01' | '02'>(() =>
-    posState.config.company.taxRegime === 'RIMPE_NEGOCIO_POPULAR' ? '02' : '01'
-  );
+  const [documentType, setDocumentTypeState] = useState<'01' | '02'>(() => {
+    try {
+      const saved = window.sessionStorage.getItem('pos_selected_document_type');
+      if (saved === '01' || saved === '02') return saved;
+    } catch {
+      // Ignore storage errors
+    }
+    return posState.config.company.taxRegime === 'RIMPE_NEGOCIO_POPULAR' ? '02' : '01';
+  });
+
+  const setDocumentType = (next: '01' | '02') => {
+    setDocumentTypeState(next);
+    try {
+      window.sessionStorage.setItem('pos_selected_document_type', next);
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   // Modals & notifications
   const [checkoutOpen, setCheckoutOpen] = useState<boolean>(false);
@@ -258,9 +273,6 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
     setCustomerName('');
     setCustomerPhone('');
     setDeliveryAddress('');
-    setDocumentType(
-      posState.config.company.taxRegime === 'RIMPE_NEGOCIO_POPULAR' ? '02' : '01'
-    );
   };
 
   const handleSelectCustomerForTicket = (customer: Customer) => {

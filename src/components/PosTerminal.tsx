@@ -351,7 +351,7 @@ export function PosTerminal({
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 min-[340px]:grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-3 xl:grid-cols-5 min-[1750px]:grid-cols-6 gap-2.5 sm:gap-3">
+          <div className="grid grid-cols-1 min-[340px]:grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-2.5 sm:gap-3">
             {filteredProducts.map((product) => {
               const isSoldOut = !product.available;
               const qtyInCart = cart
@@ -499,18 +499,18 @@ export function PosTerminal({
         aria-label="Ticket actual"
         className={`${
           mobileTicketOpen
-            ? 'fixed inset-y-0 right-0 z-40 flex w-full max-w-[420px] shadow-2xl'
+            ? 'fixed inset-y-0 right-0 z-40 flex w-full max-w-[440px] shadow-2xl'
             : 'hidden lg:flex'
-        } lg:static lg:z-auto lg:w-[340px] xl:w-[380px] 2xl:w-[400px] lg:shadow-none shrink-0 bg-white border-l border-[#E5E7EB] flex-col lg:sticky lg:top-14 lg:h-[calc(100dvh-3.5rem)] overflow-hidden`}
+        } lg:static lg:z-auto lg:w-[400px] xl:w-[430px] 2xl:w-[460px] lg:shadow-none shrink-0 bg-white border-l border-[#E5E7EB] flex-col lg:sticky lg:top-14 lg:h-[calc(100dvh-3.5rem)] overflow-y-auto`}
       >
         {/* Document Header with Live SRI / Nota de Venta Sequential */}
-        <div className="px-4 pt-3.5 pb-2.5 flex items-start justify-between gap-2 shrink-0">
+        <div className="px-4 pt-3 pb-2 flex items-center justify-between gap-2 shrink-0">
           <div className="min-w-0">
-            <h2 className="font-display text-sm sm:text-base font-bold text-[#EA580C] leading-tight font-mono tabular-nums truncate">
+            <h2 className="font-display text-sm sm:text-[15px] font-bold text-[#EA580C] leading-tight font-mono tabular-nums whitespace-nowrap">
               {documentType === '02' ? 'Nota de Venta' : 'Factura'}{' '}
               {nextDocumentNumber || ''}
             </h2>
-            <p className="text-xs text-[#6B7280] tabular-nums mt-0.5">
+            <p className="text-[11px] text-[#6B7280] tabular-nums">
               {totals.totalItems} artículo(s)
               {totals.totalChickenUnits > 0 && (
                 <>
@@ -520,7 +520,7 @@ export function PosTerminal({
               )}
             </p>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             {cart.length > 0 && (
               <button
                 type="button"
@@ -541,9 +541,8 @@ export function PosTerminal({
           </div>
         </div>
 
-        {/* Comprobante & Direct Customer Selector Card */}
-        <div className="px-4 pb-2.5 shrink-0 space-y-2.5">
-          {/* Comprobante Selector: Factura (01) vs Nota de Venta (02) */}
+        {/* Comprobante & Direct Customer Selector (Compact POS layout) */}
+        <div className="px-4 pb-2.5 shrink-0 space-y-2 border-b border-[#F3F4F6]">
           <div
             role="radiogroup"
             aria-label="Tipo de comprobante a emitir"
@@ -563,7 +562,7 @@ export function PosTerminal({
                   role="radio"
                   aria-checked={active}
                   onClick={() => onDocumentTypeChange?.(opt.id)}
-                  className={`py-1.5 px-2 text-xs font-bold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`py-1 px-2 text-xs font-bold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                     active
                       ? 'bg-white text-[#C2410C] shadow-xs border border-[#FED7AA]'
                       : 'text-[#6B7280] hover:text-[#18181B]'
@@ -575,55 +574,46 @@ export function PosTerminal({
             })}
           </div>
 
-          <div className="bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl p-2.5 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <span className="block text-[10px] font-semibold tracking-wider text-[#9CA3AF]">
-                  CLIENTE
-                </span>
-                <p className="text-xs font-bold text-[#18181B] truncate">
-                  {selectedCustomer.name}
-                </p>
-                <p className="text-[11px] font-mono text-[#6B7280] truncate">
-                  {selectedCustomer.identification}
-                </p>
-              </div>
+          <div className="bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl p-2 space-y-1.5">
+            <div className="flex items-center gap-1.5">
+              {customers.length > 0 && (
+                <div className="min-w-0 flex-1">
+                  <CustomSelect
+                    id="pos-saved-customer"
+                    ariaLabel="Encontrar cliente guardado"
+                    size="sm"
+                    searchable
+                    searchPlaceholder="Buscar cliente o Cédula/RUC..."
+                    value={selectedCustomer.id}
+                    onChange={(val) => {
+                      const found = customers.find((c) => c.id === val);
+                      if (found) onSelectCustomer(found);
+                    }}
+                    options={customers.map((c) => ({
+                      value: c.id,
+                      label: c.name,
+                      badge: c.identification,
+                      sublabel: c.email || c.address || undefined,
+                    }))}
+                  />
+                </div>
+              )}
               <button
                 type="button"
                 onClick={() => {
                   onSelectCustomer(consumidorFinalCustomer);
                   setQuickSriFeedback('');
                 }}
-                className={`px-2.5 py-1.5 text-[11px] font-bold rounded-lg border transition-colors shrink-0 cursor-pointer ${
+                title="Asignar Consumidor Final (9999999999999)"
+                className={`px-2.5 py-1.5 text-[11px] font-bold rounded-lg border transition-colors shrink-0 whitespace-nowrap cursor-pointer ${
                   isConsumidorFinal
                     ? 'bg-[#FFF3EC] border-[#F26B21] text-[#C2410C]'
                     : 'bg-white border-[#D1D5DB] text-[#374151] hover:border-[#F26B21] hover:text-[#C2410C]'
                 }`}
               >
-                Consumidor Final
+                C. Final
               </button>
             </div>
-
-            {customers.length > 0 && (
-              <CustomSelect
-                id="pos-saved-customer"
-                ariaLabel="Encontrar cliente guardado"
-                size="sm"
-                searchable
-                searchPlaceholder="Buscar cliente por nombre o Cédula/RUC..."
-                value={selectedCustomer.id}
-                onChange={(val) => {
-                  const found = customers.find((c) => c.id === val);
-                  if (found) onSelectCustomer(found);
-                }}
-                options={customers.map((c) => ({
-                  value: c.id,
-                  label: c.name,
-                  badge: c.identification,
-                  sublabel: c.email || c.address || undefined,
-                }))}
-              />
-            )}
 
             {onQuickCreateCustomer && (
               <div>
@@ -638,12 +628,12 @@ export function PosTerminal({
                       setQuickSriFeedback('');
                     }}
                     placeholder="Cédula / RUC nuevo o guardado..."
-                    className="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-[#D1D5DB] rounded-lg text-[#18181B] focus:outline-none focus:border-[#F26B21]"
+                    className="w-full px-2.5 py-1 text-xs font-mono bg-white border border-[#D1D5DB] rounded-lg text-[#18181B] focus:outline-none focus:border-[#F26B21]"
                   />
                   <SriIdLookupButton
                     identificacion={quickSriId}
                     label="Buscar"
-                    className="py-1.5 px-2.5 rounded-lg"
+                    className="py-1 px-2.5 rounded-lg"
                     beforeLookup={(ident) => {
                       const saved = customers.find(
                         (c) => c.identification.trim() === ident
@@ -695,28 +685,20 @@ export function PosTerminal({
           </div>
         </div>
 
-        {/* Register Open / Running Subtotal Strip matching reference */}
-        <div className="px-4 py-2 border-y border-[#F3F4F6] flex items-center justify-between text-xs shrink-0">
-          <span className="font-medium text-[#15803D]">Caja abierta</span>
-          <span className="font-mono tabular-nums font-semibold text-[#4B5563]">
-            {formatCurrency(totals.subtotal)}
-          </span>
-        </div>
-
         {/* Scrollable Ticket Items Area (Newest on Top) */}
-        <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-[#F3F4F6] px-4">
+        <div className="flex-1 min-h-[170px] overflow-y-auto divide-y divide-[#F3F4F6] px-4">
           {cart.length === 0 ? (
-            <div className="h-full min-h-[140px] flex flex-col items-center justify-center text-center px-4 py-6">
+            <div className="h-full min-h-[150px] flex flex-col items-center justify-center text-center px-4 py-5">
               <ShoppingCart
-                className="w-8 h-8 text-[#9CA3AF]"
+                className="w-7 h-7 text-[#9CA3AF]"
                 strokeWidth={1.75}
                 aria-hidden="true"
               />
-              <p className="text-sm font-bold text-[#18181B] mt-3">
+              <p className="text-sm font-bold text-[#18181B] mt-2">
                 Ticket vacío
               </p>
-              <p className="text-xs text-[#6B7280] mt-1.5 leading-relaxed max-w-[260px]">
-                Escanea un código o toca un artículo para agregarlo a la venta. El último artículo agregado quedará arriba para modificarlo rápido.
+              <p className="text-xs text-[#6B7280] mt-1 leading-relaxed max-w-[260px]">
+                Toca un producto para agregarlo.
               </p>
             </div>
           ) : (
@@ -725,11 +707,11 @@ export function PosTerminal({
               return (
                 <div
                   key={item.cartItemId}
-                  className={`py-3 space-y-2 ${idx === 0 ? 'bg-[#FFFDFB]' : ''}`}
+                  className={`py-2 space-y-1.5 ${idx === 0 ? 'bg-[#FFFDFB]' : ''}`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[#18181B] leading-snug">
+                      <p className="text-xs sm:text-sm font-semibold text-[#18181B] leading-snug">
                         {item.name}
                       </p>
                       <p className="text-[11px] text-[#6B7280] font-mono tabular-nums">
@@ -742,7 +724,7 @@ export function PosTerminal({
                   </div>
 
                   {item.note && !isEditing && (
-                    <p className="text-[11px] text-[#9A3412] bg-[#FFF7ED] px-2.5 py-1 rounded-md">
+                    <p className="text-[11px] text-[#9A3412] bg-[#FFF7ED] px-2 py-0.5 rounded-md">
                       Nota: {item.note}
                     </p>
                   )}
@@ -753,13 +735,13 @@ export function PosTerminal({
                         type="button"
                         onClick={() => onUpdateQuantity(item.cartItemId, -1)}
                         aria-label={`Disminuir cantidad de ${item.name}`}
-                        className="w-7 h-7 rounded-lg border border-[#E5E7EB] flex items-center justify-center text-[#18181B] hover:bg-[#F3F4F6] transition-colors cursor-pointer"
+                        className="w-6 h-6 rounded-md border border-[#E5E7EB] flex items-center justify-center text-[#18181B] hover:bg-[#F3F4F6] transition-colors cursor-pointer"
                       >
-                        <Minus className="w-3.5 h-3.5" />
+                        <Minus className="w-3 h-3" />
                       </button>
                       <span
                         aria-label={`Cantidad de ${item.name}`}
-                        className="w-7 text-center font-mono tabular-nums text-xs font-bold text-[#18181B]"
+                        className="w-6 text-center font-mono tabular-nums text-xs font-bold text-[#18181B]"
                       >
                         {item.quantity}
                       </span>
@@ -767,29 +749,29 @@ export function PosTerminal({
                         type="button"
                         onClick={() => onUpdateQuantity(item.cartItemId, 1)}
                         aria-label={`Aumentar cantidad de ${item.name}`}
-                        className="w-7 h-7 rounded-lg border border-[#E5E7EB] flex items-center justify-center text-[#18181B] hover:bg-[#F3F4F6] transition-colors cursor-pointer"
+                        className="w-6 h-6 rounded-md border border-[#E5E7EB] flex items-center justify-center text-[#18181B] hover:bg-[#F3F4F6] transition-colors cursor-pointer"
                       >
-                        <Plus className="w-3.5 h-3.5" />
+                        <Plus className="w-3 h-3" />
                       </button>
                     </div>
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1">
                       <button
                         type="button"
                         onClick={() =>
                           setEditingNoteId(isEditing ? null : item.cartItemId)
                         }
                         aria-label={`Agregar nota a ${item.name}`}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#6B7280] hover:text-[#18181B] px-2 py-1 rounded-md hover:bg-[#F3F4F6] transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#6B7280] hover:text-[#18181B] px-1.5 py-0.5 rounded-md hover:bg-[#F3F4F6] transition-colors cursor-pointer"
                       >
-                        <PencilLine className="w-3.5 h-3.5" />
+                        <PencilLine className="w-3 h-3" />
                         <span>Nota</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => onRemoveItem(item.cartItemId)}
                         aria-label={`Eliminar ${item.name}`}
-                        className="p-1.5 text-[#9CA3AF] hover:text-[#B91C1C] rounded-md hover:bg-[#FEF2F2] transition-colors cursor-pointer"
+                        className="p-1 text-[#9CA3AF] hover:text-[#B91C1C] rounded-md hover:bg-[#FEF2F2] transition-colors cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -856,41 +838,34 @@ export function PosTerminal({
           )}
         </div>
 
-        {/* Pinned Checkout Footer matching Reference */}
-        <div className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:pb-4 border-t border-[#E5E7EB] bg-white space-y-3 shrink-0">
+        {/* Compact Pinned Checkout Footer */}
+        <div className="px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:pb-3 border-t border-[#E5E7EB] bg-white space-y-2 shrink-0">
           {exceedsStock && (
             <p
               role="alert"
-              className="text-xs font-medium text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-3 py-2"
+              className="text-xs font-medium text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-2.5 py-1.5"
             >
-              Excede los pollos disponibles en horno ({formatChickenCount(ovenAvailable)}).
+              Excede pollos en horno ({formatChickenCount(ovenAvailable)}).
             </p>
           )}
 
           {cart.length > 0 && (
-            <div className="space-y-1 text-xs border-b border-[#F3F4F6] pb-2">
+            <div className="flex items-center justify-between text-[11px] text-[#6B7280] tabular-nums">
               {documentType === '01' && effectiveTaxRate > 0 ? (
                 <>
-                  <div className="flex justify-between text-[#6B7280]">
-                    <span>Subtotal sin IVA</span>
-                    <span className="font-mono tabular-nums">
-                      {formatCurrency(taxBreakdown.subtotalBeforeTax)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-[#6B7280]">
-                    <span>
-                      IVA ({effectiveTaxRate}%) {pricesIncludeTax ? 'desglosado' : ''}
-                    </span>
-                    <span className="font-mono tabular-nums">
-                      {formatCurrency(taxBreakdown.taxAmount)}
-                    </span>
-                  </div>
+                  <span>
+                    Sub. <strong className="font-mono text-[#18181B]">{formatCurrency(taxBreakdown.subtotalBeforeTax)}</strong>
+                  </span>
+                  <span>
+                    IVA {effectiveTaxRate}% ({pricesIncludeTax ? 'incl.' : 'adic.'}){' '}
+                    <strong className="font-mono text-[#18181B]">{formatCurrency(taxBreakdown.taxAmount)}</strong>
+                  </span>
                 </>
               ) : (
-                <div className="flex justify-between text-[#6B7280]">
-                  <span>Nota de Venta (IVA 0%)</span>
-                  <span className="font-mono tabular-nums">{formatCurrency(0)}</span>
-                </div>
+                <>
+                  <span>Nota de Venta</span>
+                  <span className="font-mono">IVA 0% ($0,00)</span>
+                </>
               )}
             </div>
           )}
@@ -901,21 +876,20 @@ export function PosTerminal({
             </span>
             <span
               data-testid="cart-total-amount"
-              className="font-mono tabular-nums text-2xl font-bold text-[#18181B]"
+              className="font-mono tabular-nums text-xl sm:text-2xl font-bold text-[#18181B]"
             >
               {formatCurrency(taxBreakdown.grandTotal)}
             </span>
           </div>
 
-          {/* Two Side-by-Side Rounded Action Buttons: Tickets abiertos | Orden */}
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
               onClick={() => {
                 setMobileTicketOpen(false);
                 onOpenHeldTickets();
               }}
-              className="py-2.5 px-2.5 text-xs font-semibold text-[#374151] bg-white hover:bg-[#F9FAFB] border border-[#D1D5DB] rounded-full transition-colors truncate cursor-pointer"
+              className="py-2 px-2.5 text-xs font-semibold text-[#374151] bg-white hover:bg-[#F9FAFB] border border-[#D1D5DB] rounded-full transition-colors truncate cursor-pointer"
             >
               {heldTicketsCount > 0
                 ? `Tickets abiertos (${heldTicketsCount})`
@@ -927,7 +901,7 @@ export function PosTerminal({
                 setMobileTicketOpen(false);
                 onOpenKitchenOrders();
               }}
-              className="py-2.5 px-2.5 text-xs font-semibold text-[#374151] bg-white hover:bg-[#F9FAFB] border border-[#D1D5DB] rounded-full transition-colors truncate cursor-pointer"
+              className="py-2 px-2.5 text-xs font-semibold text-[#374151] bg-white hover:bg-[#F9FAFB] border border-[#D1D5DB] rounded-full transition-colors truncate cursor-pointer"
             >
               {pendingKitchenCount > 0
                 ? `Orden (${pendingKitchenCount})`
@@ -935,7 +909,6 @@ export function PosTerminal({
             </button>
           </div>
 
-          {/* Full-Width COBRAR Primary CTA */}
           <button
             type="button"
             disabled={cart.length === 0}
@@ -943,7 +916,7 @@ export function PosTerminal({
               setMobileTicketOpen(false);
               onOpenCheckout();
             }}
-            className="w-full py-3.5 px-4 text-sm font-bold tracking-wide text-white bg-[#F26B21] hover:bg-[#EA580C] active:scale-[0.99] disabled:bg-[#E8E2DC] disabled:text-[#9CA3AF] disabled:cursor-not-allowed rounded-full transition-all cursor-pointer"
+            className="w-full py-2.5 sm:py-3 px-4 text-sm font-bold tracking-wide text-white bg-[#F26B21] hover:bg-[#EA580C] active:scale-[0.99] disabled:bg-[#E8E2DC] disabled:text-[#9CA3AF] disabled:cursor-not-allowed rounded-full transition-all cursor-pointer"
           >
             COBRAR {documentType === '02' ? 'NOTA DE VENTA' : 'FACTURA'} {formatCurrency(taxBreakdown.grandTotal)}
           </button>
