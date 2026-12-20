@@ -193,7 +193,7 @@ export function SalesHistory({
 
         <div className="relative w-full md:w-72">
           <label htmlFor="history-search" className="sr-only">
-            Buscar por folio o cliente
+            Buscar por comanda o cliente
           </label>
           <Search
             className="w-4 h-4 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -204,7 +204,7 @@ export function SalesHistory({
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar folio, cliente o platillo..."
+            placeholder="Buscar comanda, cliente o platillo..."
             className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-[#E5E2DC] rounded-lg text-[#18181B] placeholder:text-[#78716C] focus:outline-none focus:border-[#C2410C]"
           />
         </div>
@@ -240,7 +240,7 @@ export function SalesHistory({
                           {order.invoiceNumber || `#${order.folio}`}
                         </p>
                         <p className="text-[11px] text-[#78716C] tabular-nums">
-                          Folio #{order.folio} · {timeStr} · {formatPaymentLabel(order.paymentMethod)}
+                          Comanda #{order.folio} · {timeStr} · {formatPaymentLabel(order.paymentMethod)}
                           {order.paymentBank ? ` (${order.paymentBank})` : ''}
                           {order.paymentReference ? ` · #${order.paymentReference}` : ''}
                         </p>
@@ -409,7 +409,7 @@ export function SalesHistory({
                           <span className="font-bold text-[#18181B] block">
                             {order.invoiceNumber || `#${order.folio}`}
                           </span>
-                          <span className="text-[11px] text-[#78716C]">Folio #{order.folio}</span>
+                          <span className="text-[11px] text-[#78716C]">Comanda #{order.folio}</span>
                         </td>
                         <td className="py-3 px-4 font-mono tabular-nums text-xs text-[#57534E] whitespace-nowrap">
                           {timeStr}

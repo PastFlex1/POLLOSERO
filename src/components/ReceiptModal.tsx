@@ -9,6 +9,7 @@ import {
 } from '../utils/posLogic';
 import { downloadOrderXml, orderHasXml } from '../api/sriXml';
 import { getTaxRegimeLabel } from '../utils/sriConfigLogic';
+import { SriAccessKeyBarcode } from './SriAccessKeyBarcode';
 
 interface ReceiptModalProps {
   order: Order | null;
@@ -226,7 +227,7 @@ export function ReceiptModal({
               <span className="font-semibold tabular-nums">{order.invoiceNumber}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-[#57534E]">Folio:</span>
+              <span className="text-[#57534E]">Comanda:</span>
               <span className="font-semibold tabular-nums">#{order.folio}</span>
             </div>
             <div className="flex justify-between">
@@ -324,8 +325,8 @@ export function ReceiptModal({
             )}
           </div>
 
-          {showSriKey && order.accessKey && (
-            <div className="pt-2 border-t border-dashed border-[#D6D3CD] text-[10px] text-[#57534E] break-all space-y-1">
+          {showSriKey && order.documentType !== '02' && order.accessKey && (
+            <div className="pt-2 border-t border-dashed border-[#D6D3CD] text-[10px] text-[#57534E] break-all space-y-1.5">
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-[#18181B]">ESTADO SRI:</span>
                 <span
@@ -341,7 +342,7 @@ export function ReceiptModal({
                 </span>
               </div>
               <p className="font-semibold text-[#18181B]">CLAVE DE ACCESO SRI:</p>
-              <p className="mt-0.5">{order.accessKey}</p>
+              <SriAccessKeyBarcode accessKey={order.accessKey} />
               {order.sriAuthorizationNumber && (
                 <>
                   <p className="font-semibold text-[#18181B]">AUTORIZACIÓN SRI:</p>
@@ -354,9 +355,11 @@ export function ReceiptModal({
             </div>
           )}
 
-          <p className="text-center text-[11px] text-[#57534E] pt-2 border-t border-dashed border-[#D6D3CD]">
-            {footerNote}
-          </p>
+          {order.documentType !== '02' && footerNote && (
+            <p className="text-center text-[11px] text-[#57534E] pt-2 border-t border-dashed border-[#D6D3CD]">
+              {footerNote}
+            </p>
+          )}
         </div>
         )}
 
