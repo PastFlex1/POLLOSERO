@@ -243,7 +243,7 @@ export function CheckoutModal({
           </div>
 
           {/* Payment Method */}
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             <span className="block text-xs font-semibold text-[#57534E]">
               Método de pago
             </span>
@@ -259,14 +259,14 @@ export function CheckoutModal({
                       setPaymentMethod(opt.id);
                       setErrors([]);
                     }}
-                    className={`flex flex-col items-center justify-center gap-1.5 py-3 px-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
                       active
                         ? 'bg-[#1C1917] text-white border-[#1C1917]'
                         : 'bg-white text-[#57534E] border-[#E5E2DC] hover:border-[#A8A29E] hover:text-[#18181B]'
                     }`}
                   >
-                    <Icon className="w-4 h-4" aria-hidden="true" />
-                    <span>{opt.label}</span>
+                    <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{opt.label}</span>
                   </button>
                 );
               })}

@@ -1,13 +1,11 @@
 import { jsPDF } from 'jspdf';
 import type { Order, SystemConfig } from '../types/pos';
 import { encodeCode128 } from './code128';
-import { formatPaymentLabel, roundMoney } from './posLogic';
+import { roundMoney } from './posLogic';
 import { getTaxRegimeLabel } from './sriConfigLogic';
 
-const money = (n: number | undefined | null): string => {
-  const v = Number(n) || 0;
-  return `$${v.toFixed(2)}`;
-};
+const num2 = (n: number | undefined | null): string => (Number(n) || 0).toFixed(2);
+const money = (n: number | undefined | null): string => `$${num2(n)}`;
 
 const fmtDate = (iso?: string): string =>
   iso
@@ -31,12 +29,20 @@ const fmtDateTime = (iso?: string): string =>
       })
     : '—';
 
-function sriPaymentCode(order: Order, config?: SystemConfig): string {
+function sriPaymentDescription(order: Order, config?: SystemConfig): string {
   const matched = config?.paymentMethods.find((p) => p.key === order.paymentMethod);
-  if (matched?.sriCode) return matched.sriCode;
-  if (order.paymentMethod === 'tarjeta') return '19';
-  if (order.paymentMethod === 'transferencia') return '20';
-  return '01';
+  const code =
+    matched?.sriCode ||
+    (order.paymentMethod === 'tarjeta'
+      ? '19'
+      : order.paymentMethod === 'transferencia'
+      ? '20'
+      : '01');
+
+  if (code === '01') return '01 - SIN UTILIZACIÓN DEL SISTEMA FINANCIERO';
+  if (code === '19') return '19 - TARJETA DE CRÉDITO';
+  if (code === '20') return '20 - OTROS CON UTILIZACIÓN DEL SISTEMA FINANCIERO';
+  return `${code} - ${(matched?.name || order.paymentMethod).toUpperCase()}`;
 }
 
 function drawCode128InPdf(
@@ -54,9 +60,9 @@ function drawCode128InPdf(
   doc.setFillColor(255, 255, 255);
   doc.rect(x, y, maxWidth, barHeight, 'F');
 
-  doc.setFillColor(15, 23, 42);
+  doc.setFillColor(0, 0, 0);
   for (const bar of encoded.bars) {
-    doc.rect(x + bar.x * moduleW, y + 0.5, bar.width * moduleW, barHeight - 1, 'F');
+    doc.rect(x + bar.x * moduleW, y, bar.width * moduleW, barHeight, 'F');
   }
 }
 
@@ -70,14 +76,18 @@ export function buildInvoiceRidePdfDoc(
     format: 'a4',
   });
 
-  const margin = 12;
+  // Márgenes estrechos para aprovechar toda la hoja A4 (210 x 297 mm)
+  const margin = 8;
   const pageW = 210;
-  const contentW = pageW - margin * 2;
-  const leftBoxW = 90;
-  const rightBoxX = margin + leftBoxW + 4;
-  const rightBoxW = contentW - leftBoxW - 4;
-  const topY = 12;
-  const headerH = 74;
+  const pageH = 297;
+  const contentW = pageW - margin * 2; // 194 mm
+  const leftColW = 91;
+  const colGap = 5;
+  const rightColX = margin + leftColW + colGap;
+  const rightColW = contentW - leftColW - colGap; // 98 mm
+
+  const topY = 9;
+  const headerH = 92;
 
   const company = config?.company;
   const commercialName = company?.commercialName || 'MI EMPRESA';
@@ -92,8 +102,12 @@ export function buildInvoiceRidePdfDoc(
   const envLabel =
     config?.signature?.environment === 'produccion' ? 'PRODUCCIÓN' : 'PRUEBAS';
 
-  // ---- Cuadro Izquierdo: Logo + Datos del Emisor ----
-  let logoOffsetY = topY + 4;
+  doc.setDrawColor(0, 0, 0);
+  doc.setTextColor(0, 0, 0);
+  doc.setLineWidth(0.32);
+
+  // ==================== 1. BLOQUE SUPERIOR IZQUIERDO: LOGO + EMISOR ====================
+  const logoAreaH = 34;
   if (company?.logoUrl && company.logoUrl.startsWith('data:image/')) {
     try {
       const fmt = company.logoUrl.includes('image/png')
@@ -101,340 +115,392 @@ export function buildInvoiceRidePdfDoc(
         : company.logoUrl.includes('image/webp')
         ? 'WEBP'
         : 'JPEG';
-      doc.addImage(company.logoUrl, fmt, margin + 2, topY + 1, 28, 18);
-      logoOffsetY = topY + 21;
+      doc.addImage(company.logoUrl, fmt, margin + 22, topY + 1, 46, logoAreaH - 4);
     } catch {
-      // Continuar sin logo si el formato embebido no es soportado
+      // Si el navegador no puede incrustar el logo, continúa limpio
     }
+  } else {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(14);
+    const logoText = doc.splitTextToSize(commercialName.toUpperCase(), leftColW - 10);
+    doc.text(logoText, margin + leftColW / 2, topY + 17, { align: 'center' });
   }
 
-  doc.setDrawColor(203, 213, 225);
-  doc.setLineWidth(0.35);
-  doc.roundedRect(margin, logoOffsetY, leftBoxW, topY + headerH - logoOffsetY, 2, 2);
+  const emitterBoxY = topY + logoAreaH + 2;
+  const emitterBoxH = topY + headerH - emitterBoxY;
+  doc.roundedRect(margin, emitterBoxY, leftColW, emitterBoxH, 2.5, 2.5);
 
-  let ly = logoOffsetY + 5;
-  doc.setTextColor(15, 23, 42);
+  let ly = emitterBoxY + 6.5;
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9.5);
-  const legalLines = doc.splitTextToSize(legalName.toUpperCase(), leftBoxW - 6);
-  doc.text(legalLines, margin + 3, ly);
-  ly += legalLines.length * 4 + 1;
+  const legalLines = doc.splitTextToSize(legalName.toUpperCase(), leftColW - 8);
+  doc.text(legalLines, margin + 4, ly);
+  ly += legalLines.length * 4.2 + 1;
 
   if (commercialName && commercialName.toUpperCase() !== legalName.toUpperCase()) {
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8);
-    doc.setTextColor(71, 85, 105);
-    const commLines = doc.splitTextToSize(commercialName.toUpperCase(), leftBoxW - 6);
-    doc.text(commLines, margin + 3, ly);
-    ly += commLines.length * 3.5 + 1.5;
+    doc.setFontSize(9);
+    const commLines = doc.splitTextToSize(commercialName.toUpperCase(), leftColW - 8);
+    doc.text(commLines, margin + 4, ly);
+    ly += commLines.length * 4 + 1.5;
   }
 
-  const addEmitterLine = (label: string, val: string) => {
-    if (ly > topY + headerH - 3) return;
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.2);
-    doc.setTextColor(51, 65, 85);
-    doc.text(label, margin + 3, ly);
-    const labelW = doc.getTextWidth(`${label} `);
+  const drawStackedAddr = (label: string, val: string) => {
+    if (ly > emitterBoxY + emitterBoxH - 12) return;
     doc.setFont('helvetica', 'normal');
-    doc.setTextColor(15, 23, 42);
-    const wrapped = doc.splitTextToSize(val, Math.max(25, leftBoxW - 6 - labelW));
-    doc.text(wrapped[0] || '', margin + 3 + labelW, ly);
-    ly += 3.8;
-    for (let i = 1; i < wrapped.length && ly <= topY + headerH - 3; i++) {
-      doc.text(wrapped[i], margin + 3, ly);
-      ly += 3.6;
-    }
+    doc.setFontSize(7.5);
+    doc.text(label, margin + 4, ly);
+    ly += 3.6;
+    const lines = doc.splitTextToSize(val, leftColW - 8);
+    doc.text(lines, margin + 4, ly);
+    ly += lines.length * 3.5 + 1.5;
   };
 
-  addEmitterLine('Dir. Matriz:', dirMatriz);
-  addEmitterLine('Dir. Sucursal:', dirSucursal);
-  if (company?.contribuyenteEspecial) {
-    addEmitterLine('Contribuyente Especial Nro.:', company.contribuyenteEspecial);
+  drawStackedAddr('Dirección Matriz:', dirMatriz);
+  drawStackedAddr('Dirección Sucursal:', dirSucursal);
+
+  if (company?.contribuyenteEspecial && ly <= emitterBoxY + emitterBoxH - 12) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.2);
+    doc.text(`Contribuyente Especial Nro: ${company.contribuyenteEspecial}`, margin + 4, ly);
+    ly += 3.8;
   }
-  addEmitterLine('Obligado a llevar Contabilidad:', obligado);
-  if (company?.agenteRetencion) {
-    addEmitterLine('Agente de Retención Res. No.:', company.agenteRetencion);
+  if (company?.agenteRetencion && ly <= emitterBoxY + emitterBoxH - 10) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.2);
+    doc.text(`Agente de Retención Res. Nro: ${company.agenteRetencion}`, margin + 4, ly);
+    ly += 3.8;
   }
-  if (regimeLabel) {
-    addEmitterLine('Régimen:', regimeLabel);
+  if (regimeLabel && ly <= emitterBoxY + emitterBoxH - 8) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.2);
+    doc.text(regimeLabel, margin + 4, ly);
   }
 
-  // ---- Cuadro Derecho: Datos Tributarios SRI + Código de Barras ----
-  doc.setDrawColor(203, 213, 225);
-  doc.roundedRect(rightBoxX, topY, rightBoxW, headerH, 2, 2);
-
-  let ry = topY + 6;
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9.5);
-  doc.setTextColor(15, 23, 42);
-  doc.text(`R.U.C.: ${ruc}`, rightBoxX + 4, ry);
+  doc.setFontSize(8);
+  doc.text(`OBLIGADO A LLEVAR CONTABILIDAD: ${obligado}`, margin + 4, emitterBoxY + emitterBoxH - 4);
 
-  ry += 5.5;
-  doc.setFontSize(11);
-  doc.setTextColor(194, 65, 12);
-  doc.text('F A C T U R A', rightBoxX + 4, ry);
+  // ==================== 2. BLOQUE SUPERIOR DERECHO: DATOS SRI ====================
+  doc.roundedRect(rightColX, topY, rightColW, headerH, 2.5, 2.5);
 
-  ry += 5;
-  doc.setFontSize(9);
-  doc.setTextColor(15, 23, 42);
-  doc.text(`No.  ${order.invoiceNumber}`, rightBoxX + 4, ry);
-
-  ry += 5.5;
-  doc.setFontSize(7.2);
-  doc.setTextColor(71, 85, 105);
-  doc.text('NÚMERO DE AUTORIZACIÓN:', rightBoxX + 4, ry);
-  ry += 3.6;
-  doc.setFont('courier', 'bold');
-  doc.setFontSize(6.6);
-  doc.setTextColor(15, 23, 42);
-  const authNum = order.sriAuthorizationNumber || order.accessKey || 'PENDIENTE';
-  doc.text(doc.splitTextToSize(authNum, rightBoxW - 8), rightBoxX + 4, ry);
-
-  ry += 5.5;
+  let ry = topY + 8;
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(7.2);
-  doc.setTextColor(71, 85, 105);
-  doc.text('FECHA Y HORA DE AUTORIZACIÓN:', rightBoxX + 4, ry);
-  ry += 3.6;
+  doc.setFontSize(10.5);
+  doc.text(`R.U.C.: ${ruc}`, rightColX + 5, ry);
+
+  ry += 7.5;
+  doc.setFontSize(13);
+  doc.text('FACTURA', rightColX + 5, ry);
+
+  ry += 6.5;
+  doc.setFontSize(10.5);
+  doc.text(`No. ${order.invoiceNumber}`, rightColX + 5, ry);
+
+  ry += 7;
+  doc.setFontSize(8.2);
+  doc.text('NÚMERO DE AUTORIZACIÓN:', rightColX + 5, ry);
+  ry += 4.5;
   doc.setFont('helvetica', 'normal');
-  doc.setTextColor(15, 23, 42);
+  doc.setFontSize(7.5);
+  const authNum = order.sriAuthorizationNumber || order.accessKey || 'PENDIENTE';
+  doc.text(authNum, rightColX + 5, ry);
+
+  ry += 7.5;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  const valColX = rightColX + 43;
+  doc.text('FECHA Y HORA', rightColX + 5, ry);
+  ry += 3.8;
+  doc.text('AUTORIZACIÓN:', rightColX + 5, ry);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
   doc.text(
     order.sriAuthorizationDate ? fmtDateTime(order.sriAuthorizationDate) : fmtDateTime(order.createdAt),
-    rightBoxX + 4,
+    valColX,
     ry
   );
 
-  ry += 4.8;
+  ry += 6.5;
   doc.setFont('helvetica', 'bold');
-  doc.text(`AMBIENTE: ${envLabel}`, rightBoxX + 4, ry);
-  doc.text('EMISIÓN: NORMAL', rightBoxX + rightBoxW / 2 + 2, ry);
+  doc.text('AMBIENTE:', rightColX + 5, ry);
+  doc.setFont('helvetica', 'normal');
+  doc.text(envLabel, valColX, ry);
 
-  ry += 4.8;
-  doc.setTextColor(71, 85, 105);
-  doc.text('CLAVE DE ACCESO:', rightBoxX + 4, ry);
-  ry += 1.5;
+  ry += 6.5;
+  doc.setFont('helvetica', 'bold');
+  doc.text('EMISIÓN:', rightColX + 5, ry);
+  doc.setFont('helvetica', 'normal');
+  doc.text('NORMAL', valColX, ry);
 
+  ry += 5;
   if (order.accessKey) {
-    drawCode128InPdf(doc, order.accessKey, rightBoxX + 4, ry, rightBoxW - 8, 12.5);
-    ry += 15.2;
-    doc.setFont('courier', 'bold');
-    doc.setFontSize(6.3);
-    doc.setTextColor(15, 23, 42);
-    doc.text(order.accessKey, rightBoxX + rightBoxW / 2, ry, { align: 'center' });
-  } else {
-    ry += 5;
-    doc.setFont('helvetica', 'italic');
-    doc.text('Sin clave de acceso generada', rightBoxX + 4, ry);
-  }
-
-  // ---- Recuadro Comprador ----
-  let y = topY + headerH + 4;
-  const buyerH = 19;
-  doc.setDrawColor(203, 213, 225);
-  doc.roundedRect(margin, y, contentW, buyerH, 2, 2);
-
-  doc.setFontSize(7.8);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(71, 85, 105);
-  doc.text('Razón Social / Nombres:', margin + 3, y + 5.5);
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(15, 23, 42);
-  doc.text(
-    doc.splitTextToSize(order.customerName || 'CONSUMIDOR FINAL', 105)[0] || '',
-    margin + 39,
-    y + 5.5
-  );
-
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(71, 85, 105);
-  doc.text('RUC / Cédula:', margin + 132, y + 5.5);
-  doc.setFont('courier', 'bold');
-  doc.setTextColor(15, 23, 42);
-  doc.text(order.customerIdentification || '9999999999999', margin + 153, y + 5.5);
-
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(71, 85, 105);
-  doc.text('Fecha Emisión:', margin + 3, y + 11.2);
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(15, 23, 42);
-  doc.text(fmtDate(order.createdAt), margin + 27, y + 11.2);
-
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(71, 85, 105);
-  doc.text('Dirección:', margin + 62, y + 11.2);
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(15, 23, 42);
-  doc.text(
-    doc.splitTextToSize(order.deliveryAddress || '—', 105)[0] || '—',
-    margin + 78,
-    y + 11.2
-  );
-
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(71, 85, 105);
-  doc.text('Comanda:', margin + 3, y + 16.5);
-  doc.setFont('courier', 'bold');
-  doc.setTextColor(15, 23, 42);
-  doc.text(`#${order.folio}`, margin + 20, y + 16.5);
-
-  if (order.customerEmail) {
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(71, 85, 105);
-    doc.text('Correo:', margin + 62, y + 16.5);
+    drawCode128InPdf(doc, order.accessKey, rightColX + 5, ry, rightColW - 10, 14);
+    ry += 17;
     doc.setFont('helvetica', 'normal');
-    doc.setTextColor(15, 23, 42);
-    doc.text(order.customerEmail, margin + 75, y + 16.5);
+    doc.setFontSize(7.2);
+    doc.text(order.accessKey, rightColX + rightColW / 2, ry, { align: 'center' });
+  } else {
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(7.5);
+    doc.text('Clave de acceso pendiente', rightColX + 5, ry + 6);
   }
 
-  // ---- Tabla de Detalles ----
-  y += buyerH + 4;
-  const colCod = margin + 2;
-  const colCant = margin + 22;
-  const colDesc = margin + 38;
-  const colUnit = margin + 135;
-  const colDescAmt = margin + 157;
-  const colTotal = margin + contentW - 3;
+  // ==================== 3. RECUADRO COMPRADOR ====================
+  let y = topY + headerH + 3.5;
+  const buyerH = 26;
+  doc.roundedRect(margin, y, contentW, buyerH, 2.2, 2.2);
 
-  const drawTableHeader = (currY: number) => {
-    doc.setFillColor(241, 245, 249);
-    doc.setDrawColor(203, 213, 225);
-    doc.rect(margin, currY, contentW, 7, 'FD');
+  const bValX = margin + 52;
+  const bRightLblX = margin + 125;
+  const bRightValX = margin + 154;
+
+  doc.setFontSize(8);
+  doc.setFont('helvetica', 'normal');
+  doc.text('Razón Social / Nombres y Apellidos:', margin + 4, y + 6);
+  doc.setFont('helvetica', 'bold');
+  doc.text(
+    doc.splitTextToSize(order.customerName || 'CONSUMIDOR FINAL', 70)[0] || '',
+    bValX,
+    y + 6
+  );
+  doc.setFont('helvetica', 'normal');
+  doc.text('Placa / Matrícula:', bRightLblX, y + 6);
+
+  doc.text('Identificación:', margin + 4, y + 11.8);
+  doc.setFont('helvetica', 'bold');
+  doc.text(order.customerIdentification || '9999999999999', bValX, y + 11.8);
+  doc.setFont('helvetica', 'normal');
+  doc.text('Guía:', bRightLblX, y + 11.8);
+  doc.text(`Comanda #${order.folio}`, bRightValX, y + 11.8);
+
+  doc.text('Fecha:', margin + 4, y + 17.6);
+  doc.setFont('helvetica', 'bold');
+  doc.text(fmtDate(order.createdAt), bValX, y + 17.6);
+
+  doc.setFont('helvetica', 'normal');
+  doc.text('Dirección:', margin + 4, y + 23.2);
+  doc.text(
+    doc.splitTextToSize(order.deliveryAddress || '—', contentW - 58)[0] || '—',
+    bValX,
+    y + 23.2
+  );
+
+  // ==================== 4. TABLA DE DETALLES (10 COLUMNAS OFICIALES SRI) ====================
+  y += buyerH + 3.5;
+
+  // Anchos exactos sumando contentW = 194 mm
+  const cols = [
+    { key: 'codP', w: 18, h1: 'Cod.', h2: 'Principal', align: 'left' as const },
+    { key: 'codA', w: 16, h1: 'Cod.', h2: 'Auxiliar', align: 'left' as const },
+    { key: 'cant', w: 15, h1: 'Cantidad', h2: '', align: 'left' as const },
+    { key: 'desc', w: 37, h1: 'Descripción', h2: '', align: 'left' as const },
+    { key: 'detA', w: 20, h1: 'Detalle', h2: 'Adicional', align: 'left' as const },
+    { key: 'pUnit', w: 19, h1: 'Precio', h2: 'Unitario', align: 'right' as const },
+    { key: 'sub', w: 15, h1: 'Subsidio', h2: '', align: 'right' as const },
+    { key: 'pSinSub', w: 20, h1: 'Precio sin', h2: 'Subsidio', align: 'right' as const },
+    { key: 'dcto', w: 16, h1: 'Descuento', h2: '', align: 'right' as const },
+    { key: 'pTot', w: 18, h1: 'Precio', h2: 'Total', align: 'right' as const },
+  ];
+
+  const drawDetailsHeader = (currY: number): number => {
+    const hdrH = 10;
+    let cx = margin;
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.5);
-    doc.setTextColor(30, 41, 59);
-    doc.text('Cod.', colCod, currY + 4.7);
-    doc.text('Cant.', colCant, currY + 4.7);
-    doc.text('Descripción', colDesc, currY + 4.7);
-    doc.text('P. Unit.', colUnit, currY + 4.7, { align: 'right' });
-    doc.text('Desc.', colDescAmt, currY + 4.7, { align: 'right' });
-    doc.text('Subtotal', colTotal, currY + 4.7, { align: 'right' });
-    return currY + 7;
+    doc.setFontSize(7.2);
+    for (const c of cols) {
+      doc.rect(cx, currY, c.w, hdrH);
+      const centerX = cx + c.w / 2;
+      if (c.h2) {
+        doc.text(c.h1, centerX, currY + 4, { align: 'center' });
+        doc.text(c.h2, centerX, currY + 7.8, { align: 'center' });
+      } else {
+        doc.text(c.h1, centerX, currY + 6, { align: 'center' });
+      }
+      cx += c.w;
+    }
+    return currY + hdrH;
   };
 
-  y = drawTableHeader(y);
+  const tableStartY = y;
+  y = drawDetailsHeader(tableStartY);
 
   const taxRate = order.taxRate ?? 15;
   const pricesIncludeTax = config?.admin?.pricesIncludeTax !== false;
   const divisor = pricesIncludeTax && taxRate > 0 ? 1 + taxRate / 100 : 1;
   const discPct = Math.min(100, Math.max(0, order.discountPercent || 0));
 
+  // Espacio reservado al bloque inferior para ocupar toda la hoja A4
+  const bottomBlockReservedH = 88;
+  const bottomTargetY = pageH - margin - bottomBlockReservedH; // ~201 mm
+
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7.8);
+  doc.setFontSize(7.3);
 
   for (const item of order.items) {
     const unitSinIva = item.unitPrice / divisor;
     const grossLine = roundMoney(unitSinIva * item.quantity);
     const discLine = roundMoney((grossLine * discPct) / 100);
     const netLine = roundMoney(grossLine - discLine);
-    const descText = item.note ? `${item.name} (${item.note})` : item.name;
-    const descLines = doc.splitTextToSize(descText, 78);
-    const rowH = Math.max(6.2, descLines.length * 3.8 + 2.5);
 
-    if (y + rowH > 228) {
+    const codeStr = String(item.productId || 'ITEM').slice(0, 10);
+    const descLines = doc.splitTextToSize(item.name, cols[3].w - 3);
+    const noteLines = item.note ? doc.splitTextToSize(item.note, cols[4].w - 3) : [];
+    const maxLines = Math.max(1, descLines.length, noteLines.length);
+    const rowH = Math.max(9.5, maxLines * 3.6 + 3.5);
+
+    if (y + rowH > pageH - margin - 14) {
       doc.addPage();
-      y = drawTableHeader(14);
+      y = drawDetailsHeader(margin + 2);
     }
 
-    doc.setDrawColor(226, 232, 240);
-    doc.rect(margin, y, contentW, rowH);
-    doc.setTextColor(15, 23, 42);
-    doc.setFont('courier', 'normal');
-    doc.text(String(item.productId || 'ITEM').slice(0, 10), colCod, y + 4.2);
-    doc.text(String(item.quantity), colCant, y + 4.2);
-    doc.setFont('helvetica', 'normal');
-    doc.text(descLines, colDesc, y + 4.2);
-    doc.setFont('courier', 'normal');
-    doc.text(money(unitSinIva), colUnit, y + 4.2, { align: 'right' });
-    doc.text(money(discLine), colDescAmt, y + 4.2, { align: 'right' });
-    doc.text(money(netLine), colTotal, y + 4.2, { align: 'right' });
+    const rowValues: Record<string, string | string[]> = {
+      codP: codeStr,
+      codA: codeStr,
+      cant: Number(item.quantity).toFixed(2),
+      desc: descLines,
+      detA: noteLines.length > 0 ? noteLines : '',
+      pUnit: money(unitSinIva),
+      sub: '0.00',
+      pSinSub: '0.00',
+      dcto: money(discLine),
+      pTot: money(netLine),
+    };
 
+    let cx = margin;
+    for (const c of cols) {
+      doc.rect(cx, y, c.w, rowH);
+      const val = rowValues[c.key];
+      if (Array.isArray(val)) {
+        doc.text(val, cx + 1.5, y + 4.4);
+      } else if (c.align === 'right') {
+        doc.text(val, cx + c.w - 1.5, y + rowH / 2 + 1.2, { align: 'right' });
+      } else {
+        doc.text(val, cx + 1.5, y + rowH / 2 + 1.2);
+      }
+      cx += c.w;
+    }
     y += rowH;
   }
 
-  // ---- Sección Inferior: Info Adicional / Pago + Totales SRI ----
-  y += 5;
-  if (y > 230) {
-    doc.addPage();
-    y = 16;
+  // Si la tabla terminó por encima del área inferior, extendemos las divisiones verticales
+  // hasta bottomTargetY - 4 para que el diseño llene toda la hoja A4 limpiamente.
+  if (y < bottomTargetY - 4) {
+    const fillerH = bottomTargetY - 4 - y;
+    let cx = margin;
+    for (const c of cols) {
+      doc.rect(cx, y, c.w, fillerH);
+      cx += c.w;
+    }
+    y = bottomTargetY;
+  } else {
+    y += 4;
+    if (y + bottomBlockReservedH > pageH - margin) {
+      doc.addPage();
+      y = margin + 4;
+    }
   }
 
-  const infoW = 104;
-  const totX = margin + infoW + 4;
-  const totW = contentW - infoW - 4;
+  // ==================== 5. SECCIÓN INFERIOR: INFO ADICIONAL + PAGO | TOTALES SRI ====================
+  const infoW = 110;
+  const totX = margin + infoW + 5;
+  const totW = contentW - infoW - 5; // 79 mm
 
-  // Bloque Info Adicional & Forma de Pago
-  doc.setDrawColor(203, 213, 225);
-  doc.roundedRect(margin, y, infoW, 38, 2, 2);
-  let iy = y + 5;
+  // 5A. Información Adicional (Izquierda arriba)
+  const infoHdrH = 7;
+  doc.rect(margin, y, infoW, infoHdrH);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(7.8);
-  doc.setTextColor(30, 41, 59);
-  doc.text('INFORMACIÓN ADICIONAL Y FORMA DE PAGO', margin + 3, iy);
+  doc.setFontSize(8.2);
+  doc.text('Información Adicional', margin + infoW / 2, y + 4.8, { align: 'center' });
 
-  iy += 5;
+  const infoEntries: [string, string][] = [];
+  if (order.customerEmail) infoEntries.push(['email:', order.customerEmail]);
+  if (order.customerPhone) infoEntries.push(['teléfono:', order.customerPhone]);
+  infoEntries.push(['Comanda:', `#${order.folio}`]);
+  if (order.paymentBank) infoEntries.push(['Banco / Entidad:', order.paymentBank]);
+  if (order.paymentReference) infoEntries.push(['Comp. No:', order.paymentReference]);
+
+  const infoBodyH = Math.max(20, infoEntries.length * 4.8 + 4);
+  doc.rect(margin, y + infoHdrH, infoW, infoBodyH);
+
+  let iy = y + infoHdrH + 5;
+  doc.setFontSize(7.6);
+  for (const [lbl, val] of infoEntries) {
+    const boldRow = lbl === 'Comp. No:';
+    doc.setFont('helvetica', boldRow ? 'bold' : 'normal');
+    doc.text(lbl, margin + 2.5, iy);
+    doc.text(val, margin + 42, iy);
+    iy += 4.6;
+  }
+
+  // 5B. Forma de pago | Valor (Izquierda abajo)
+  const payY = y + infoHdrH + infoBodyH + 4.5;
+  const payCol1W = 80;
+  const payCol2W = infoW - payCol1W;
+  const payHdrH = 7;
+
+  doc.rect(margin, payY, payCol1W, payHdrH);
+  doc.rect(margin + payCol1W, payY, payCol2W, payHdrH);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.text('Forma de pago', margin + payCol1W / 2, payY + 4.8, { align: 'center' });
+  doc.text('Valor', margin + payCol1W + payCol2W / 2, payY + 4.8, { align: 'center' });
+
+  const payDesc = sriPaymentDescription(order, config);
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7.4);
-  doc.setTextColor(51, 65, 85);
-  const pagoLabel = formatPaymentLabel(order.paymentMethod);
-  const pagoCode = sriPaymentCode(order, config);
-  doc.text(`Forma de Pago SRI: ${pagoCode} - ${pagoLabel} (${money(order.total)})`, margin + 3, iy);
+  doc.setFontSize(7.6);
+  const payLines = doc.splitTextToSize(payDesc, payCol1W - 4);
+  const payBodyH = Math.max(11, payLines.length * 4 + 4.5);
 
-  if (order.paymentBank) {
-    iy += 4.2;
-    doc.text(`Banco / Entidad: ${order.paymentBank}`, margin + 3, iy);
-  }
-  if (order.paymentReference) {
-    iy += 4.2;
-    doc.text(`Nro. Comprobante: ${order.paymentReference}`, margin + 3, iy);
-  }
-  if (order.customerPhone) {
-    iy += 4.2;
-    doc.text(`Teléfono: ${order.customerPhone}`, margin + 3, iy);
-  }
-  if (order.customerEmail) {
-    iy += 4.2;
-    doc.text(`Email: ${order.customerEmail}`, margin + 3, iy);
-  }
+  doc.rect(margin, payY + payHdrH, payCol1W, payBodyH);
+  doc.rect(margin + payCol1W, payY + payHdrH, payCol2W, payBodyH);
+  doc.text(payLines, margin + 2.5, payY + payHdrH + 5);
+  doc.text(num2(order.total), margin + infoW - 2.5, payY + payHdrH + payBodyH / 2 + 1.2, {
+    align: 'right',
+  });
 
-  // Bloque Totales SRI
+  // 5C. Tabla de Totales SRI (Derecha)
   const subTax = taxRate > 0 ? order.subtotalBeforeTax : 0;
-  const subZero = taxRate === 0 ? order.subtotalBeforeTax : 0;
   const discTotal =
     order.discountAmount > 0 ? roundMoney(order.discountAmount / divisor) : 0;
 
+  const totLabelW = 54;
+  const totValW = totW - totLabelW;
   const summaryRows: [string, string, boolean?][] = [
-    [`SUBTOTAL ${taxRate > 0 ? `${taxRate}%` : 'IVA'}`, money(subTax)],
-    ['SUBTOTAL 0%', money(subZero)],
-    ['SUBTOTAL SIN IMPUESTOS', money(order.subtotalBeforeTax)],
-    ['TOTAL DESCUENTO', money(discTotal)],
-    [`IVA ${taxRate}%`, money(order.taxAmount)],
-    ['PROPINA', money(0)],
-    ['VALOR TOTAL', money(order.total), true],
+    [`SUBTOTAL ${taxRate > 0 ? `${taxRate}%` : 'IVA'}`, num2(subTax)],
+    ['SUBTOTAL NO OBJETO DE IVA', num2(0)],
+    ['SUBTOTAL EXENTO DE IVA', num2(0)],
+    ['SUBTOTAL SIN IMPUESTOS', num2(order.subtotalBeforeTax)],
+    ['TOTAL DESCUENTO', num2(discTotal)],
+    ['ICE', num2(0)],
+    ['IRBPNR', num2(0)],
+    [`IVA ${taxRate}%`, num2(order.taxAmount)],
+    ['PROPINA', num2(0)],
+    ['VALOR TOTAL', num2(order.total), true],
   ];
 
   let ty = y;
-  for (const [label, val, bold] of summaryRows) {
-    const h = bold ? 7 : 5.6;
-    if (bold) {
-      doc.setFillColor(255, 247, 237);
-      doc.setDrawColor(242, 107, 33);
-      doc.rect(totX, ty, totW, h, 'FD');
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8.5);
-      doc.setTextColor(194, 65, 12);
-    } else {
-      doc.setDrawColor(203, 213, 225);
-      doc.rect(totX, ty, totW, h);
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(7.4);
-      doc.setTextColor(51, 65, 85);
-    }
-    doc.text(label, totX + 2.5, ty + (bold ? 4.8 : 3.9));
-    doc.setFont('courier', bold ? 'bold' : 'normal');
-    doc.text(val, totX + totW - 2.5, ty + (bold ? 4.8 : 3.9), { align: 'right' });
-    ty += h;
+  const rowTotH = 5.9;
+  for (const [label, val, isTotal] of summaryRows) {
+    doc.rect(totX, ty, totLabelW, rowTotH);
+    doc.rect(totX + totLabelW, ty, totValW, rowTotH);
+    doc.setFont('helvetica', isTotal ? 'bold' : 'normal');
+    doc.setFontSize(isTotal ? 8.2 : 7.5);
+    doc.text(label, totX + 2, ty + 4.2);
+    doc.text(val, totX + totW - 2, ty + 4.2, { align: 'right' });
+    ty += rowTotH;
   }
+
+  // Recuadro inferior de Subsidio (igual al formato SRI)
+  ty += 3;
+  const subBoxH = 12.5;
+  doc.rect(totX, ty, totW, subBoxH);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.6);
+  doc.text('VALOR TOTAL SIN SUBSIDIO', totX + 2, ty + 4.8);
+  doc.text('0.00', totX + totW - 2, ty + 4.8, { align: 'right' });
+  doc.text('AHORRO POR SUBSIDIO:', totX + 2, ty + 9.8);
+  doc.text('0.00', totX + totW - 2, ty + 9.8, { align: 'right' });
 
   return doc;
 }
