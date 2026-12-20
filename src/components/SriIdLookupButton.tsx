@@ -1,5 +1,5 @@
 import { Loader2, Search } from 'lucide-react';
-import { useState } from 'react';
+import { RefObject, useState } from 'react';
 import {
   lookupSriIdentification,
   SriConsultarResult,
@@ -13,6 +13,7 @@ interface SriIdLookupButtonProps {
   onError?: (message: string) => void;
   /** Return true when the id was resolved locally (e.g. saved customer); skips the remote lookup. */
   beforeLookup?: (cleanId: string) => boolean;
+  buttonRef?: RefObject<HTMLButtonElement | null>;
   className?: string;
 }
 
@@ -23,6 +24,7 @@ export function SriIdLookupButton({
   onSuccess,
   onError,
   beforeLookup,
+  buttonRef,
   className = '',
 }: SriIdLookupButtonProps) {
   const [loading, setLoading] = useState(false);
@@ -53,6 +55,7 @@ export function SriIdLookupButton({
 
   return (
     <button
+      ref={buttonRef}
       type="button"
       onClick={() => void handleLookup()}
       disabled={loading || !identificacion.trim()}

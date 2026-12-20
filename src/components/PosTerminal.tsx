@@ -1,15 +1,14 @@
 import {
   Minus,
-  PencilLine,
   Plus,
   ScanBarcode,
   Search,
   ShoppingCart,
   Trash2,
+  UserPlus,
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { QUICK_CUT_NOTES } from '../data/seedData';
 import {
   CartItem,
   CategoryId,
@@ -93,7 +92,6 @@ export function PosTerminal({
   onAddProduct,
   onUpdateQuantity,
   onRemoveItem,
-  onUpdateItemNote,
   onClearCart,
   onServiceTypeChange,
   onTableNumberChange,
@@ -111,13 +109,86 @@ export function PosTerminal({
 }: PosTerminalProps) {
   const [selectedCategory, setSelectedCategory] = useState<'todos' | CategoryId>('todos');
   const [searchQuery, setSearchQuery] = useState('');
-  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [scanOpen, setScanOpen] = useState(false);
   const [scanCode, setScanCode] = useState('');
   const [quickSriId, setQuickSriId] = useState('');
   const [quickSriFeedback, setQuickSriFeedback] = useState('');
+  const [manualCustomerOpen, setManualCustomerOpen] = useState(false);
+  const [manualNotice, setManualNotice] = useState('');
+  const [manualIdType, setManualIdType] = useState<'cedula' | 'ruc' | 'pasaporte'>('cedula');
+  const [manualIdent, setManualIdent] = useState('');
+  const [manualName, setManualName] = useState('');
+  const [manualEmail, setManualEmail] = useState('');
+  const [manualPhone, setManualPhone] = useState('');
+  const [manualAddress, setManualAddress] = useState('');
+  const [manualError, setManualError] = useState('');
   const [mobileTicketOpen, setMobileTicketOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const lookupBtnRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!manualCustomerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setManualCustomerOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [manualCustomerOpen]);
+
+  const inferCustomerIdType = (rawId: string): 'cedula' | 'ruc' | 'pasaporte' => {
+    const digits = rawId.trim().replace(/\D/g, '');
+    if (digits.length === 13 && digits === rawId.trim()) return 'ruc';
+    if (digits.length === 10 && digits === rawId.trim()) return 'cedula';
+    return 'pasaporte';
+  };
+
+  const openManualCustomerModal = (rawId: string, notice = '') => {
+    const clean = rawId.trim();
+    setManualIdType(inferCustomerIdType(clean));
+    setManualIdent(clean);
+    setManualName('');
+    setManualEmail('');
+    setManualPhone('');
+    setManualAddress('');
+    setManualError('');
+    setManualNotice(notice);
+    setManualCustomerOpen(true);
+  };
+
+  const handleSaveManualCustomer = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onQuickCreateCustomer) return;
+    const ident = manualIdent.trim();
+    const name = manualName.trim().toUpperCase();
+    if (!ident || ident.length < 5) {
+      setManualError('Ingresa un número de cédula, RUC o pasaporte válido.');
+      return;
+    }
+    if (!name || name.length < 2) {
+      setManualError('Ingresa el nombre completo o razón social del cliente.');
+      return;
+    }
+    const existing = customers.find((c) => c.identification.trim() === ident);
+    if (existing) {
+      onSelectCustomer(existing);
+      setQuickSriFeedback(`Cliente existente asignado: ${existing.name}`);
+      setQuickSriId('');
+      setManualCustomerOpen(false);
+      return;
+    }
+    const created = onQuickCreateCustomer({
+      idType: manualIdType,
+      identification: ident,
+      name,
+      email: manualEmail.trim(),
+      phone: manualPhone.trim(),
+      address: manualAddress.trim(),
+    });
+    onSelectCustomer(created);
+    setQuickSriFeedback(`Guardado y asignado: ${created.name}`);
+    setQuickSriId('');
+    setManualCustomerOpen(false);
+  };
 
   useEffect(() => {
     if (!mobileTicketOpen) return;
@@ -624,13 +695,31 @@ export function PosTerminal({
                     type="text"
                     value={quickSriId}
                     onChange={(e) => {
-                      setQuickSriId(e.target.value);
+                      const val = e.target.value;
+                      setQuickSriId(val);
                       setQuickSriFeedback('');
+                      const clean = val.trim();
+                      if (clean.length >= 5) {
+                        const matched = customers.find(
+                          (c) => c.identification.trim() === clean
+                        );
+                        if (matched) {
+                          onSelectCustomer(matched);
+                          setQuickSriFeedback(`Cliente cargado: ${matched.name}`);
+                        }
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        lookupBtnRef.current?.click();
+                      }
                     }}
                     placeholder="Cédula / RUC nuevo o guardado..."
                     className="w-full px-2.5 py-1 text-xs font-mono bg-white border border-[#D1D5DB] rounded-lg text-[#18181B] focus:outline-none focus:border-[#F26B21]"
                   />
                   <SriIdLookupButton
+                    buttonRef={lookupBtnRef}
                     identificacion={quickSriId}
                     label="Buscar"
                     className="py-1 px-2.5 rounded-lg"
@@ -672,7 +761,10 @@ export function PosTerminal({
                       setQuickSriFeedback(`Registrado: ${created.name}`);
                       setQuickSriId('');
                     }}
-                    onError={(msg) => setQuickSriFeedback(msg)}
+                    onError={(msg) => {
+                      setQuickSriFeedback(msg);
+                      openManualCustomerModal(quickSriId, msg);
+                    }}
                   />
                 </div>
                 {quickSriFeedback && (
@@ -702,139 +794,57 @@ export function PosTerminal({
               </p>
             </div>
           ) : (
-            cart.map((item, idx) => {
-              const isEditing = editingNoteId === item.cartItemId;
-              return (
-                <div
-                  key={item.cartItemId}
-                  className={`py-2 space-y-1.5 ${idx === 0 ? 'bg-[#FFFDFB]' : ''}`}
+            cart.map((item, idx) => (
+              <div
+                key={item.cartItemId}
+                className={`py-2 flex items-center gap-2 ${idx === 0 ? 'bg-[#FFFDFB]' : ''}`}
+              >
+                <p
+                  title={item.name}
+                  className="flex-1 min-w-0 text-xs sm:text-[13px] font-semibold text-[#18181B] truncate"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-xs sm:text-sm font-semibold text-[#18181B] leading-snug">
-                        {item.name}
-                      </p>
-                      <p className="text-[11px] text-[#6B7280] font-mono tabular-nums">
-                        {formatCurrency(item.unitPrice)} c/u
-                      </p>
-                    </div>
-                    <p className="font-mono tabular-nums text-sm font-bold text-[#18181B] shrink-0">
-                      {formatCurrency(item.unitPrice * item.quantity)}
-                    </p>
-                  </div>
+                  {item.name}
+                </p>
 
-                  {item.note && !isEditing && (
-                    <p className="text-[11px] text-[#9A3412] bg-[#FFF7ED] px-2 py-0.5 rounded-md">
-                      Nota: {item.note}
-                    </p>
-                  )}
-
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => onUpdateQuantity(item.cartItemId, -1)}
-                        aria-label={`Disminuir cantidad de ${item.name}`}
-                        className="w-6 h-6 rounded-md border border-[#E5E7EB] flex items-center justify-center text-[#18181B] hover:bg-[#F3F4F6] transition-colors cursor-pointer"
-                      >
-                        <Minus className="w-3 h-3" />
-                      </button>
-                      <span
-                        aria-label={`Cantidad de ${item.name}`}
-                        className="w-6 text-center font-mono tabular-nums text-xs font-bold text-[#18181B]"
-                      >
-                        {item.quantity}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => onUpdateQuantity(item.cartItemId, 1)}
-                        aria-label={`Aumentar cantidad de ${item.name}`}
-                        className="w-6 h-6 rounded-md border border-[#E5E7EB] flex items-center justify-center text-[#18181B] hover:bg-[#F3F4F6] transition-colors cursor-pointer"
-                      >
-                        <Plus className="w-3 h-3" />
-                      </button>
-                    </div>
-
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setEditingNoteId(isEditing ? null : item.cartItemId)
-                        }
-                        aria-label={`Agregar nota a ${item.name}`}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#6B7280] hover:text-[#18181B] px-1.5 py-0.5 rounded-md hover:bg-[#F3F4F6] transition-colors cursor-pointer"
-                      >
-                        <PencilLine className="w-3 h-3" />
-                        <span>Nota</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onRemoveItem(item.cartItemId)}
-                        aria-label={`Eliminar ${item.name}`}
-                        className="p-1 text-[#9CA3AF] hover:text-[#B91C1C] rounded-md hover:bg-[#FEF2F2] transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {isEditing && (
-                    <div className="pt-1 space-y-2">
-                      {item.supportsCutNotes && (
-                        <div className="flex flex-wrap gap-1">
-                          {QUICK_CUT_NOTES.map((quick) => {
-                            const included = item.note.includes(quick);
-                            return (
-                              <button
-                                key={quick}
-                                type="button"
-                                onClick={() => {
-                                  const next = included
-                                    ? item.note
-                                        .split(', ')
-                                        .filter((part) => part !== quick)
-                                        .join(', ')
-                                    : item.note
-                                    ? `${item.note}, ${quick}`
-                                    : quick;
-                                  onUpdateItemNote(item.cartItemId, next);
-                                }}
-                                className={`px-2 py-1 text-[11px] font-medium rounded-md border transition-colors cursor-pointer ${
-                                  included
-                                    ? 'bg-[#F26B21] text-white border-[#F26B21]'
-                                    : 'bg-white text-[#4B5563] border-[#E5E7EB] hover:border-[#F26B21]'
-                                }`}
-                              >
-                                {quick}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-                      <div className="flex items-center gap-1.5">
-                        <input
-                          aria-label={`Indicaciones para cocina de ${item.name}`}
-                          type="text"
-                          value={item.note}
-                          onChange={(e) =>
-                            onUpdateItemNote(item.cartItemId, e.target.value)
-                          }
-                          placeholder="Ej. Cortado en 8, salsa aparte..."
-                          className="flex-1 px-2.5 py-1.5 text-xs bg-[#F9FAFB] border border-[#D1D5DB] rounded-md text-[#18181B] focus:outline-none focus:border-[#F26B21]"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setEditingNoteId(null)}
-                          className="px-2.5 py-1.5 text-xs font-semibold text-[#18181B] bg-[#F3F4F6] hover:bg-[#E5E7EB] rounded-md cursor-pointer"
-                        >
-                          OK
-                        </button>
-                      </div>
-                    </div>
-                  )}
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onUpdateQuantity(item.cartItemId, -1)}
+                    aria-label={`Disminuir cantidad de ${item.name}`}
+                    className="w-6 h-6 rounded-md border border-[#E5E7EB] flex items-center justify-center text-[#18181B] hover:bg-[#F3F4F6] transition-colors cursor-pointer"
+                  >
+                    <Minus className="w-3 h-3" />
+                  </button>
+                  <span
+                    aria-label={`Cantidad de ${item.name}`}
+                    className="w-5 text-center font-mono tabular-nums text-xs font-bold text-[#18181B]"
+                  >
+                    {item.quantity}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onUpdateQuantity(item.cartItemId, 1)}
+                    aria-label={`Aumentar cantidad de ${item.name}`}
+                    className="w-6 h-6 rounded-md border border-[#E5E7EB] flex items-center justify-center text-[#18181B] hover:bg-[#F3F4F6] transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-3 h-3" />
+                  </button>
                 </div>
-              );
-            })
+
+                <p className="w-16 text-right font-mono tabular-nums text-xs sm:text-sm font-bold text-[#18181B] shrink-0">
+                  {formatCurrency(item.unitPrice * item.quantity)}
+                </p>
+
+                <button
+                  type="button"
+                  onClick={() => onRemoveItem(item.cartItemId)}
+                  aria-label={`Eliminar ${item.name}`}
+                  className="p-1 text-[#9CA3AF] hover:text-[#B91C1C] rounded-md hover:bg-[#FEF2F2] transition-colors shrink-0 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))
           )}
         </div>
 
@@ -922,6 +932,190 @@ export function PosTerminal({
           </button>
         </div>
       </aside>
+
+      {/* Modal: Registrar cliente manualmente cuando el SRI / Registro Civil no lo encuentra */}
+      {manualCustomerOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="manual-customer-modal-title"
+          className="fixed inset-0 z-50 bg-[#18181B]/50 flex items-center justify-center p-4"
+        >
+          <div className="bg-white border border-[#E5E2DC] rounded-2xl w-full max-w-md max-h-[92dvh] flex flex-col overflow-hidden shadow-xl">
+            <div className="px-5 py-4 border-b border-[#E5E2DC] flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-[#FFF3EC] text-[#C2410C] flex items-center justify-center shrink-0">
+                  <UserPlus className="w-4 h-4" aria-hidden="true" />
+                </div>
+                <div>
+                  <h2
+                    id="manual-customer-modal-title"
+                    className="text-base font-bold text-[#18181B]"
+                  >
+                    Registrar cliente manualmente
+                  </h2>
+                  <p className="text-[11px] text-[#6B7280]">
+                    Al guardarlo aparecerá automáticamente al anotar su cédula o RUC.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setManualCustomerOpen(false)}
+                aria-label="Cerrar ventana"
+                className="p-1.5 text-[#57534E] hover:text-[#18181B] rounded-lg hover:bg-[#F1EFEA] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveManualCustomer} className="p-5 space-y-3.5 overflow-y-auto">
+              {manualNotice && (
+                <p className="text-xs text-[#9A3412] bg-[#FFF7ED] border border-[#FED7AA] rounded-xl px-3 py-2">
+                  {manualNotice}
+                </p>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div>
+                  <label
+                    htmlFor="manual-cust-type"
+                    className="block text-xs font-semibold text-[#4B5563] mb-1"
+                  >
+                    Tipo ID
+                  </label>
+                  <CustomSelect
+                    id="manual-cust-type"
+                    size="sm"
+                    value={manualIdType}
+                    onChange={(v) => setManualIdType(v as 'cedula' | 'ruc' | 'pasaporte')}
+                    options={[
+                      { value: 'cedula', label: 'Cédula' },
+                      { value: 'ruc', label: 'RUC' },
+                      { value: 'pasaporte', label: 'Pasaporte' },
+                    ]}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label
+                    htmlFor="manual-cust-id"
+                    className="block text-xs font-semibold text-[#4B5563] mb-1"
+                  >
+                    Identificación *
+                  </label>
+                  <input
+                    id="manual-cust-id"
+                    type="text"
+                    required
+                    value={manualIdent}
+                    onChange={(e) => {
+                      setManualIdent(e.target.value);
+                      setManualError('');
+                    }}
+                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#D1D5DB] rounded-xl focus:outline-none focus:border-[#F26B21]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="manual-cust-name"
+                  className="block text-xs font-semibold text-[#4B5563] mb-1"
+                >
+                  Nombre completo / Razón social *
+                </label>
+                <input
+                  id="manual-cust-name"
+                  type="text"
+                  required
+                  autoFocus
+                  value={manualName}
+                  onChange={(e) => {
+                    setManualName(e.target.value);
+                    setManualError('');
+                  }}
+                  placeholder="Ej. MARÍA JOSÉ PÉREZ"
+                  className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-xl uppercase focus:outline-none focus:border-[#F26B21]"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label
+                    htmlFor="manual-cust-phone"
+                    className="block text-xs font-semibold text-[#4B5563] mb-1"
+                  >
+                    Teléfono
+                  </label>
+                  <input
+                    id="manual-cust-phone"
+                    type="tel"
+                    value={manualPhone}
+                    onChange={(e) => setManualPhone(e.target.value)}
+                    placeholder="099-000-0000"
+                    className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-xl focus:outline-none focus:border-[#F26B21]"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="manual-cust-email"
+                    className="block text-xs font-semibold text-[#4B5563] mb-1"
+                  >
+                    Correo (para factura)
+                  </label>
+                  <input
+                    id="manual-cust-email"
+                    type="email"
+                    value={manualEmail}
+                    onChange={(e) => setManualEmail(e.target.value)}
+                    placeholder="cliente@correo.ec"
+                    className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-xl focus:outline-none focus:border-[#F26B21]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="manual-cust-address"
+                  className="block text-xs font-semibold text-[#4B5563] mb-1"
+                >
+                  Dirección
+                </label>
+                <input
+                  id="manual-cust-address"
+                  type="text"
+                  value={manualAddress}
+                  onChange={(e) => setManualAddress(e.target.value)}
+                  placeholder="Opcional"
+                  className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-xl focus:outline-none focus:border-[#F26B21]"
+                />
+              </div>
+
+              {manualError && (
+                <p role="alert" className="text-xs font-medium text-[#B91C1C]">
+                  {manualError}
+                </p>
+              )}
+
+              <div className="pt-2 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setManualCustomerOpen(false)}
+                  className="px-4 py-2 text-xs font-semibold text-[#57534E] bg-[#F1EFEA] hover:bg-[#E7E4DC] rounded-xl cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 text-xs font-bold text-white bg-[#F26B21] hover:bg-[#EA580C] rounded-xl cursor-pointer"
+                >
+                  Guardar y usar en venta
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
