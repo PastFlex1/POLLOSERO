@@ -69,14 +69,6 @@ interface PosTerminalProps {
   onScanNotFound: (code: string) => void;
 }
 
-const SERVICE_OPTIONS: { id: ServiceType; label: string }[] = [
-  { id: 'para_llevar', label: 'Para llevar' },
-  { id: 'mesa', label: 'Mesa' },
-  { id: 'domicilio', label: 'Domicilio' },
-];
-
-const DISCOUNT_OPTIONS = [0, 5, 10, 15];
-
 export function PosTerminal({
   products,
   categories,
@@ -141,11 +133,6 @@ export function PosTerminal({
       ...categories.filter((c) => c.active).map((c) => ({ id: c.id, label: c.label })),
     ],
     [categories]
-  );
-
-  const activePercentPromos = useMemo(
-    () => promotions.filter((p) => p.active && p.type === 'porcentaje'),
-    [promotions]
   );
 
   const filteredProducts = useMemo(() => {
@@ -638,7 +625,7 @@ export function PosTerminal({
                       htmlFor="pos-quick-sri-id"
                       className="block text-[11px] font-semibold text-[#4B5563] mb-1"
                     >
-                      Consulta rápida Cédula / RUC (SRI)
+                      Buscar cliente por Cédula / RUC
                     </label>
                     <div className="flex items-center gap-1.5">
                       <input
@@ -654,8 +641,18 @@ export function PosTerminal({
                       />
                       <SriIdLookupButton
                         identificacion={quickSriId}
-                        label="SRI"
+                        label="Buscar"
                         className="py-1.5 px-2.5 rounded-lg"
+                        beforeLookup={(ident) => {
+                          const saved = customers.find(
+                            (c) => c.identification.trim() === ident
+                          );
+                          if (!saved) return false;
+                          onSelectCustomer(saved);
+                          setQuickSriFeedback(`Cliente guardado: ${saved.name}`);
+                          setQuickSriId('');
+                          return true;
+                        }}
                         onSuccess={(res) => {
                           const targetIdent = res.identificacion || quickSriId.trim();
                           const existing = customers.find(
@@ -681,7 +678,7 @@ export function PosTerminal({
                             address: '',
                           });
                           onSelectCustomer(created);
-                          setQuickSriFeedback(`Registrado: ${created.name}`);
+                          setQuickSriFeedback(`Registrado desde Registro Civil / SRI: ${created.name}`);
                           setQuickSriId('');
                         }}
                         onError={(msg) => setQuickSriFeedback(msg)}
@@ -695,99 +692,6 @@ export function PosTerminal({
                   </div>
                 )}
 
-                <div
-                  role="radiogroup"
-                  aria-label="Tipo de servicio"
-                  className="grid grid-cols-3 gap-1 p-1 bg-[#EDEFF2] rounded-lg"
-                >
-                  {SERVICE_OPTIONS.map((opt) => {
-                    const active = serviceType === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        onClick={() => onServiceTypeChange(opt.id)}
-                        className={`py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                          active
-                            ? 'bg-white text-[#18181B] shadow-xs'
-                            : 'text-[#6B7280] hover:text-[#18181B]'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {serviceType === 'mesa' && (
-                  <div className="flex items-center justify-between gap-2">
-                    <label
-                      htmlFor="pos-table-select"
-                      className="text-xs font-medium text-[#4B5563]"
-                    >
-                      Número de mesa
-                    </label>
-                    <CustomSelect
-                      id="pos-table-select"
-                      size="sm"
-                      align="right"
-                      className="w-36"
-                      value={String(tableNumber)}
-                      onChange={(val) => onTableNumberChange(Number(val))}
-                      options={[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({
-                        value: String(n),
-                        label: `Mesa ${n}`,
-                      }))}
-                    />
-                  </div>
-                )}
-
-                {serviceType === 'para_llevar' && (
-                  <div>
-                    <label htmlFor="pos-customer-name" className="sr-only">
-                      Nombre del cliente (opcional)
-                    </label>
-                    <input
-                      id="pos-customer-name"
-                      type="text"
-                      value={customerName}
-                      onChange={(e) => onCustomerNameChange(e.target.value)}
-                      placeholder="Nombre del cliente (opcional)"
-                      className="w-full px-3 py-1.5 text-xs bg-white border border-[#D1D5DB] rounded-lg text-[#18181B] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#F26B21]"
-                    />
-                  </div>
-                )}
-
-                {serviceType === 'domicilio' && (
-                  <div className="space-y-2">
-                    <input
-                      aria-label="Nombre del cliente para domicilio"
-                      type="text"
-                      value={customerName}
-                      onChange={(e) => onCustomerNameChange(e.target.value)}
-                      placeholder="Nombre del cliente *"
-                      className="w-full px-3 py-1.5 text-xs bg-white border border-[#D1D5DB] rounded-lg text-[#18181B] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#F26B21]"
-                    />
-                    <input
-                      aria-label="Teléfono de contacto"
-                      type="tel"
-                      value={customerPhone}
-                      onChange={(e) => onCustomerPhoneChange(e.target.value)}
-                      placeholder="Teléfono"
-                      className="w-full px-3 py-1.5 text-xs bg-white border border-[#D1D5DB] rounded-lg text-[#18181B] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#F26B21]"
-                    />
-                    <input
-                      aria-label="Dirección de entrega"
-                      type="text"
-                      value={deliveryAddress}
-                      onChange={(e) => onDeliveryAddressChange(e.target.value)}
-                      placeholder="Dirección de entrega *"
-                      className="w-full px-3 py-1.5 text-xs bg-white border border-[#D1D5DB] rounded-lg text-[#18181B] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#F26B21]"
-                    />
-                  </div>
-                )}
               </div>
             )}
           </div>
@@ -956,51 +860,6 @@ export function PosTerminal({
 
         {/* Pinned Checkout Footer matching Reference */}
         <div className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:pb-4 border-t border-[#E5E7EB] bg-white space-y-3 shrink-0">
-          {cart.length > 0 && (
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-[#6B7280]">Descuento / Promo</span>
-                <div className="flex items-center gap-1">
-                  {DISCOUNT_OPTIONS.map((pct) => {
-                    const active = discountPercent === pct;
-                    return (
-                      <button
-                        key={pct}
-                        type="button"
-                        onClick={() => onDiscountPercentChange(pct)}
-                        className={`px-2 py-0.5 text-[11px] font-mono tabular-nums font-semibold rounded border transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-[#18181B] text-white border-[#18181B]'
-                            : 'bg-white text-[#6B7280] border-[#E5E7EB] hover:border-[#9CA3AF]'
-                        }`}
-                      >
-                        {pct}%
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-              {activePercentPromos.length > 0 && (
-                <div className="flex flex-wrap gap-1">
-                  {activePercentPromos.slice(0, 3).map((promo) => (
-                    <button
-                      key={promo.id}
-                      type="button"
-                      onClick={() => onDiscountPercentChange(promo.value)}
-                      className={`px-2 py-0.5 text-[10px] font-semibold rounded border cursor-pointer ${
-                        discountPercent === promo.value
-                          ? 'bg-[#FFF3EC] border-[#F26B21] text-[#C2410C]'
-                          : 'bg-[#F9FAFB] border-[#E5E7EB] text-[#4B5563] hover:border-[#F26B21]'
-                      }`}
-                    >
-                      {promo.code} (-{promo.value}%)
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
           {exceedsStock && (
             <p
               role="alert"

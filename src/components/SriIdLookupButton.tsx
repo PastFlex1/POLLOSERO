@@ -11,6 +11,8 @@ interface SriIdLookupButtonProps {
   label?: string;
   onSuccess: (result: SriConsultarResult) => void;
   onError?: (message: string) => void;
+  /** Return true when the id was resolved locally (e.g. saved customer); skips the remote lookup. */
+  beforeLookup?: (cleanId: string) => boolean;
   className?: string;
 }
 
@@ -20,6 +22,7 @@ export function SriIdLookupButton({
   label = 'SRI',
   onSuccess,
   onError,
+  beforeLookup,
   className = '',
 }: SriIdLookupButtonProps) {
   const [loading, setLoading] = useState(false);
@@ -30,6 +33,7 @@ export function SriIdLookupButton({
       onError?.('Ingresa una Cédula o RUC antes de consultar.');
       return;
     }
+    if (beforeLookup?.(clean)) return;
     setLoading(true);
     try {
       const res = await lookupSriIdentification(clean, mode);
