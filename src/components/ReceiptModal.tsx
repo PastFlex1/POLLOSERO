@@ -1,6 +1,8 @@
-import { CheckCircle2, FileCode2, Printer, X } from 'lucide-react';
+import { ArrowRight, CheckCircle2, ChefHat, FileCode2, Printer, ReceiptText, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Order, SystemConfig } from '../types/pos';
 import {
+  formatChickenCount,
   formatCurrency,
   formatPaymentLabel,
   formatServiceLabel,
@@ -11,10 +13,24 @@ import { getTaxRegimeLabel } from '../utils/sriConfigLogic';
 interface ReceiptModalProps {
   order: Order | null;
   config?: SystemConfig;
+  initialStep?: 'comanda' | 'ticket';
   onClose: () => void;
 }
 
-export function ReceiptModal({ order, config, onClose }: ReceiptModalProps) {
+export function ReceiptModal({
+  order,
+  config,
+  initialStep = 'ticket',
+  onClose,
+}: ReceiptModalProps) {
+  const [step, setStep] = useState<'comanda' | 'ticket'>(initialStep);
+
+  useEffect(() => {
+    if (order) {
+      setStep(initialStep);
+    }
+  }, [order?.id, initialStep]);
+
   if (!order) return null;
 
   const formattedDate = new Intl.DateTimeFormat('es-EC', {
@@ -22,10 +38,12 @@ export function ReceiptModal({ order, config, onClose }: ReceiptModalProps) {
     timeStyle: 'short',
   }).format(new Date(order.createdAt));
 
-  const commercialName = config?.company.commercialName || 'BRASA REAL · RICO POLLO';
+  const kitchenPrefix = config?.admin.kitchenPrefix || 'CMD';
+  const docLabel = order.documentType === '02' ? 'Nota de Venta' : 'Factura';
+  const commercialName = config?.company.commercialName || 'MI EMPRESA';
   const legalName = config?.company.legalName;
-  const ruc = config?.company.ruc || '1792485631001';
-  const address = config?.company.branchAddress || config?.company.address || 'Matriz · Fuente de Soda';
+  const ruc = config?.company.ruc || 'Sin RUC configurado';
+  const address = config?.company.branchAddress || config?.company.address || '';
   const logoUrl = config?.company.logoUrl;
   const regimeLabel = config?.company.taxRegime
     ? getTaxRegimeLabel(config.company.taxRegime, config.company.taxRegimeOther)
@@ -42,28 +60,129 @@ export function ReceiptModal({ order, config, onClose }: ReceiptModalProps) {
     >
       <div className="bg-white border border-[#E5E2DC] rounded-xl w-full max-w-md max-h-[92dvh] flex flex-col overflow-hidden shadow-xl">
         {/* Top confirmation header */}
-        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-[#E5E2DC] flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2.5">
-            <CheckCircle2 className="w-5 h-5 text-[#15803D]" aria-hidden="true" />
-            <h2
-              id="receipt-modal-title"
-              className="text-base font-bold text-[#18181B]"
+        <div className="px-4 sm:px-5 pt-3.5 pb-3 border-b border-[#E5E2DC] space-y-2.5 shrink-0">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              {step === 'comanda' ? (
+                <ChefHat className="w-5 h-5 text-[#F26B21] shrink-0" aria-hidden="true" />
+              ) : (
+                <CheckCircle2 className="w-5 h-5 text-[#15803D] shrink-0" aria-hidden="true" />
+              )}
+              <h2
+                id="receipt-modal-title"
+                className="text-base font-bold text-[#18181B] truncate"
+              >
+                {step === 'comanda'
+                  ? `Comanda ${kitchenPrefix}-${order.folio}`
+                  : `${docLabel} ${order.invoiceNumber}`}
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Cerrar ticket"
+              className="p-1.5 text-[#57534E] hover:text-[#18181B] rounded-lg hover:bg-[#F1EFEA] cursor-pointer shrink-0"
             >
-              {order.documentType === '02' ? 'Nota de Venta' : 'Factura'}{' '}
-              {order.invoiceNumber}
-            </h2>
+              <X className="w-5 h-5" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar ticket"
-            className="p-1.5 text-[#57534E] hover:text-[#18181B] rounded-lg hover:bg-[#F1EFEA] cursor-pointer"
+
+          <div
+            role="tablist"
+            aria-label="Paso de impresión"
+            className="grid grid-cols-2 gap-1 p-1 bg-[#F3F4F6] rounded-lg"
           >
-            <X className="w-5 h-5" />
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={step === 'comanda'}
+              onClick={() => setStep('comanda')}
+              className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2 text-xs font-bold rounded-md transition-colors cursor-pointer ${
+                step === 'comanda'
+                  ? 'bg-white text-[#C2410C] shadow-xs'
+                  : 'text-[#6B7280] hover:text-[#18181B]'
+              }`}
+            >
+              <ChefHat className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>1. Comanda</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={step === 'ticket'}
+              onClick={() => setStep('ticket')}
+              className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2 text-xs font-bold rounded-md transition-colors cursor-pointer ${
+                step === 'ticket'
+                  ? 'bg-white text-[#15803D] shadow-xs'
+                  : 'text-[#6B7280] hover:text-[#18181B]'
+              }`}
+            >
+              <ReceiptText className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>2. {docLabel}</span>
+            </button>
+          </div>
         </div>
 
         {/* Printable Thermal Receipt Surface */}
+        {step === 'comanda' ? (
+          <div id="printable-receipt" className="p-4 sm:p-6 space-y-4 font-mono text-xs text-[#18181B] flex-1 min-h-0 overflow-y-auto">
+            <div className="text-center border-b-2 border-dashed border-[#18181B] pb-3 space-y-1">
+              <p className="font-display text-lg font-extrabold tracking-wide uppercase">
+                COMANDA DE COCINA
+              </p>
+              <p className="text-base font-bold tabular-nums">
+                {kitchenPrefix}-{order.folio}
+              </p>
+              <p className="text-[11px] text-[#57534E] tabular-nums">{formattedDate}</p>
+            </div>
+
+            <div className="space-y-1 border-b border-dashed border-[#D6D3CD] pb-3 text-xs">
+              <div className="flex justify-between">
+                <span className="text-[#57534E]">Servicio:</span>
+                <span className="font-bold uppercase">{formatServiceLabel(order)}</span>
+              </div>
+              {order.customerName && (
+                <div className="flex justify-between gap-4">
+                  <span className="text-[#57534E]">Cliente:</span>
+                  <span className="font-semibold text-right">{order.customerName}</span>
+                </div>
+              )}
+              {order.deliveryAddress && (
+                <div className="flex justify-between gap-4">
+                  <span className="text-[#57534E]">Dirección:</span>
+                  <span className="text-right">{order.deliveryAddress}</span>
+                </div>
+              )}
+              <div className="flex justify-between">
+                <span className="text-[#57534E]">{docLabel}:</span>
+                <span className="tabular-nums">{order.invoiceNumber}</span>
+              </div>
+            </div>
+
+            <div className="space-y-2.5 border-b-2 border-dashed border-[#18181B] pb-3">
+              {order.items.map((item) => (
+                <div key={item.cartItemId} className="space-y-0.5">
+                  <div className="flex items-baseline gap-2.5 text-sm font-bold text-[#18181B]">
+                    <span className="tabular-nums shrink-0">{item.quantity}x</span>
+                    <span>{item.name}</span>
+                  </div>
+                  {item.note && (
+                    <p className="text-xs font-semibold text-[#C2410C] pl-6">
+                      * {item.note}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            {order.totalChickenUnits > 0 && (
+              <div className="flex justify-between text-xs font-bold pt-1">
+                <span>Total horno:</span>
+                <span>{formatChickenCount(order.totalChickenUnits)}</span>
+              </div>
+            )}
+          </div>
+        ) : (
         <div id="printable-receipt" className="p-4 sm:p-6 space-y-4 font-mono text-xs text-[#18181B] flex-1 min-h-0 overflow-y-auto">
           <div className="text-center border-b border-dashed border-[#D6D3CD] pb-3">
             {logoUrl && (
@@ -239,6 +358,7 @@ export function ReceiptModal({ order, config, onClose }: ReceiptModalProps) {
             {footerNote}
           </p>
         </div>
+        )}
 
         {/* Actions */}
         <div className="px-4 sm:px-5 py-3.5 sm:py-4 bg-[#FAF9F7] border-t border-[#E5E2DC] flex items-center justify-between gap-2 shrink-0">
@@ -249,9 +369,9 @@ export function ReceiptModal({ order, config, onClose }: ReceiptModalProps) {
               className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-[#18181B] bg-white border border-[#D6D3CD] hover:bg-[#F1EFEA] rounded-lg transition-colors cursor-pointer"
             >
               <Printer className="w-4 h-4" />
-              <span>Imprimir</span>
+              <span>{step === 'comanda' ? 'Imprimir Comanda' : 'Imprimir'}</span>
             </button>
-            {orderHasXml(order) && (
+            {step === 'ticket' && orderHasXml(order) && (
               <button
                 type="button"
                 onClick={() => void downloadOrderXml(order)}
@@ -262,13 +382,24 @@ export function ReceiptModal({ order, config, onClose }: ReceiptModalProps) {
               </button>
             )}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-5 py-2 text-sm font-semibold text-white bg-[#1C1917] hover:bg-[#292524] rounded-lg transition-colors cursor-pointer"
-          >
-            Listo
-          </button>
+          {step === 'comanda' ? (
+            <button
+              type="button"
+              onClick={() => setStep('ticket')}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-[#F26B21] hover:bg-[#EA580C] rounded-lg transition-colors cursor-pointer"
+            >
+              <span>Ver {docLabel}</span>
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-5 py-2 text-sm font-semibold text-white bg-[#1C1917] hover:bg-[#292524] rounded-lg transition-colors cursor-pointer"
+            >
+              Listo
+            </button>
+          )}
         </div>
       </div>
     </div>

@@ -87,8 +87,6 @@ export function PosTerminal({
   nextDocumentNumber,
   taxRate = 15,
   pricesIncludeTax = true,
-  heldTicketsCount,
-  pendingKitchenCount,
   onAddProduct,
   onUpdateQuantity,
   onRemoveItem,
@@ -103,8 +101,6 @@ export function PosTerminal({
   onDiscountPercentChange,
   onDocumentTypeChange,
   onOpenCheckout,
-  onOpenHeldTickets,
-  onOpenKitchenOrders,
   onScanNotFound,
 }: PosTerminalProps) {
   const [selectedCategory, setSelectedCategory] = useState<'todos' | CategoryId>('todos');
@@ -890,33 +886,6 @@ export function PosTerminal({
             >
               {formatCurrency(taxBreakdown.grandTotal)}
             </span>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setMobileTicketOpen(false);
-                onOpenHeldTickets();
-              }}
-              className="py-2 px-2.5 text-xs font-semibold text-[#374151] bg-white hover:bg-[#F9FAFB] border border-[#D1D5DB] rounded-full transition-colors truncate cursor-pointer"
-            >
-              {heldTicketsCount > 0
-                ? `Tickets abiertos (${heldTicketsCount})`
-                : 'Tickets abiertos'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMobileTicketOpen(false);
-                onOpenKitchenOrders();
-              }}
-              className="py-2 px-2.5 text-xs font-semibold text-[#374151] bg-white hover:bg-[#F9FAFB] border border-[#D1D5DB] rounded-full transition-colors truncate cursor-pointer"
-            >
-              {pendingKitchenCount > 0
-                ? `Orden (${pendingKitchenCount})`
-                : 'Orden'}
-            </button>
           </div>
 
           <button

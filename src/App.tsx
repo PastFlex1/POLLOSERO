@@ -185,6 +185,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
   // Modals & notifications
   const [checkoutOpen, setCheckoutOpen] = useState<boolean>(false);
   const [receiptOrder, setReceiptOrder] = useState<Order | null>(null);
+  const [receiptInitialStep, setReceiptInitialStep] = useState<'comanda' | 'ticket'>('ticket');
   const [creditNoteTargetOrderId, setCreditNoteTargetOrderId] = useState<string | null>(null);
   const [shiftModalOpen, setShiftModalOpen] = useState<boolean>(false);
   const [openTicketsModalOpen, setOpenTicketsModalOpen] = useState<boolean>(false);
@@ -409,6 +410,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
 
     setCheckoutOpen(false);
     if (posState.config.register.autoPrintReceipt) {
+      setReceiptInitialStep('comanda');
       setReceiptOrder(newOrder);
     }
     handleClearCart();
@@ -1199,14 +1201,20 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
           <KitchenBoard
             orders={posState.orders}
             onUpdateStatus={handleUpdateOrderStatus}
-            onViewReceipt={setReceiptOrder}
+            onViewReceipt={(o) => {
+              setReceiptInitialStep('comanda');
+              setReceiptOrder(o);
+            }}
           />
         )}
 
         {activeTab === 'historial' && (
           <SalesHistory
             orders={posState.orders}
-            onViewReceipt={setReceiptOrder}
+            onViewReceipt={(o) => {
+              setReceiptInitialStep('ticket');
+              setReceiptOrder(o);
+            }}
             onCancelOrder={(orderId) =>
               handleUpdateOrderStatus(orderId, 'cancelado')
             }
@@ -1234,7 +1242,10 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
           <DevueltasSriView
             orders={posState.orders}
             onRetrySri={handleRetrySri}
-            onViewReceipt={setReceiptOrder}
+            onViewReceipt={(o) => {
+              setReceiptInitialStep('ticket');
+              setReceiptOrder(o);
+            }}
           />
         )}
 
@@ -1376,6 +1387,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
       <ReceiptModal
         order={receiptOrder}
         config={posState.config}
+        initialStep={receiptInitialStep}
         onClose={() => setReceiptOrder(null)}
       />
 
