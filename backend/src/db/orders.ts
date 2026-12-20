@@ -21,6 +21,7 @@ import {
   calculateInvoiceTax,
   formatSriInvoiceNumber,
   generateSriAccessKey,
+  roundChickens,
   roundMoney,
 } from '../../../src/utils/posLogic';
 import {
@@ -389,7 +390,7 @@ export function createOrder(db: DatabaseSync, rawInput: unknown, _user: SessionU
     const ovenPrev: OvenDoc = isObj(ovenDoc.value)
       ? (ovenDoc.value as OvenDoc)
       : { ovenAvailable: 0, ovenCookedToday: 0, ovenBatches: [] };
-    const ovenAvailable = roundMoney(Math.max(0, (Number(ovenPrev.ovenAvailable) || 0) - totals.totalChickenUnits));
+    const ovenAvailable = roundChickens(Math.max(0, (Number(ovenPrev.ovenAvailable) || 0) - totals.totalChickenUnits));
     if (ovenDoc.rev === 0 || ovenAvailable !== ovenPrev.ovenAvailable) {
       putDoc(db, 'oven', { ...ovenPrev, ovenAvailable }, ovenDoc.rev);
     }
@@ -589,7 +590,7 @@ function restoreForCancel(db: DatabaseSync, order: Order, nowIso: string): void 
     const ovenPrev: OvenDoc = isObj(ovenDoc.value)
       ? (ovenDoc.value as OvenDoc)
       : { ovenAvailable: 0, ovenCookedToday: 0, ovenBatches: [] };
-    const ovenAvailable = roundMoney((Number(ovenPrev.ovenAvailable) || 0) + chickens);
+    const ovenAvailable = roundChickens((Number(ovenPrev.ovenAvailable) || 0) + chickens);
     putDoc(db, 'oven', { ...ovenPrev, ovenAvailable }, ovenDoc.rev);
   }
 

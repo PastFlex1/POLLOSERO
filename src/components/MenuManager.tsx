@@ -12,6 +12,7 @@ import {
   formatCurrency,
   validateNewProduct,
 } from '../utils/posLogic';
+import { ChickenUnitsField } from './ChickenUnitsField';
 import { CustomSelect } from './ui/CustomSelect';
 import { TablePagination, usePagination } from './ui/TablePagination';
 
@@ -548,17 +549,10 @@ export function MenuManager({
                 >
                   Descuento de horno (pollos)
                 </label>
-                <CustomSelect
+                <ChickenUnitsField
                   id="new-prod-chickens"
                   value={chickenUnits}
                   onChange={setChickenUnits}
-                  options={[
-                    { value: '0', label: 'No descuenta pollo', badge: '0' },
-                    { value: '0.25', label: 'Cuarto de pollo', badge: '0.25' },
-                    { value: '0.5', label: 'Medio pollo', badge: '0.5' },
-                    { value: '1', label: 'Pollo entero', badge: '1' },
-                    { value: '2', label: 'Dos pollos enteros', badge: '2' },
-                  ]}
                 />
               </div>
             </div>
@@ -996,18 +990,11 @@ export function MenuManager({
                   <label htmlFor="edit-prod-chickens" className="block text-xs font-semibold text-[#57534E] mb-1">
                     Descuento de horno (pollos)
                   </label>
-                  <CustomSelect
-                    id="edit-prod-chickens"
-                    value={editChickenUnits}
-                    onChange={setEditChickenUnits}
-                    options={[
-                      { value: '0', label: 'No descuenta pollo', badge: '0' },
-                      { value: '0.25', label: 'Cuarto de pollo', badge: '0.25' },
-                      { value: '0.5', label: 'Medio pollo', badge: '0.5' },
-                      { value: '1', label: 'Pollo entero', badge: '1' },
-                      { value: '2', label: 'Dos pollos enteros', badge: '2' },
-                    ]}
-                  />
+                  <ChickenUnitsField
+                  id="edit-prod-chickens"
+                  value={editChickenUnits}
+                  onChange={setEditChickenUnits}
+                />
                 </div>
 
                 <div>

@@ -19,6 +19,11 @@ export interface CartTotals {
   totalItems: number;
 }
 
+/** Pollos del horno: 3 decimales para que ⅛ (0,125) no se redondee a 0,13. */
+export function roundChickens(value: number): number {
+  return Math.round((value + Number.EPSILON) * 1000) / 1000;
+}
+
 export function roundMoney(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
@@ -36,7 +41,7 @@ export function calculateCartTotals(
   );
   const discountAmount = roundMoney((subtotal * safePercent) / 100);
   const total = roundMoney(Math.max(0, subtotal - discountAmount));
-  const totalChickenUnits = roundMoney(
+  const totalChickenUnits = roundChickens(
     items.reduce((sum, item) => sum + item.chickenUnits * item.quantity, 0)
   );
   const totalItems = items.reduce((sum, item) => sum + item.quantity, 0);
@@ -324,7 +329,7 @@ export function calculateShiftSummary(
     totalSales,
     completedCount,
     cancelledCount,
-    totalChickensSold: roundMoney(totalChickensSold),
+    totalChickensSold: roundChickens(totalChickensSold),
     expectedCash: roundMoney(safeFloat + roundedCash),
   };
 }
@@ -419,12 +424,14 @@ export function formatCurrency(amount: number): string {
 }
 
 export function formatChickenCount(units: number): string {
-  const rounded = roundMoney(units);
+  const rounded = roundChickens(units);
   if (rounded === 1) return '1 pollo';
   if (rounded === 0.5) return '½ pollo';
   if (rounded === 0.25) return '¼ pollo';
+  if (rounded === 0.125) return '⅛ pollo';
+  if (rounded === 0.75) return '¾ pollo';
   return `${
-    rounded % 1 === 0 ? rounded.toFixed(0) : rounded.toFixed(2).replace(/0$/, '')
+    rounded % 1 === 0 ? rounded.toFixed(0) : String(rounded)
   } pollos`;
 }
 

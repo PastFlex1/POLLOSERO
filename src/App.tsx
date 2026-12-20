@@ -56,6 +56,7 @@ import {
   applyStockAdjustment,
   calculatePurchaseTotals,
   generateSriAccessKey,
+  roundChickens,
   roundMoney,
 } from './utils/posLogic';
 import { hasLegacyPosState, loadPosState } from './utils/storage';
@@ -856,7 +857,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
     };
     setPosState((prev) => ({
       ...prev,
-      ovenAvailable: roundMoney(prev.ovenAvailable + quantity),
+      ovenAvailable: roundChickens(prev.ovenAvailable + quantity),
       ovenCookedToday: prev.ovenCookedToday + quantity,
       ovenBatches: [newBatch, ...prev.ovenBatches],
     }));

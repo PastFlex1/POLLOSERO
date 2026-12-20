@@ -334,3 +334,17 @@ test('addProductToCartTop keeps distinct variants as separate cart items and mer
   assert.equal(cart[0].variant, 'Ala y Pechuga');
   assert.equal(cart[0].quantity, 2);
 });
+
+test('fracciones de pollo: presas de 1/8 no se redondean a 0.13', async () => {
+  const { roundChickens, formatChickenCount } = await import('./posLogic');
+  const presa = { cartItemId: 'p', productId: 'p', name: 'Presa', unitPrice: 2, quantity: 1, chickenUnits: 0.125, note: '' } as CartItem;
+  assert.equal(calculateCartTotals([presa], 0).totalChickenUnits, 0.125);
+  assert.equal(calculateCartTotals([{ ...presa, quantity: 8 }], 0).totalChickenUnits, 1);
+  let oven = 1;
+  for (let i = 0; i < 8; i++) oven = roundChickens(oven - 0.125);
+  assert.equal(oven, 0);
+  assert.equal(formatChickenCount(0.125), '⅛ pollo');
+  assert.equal(formatChickenCount(0.75), '¾ pollo');
+  assert.equal(formatChickenCount(1.5), '1.5 pollos');
+  assert.equal(formatChickenCount(0.375), '0.375 pollos');
+});
