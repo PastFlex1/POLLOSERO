@@ -1150,7 +1150,6 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
         onTabChange={setActiveTab}
         sriReturnedCount={sriReturnedCount}
         ovenAvailable={posState.ovenAvailable}
-        registerOpen={posState.registerOpen}
         companyName={posState.config.company.commercialName}
         branchName={posState.config.company.branchName}
         registerName={posState.config.register.registerName}

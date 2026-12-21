@@ -36,7 +36,6 @@ interface TopBarProps {
   onTabChange: (tab: ActiveTab) => void;
   sriReturnedCount: number;
   ovenAvailable: number;
-  registerOpen: boolean;
   companyName: string;
   branchName: string;
   registerName: string;
@@ -62,7 +61,6 @@ export function TopBar({
   onTabChange,
   sriReturnedCount,
   ovenAvailable,
-  registerOpen,
   companyName,
   branchName,
   registerName,
@@ -201,19 +199,6 @@ export function TopBar({
               <span className="font-mono tabular-nums hidden sm:inline">
                 Horno: {formatChickenCount(ovenAvailable)}
               </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenShiftClose}
-              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-semibold rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                registerOpen
-                  ? 'text-[#15803D] bg-[#DCFCE7] hover:bg-white'
-                  : 'text-[#B91C1C] bg-[#FEE2E2] hover:bg-white'
-              }`}
-            >
-              <span className="sm:hidden">{registerOpen ? 'Abierta' : 'Cerrada'}</span>
-              <span className="hidden sm:inline">{registerOpen ? 'Caja abierta' : 'Caja cerrada'}</span>
             </button>
 
             {onLogout && (
