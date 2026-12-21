@@ -216,7 +216,7 @@ test('parsePkcs12Certificate and signSriXmlWithP12 produce cryptographically val
   const { signedXml } = signSriXmlWithP12(facturaXml, p12Base64, 'clave-secreta-123');
   assert.match(signedXml, /<ds:Signature /);
   assert.match(signedXml, /<etsi:SignedProperties /);
-  assert.match(signedXml, /<\/ds:Signature>\n<\/factura>$/);
+  assert.match(signedXml, /<\/ds:Signature><\/factura>$/);
 
   // Verify RSA-SHA1 signature over canonicalized <ds:SignedInfo>
   const sigMatch = signedXml.match(/<ds:Signature (xmlns:ds="[^"]+" xmlns:etsi="[^"]+")[^>]*>([\s\S]*?)<\/ds:Signature>/);
@@ -233,10 +233,37 @@ test('parsePkcs12Certificate and signSriXmlWithP12 produce cryptographically val
   const pubKey = cert.publicKey as forge.pki.rsa.PublicKey;
   assert.equal(pubKey.verify(md.digest().bytes(), sigBytes), true);
 
-  // Verify #comprobante SHA-1 digest matches the unsigned XML without declaration
-  const docWithoutDecl = facturaXml.replace(/^<\?xml[^>]*\?>\s*/, '').trim();
-  const expectedDocDigest = crypto.createHash('sha1').update(docWithoutDecl, 'utf8').digest('base64');
+  // Verify #comprobante SHA-1 digest after applying enveloped-signature (removing <ds:Signature>)
+  const afterEnveloped = signedXml
+    .replace(/^<\?xml[^>]*\?>\s*/, '')
+    .replace(/<ds:Signature [\s\S]*?<\/ds:Signature>/, '');
+  const expectedDocDigest = crypto.createHash('sha1').update(afterEnveloped, 'utf8').digest('base64');
   assert.ok(signedInfoMatch[2].includes(`<ds:DigestValue>${expectedDocDigest}</ds:DigestValue>`));
+
+  // Verify Lazzate / eIDAS OIDs (2.5.4.97 organizationIdentifier, 2.5.4.5 serialNumber) + UTF-8 accents never emit OID= or mojibake
+  const keys2 = forge.pki.rsa.generateKeyPair(1024);
+  const cert2 = forge.pki.createCertificate();
+  cert2.publicKey = keys2.publicKey;
+  cert2.serialNumber = '01';
+  cert2.validity.notBefore = new Date(Date.now() - 86_400_000);
+  cert2.validity.notAfter = new Date(Date.now() + 86_400_000);
+  cert2.setSubject([
+    { name: 'commonName', value: 'JHON SÁNCHEZ', valueTagClass: forge.asn1.Type.UTF8 as unknown as forge.asn1.Class },
+  ]);
+  cert2.setIssuer([
+    { name: 'commonName', value: 'Lazzate Emisor CA2', valueTagClass: forge.asn1.Type.UTF8 as unknown as forge.asn1.Class },
+    { type: '2.5.4.97', value: 'NTREC-12345' },
+    { type: '2.5.4.5', value: '998877' },
+    { name: 'organizationName', value: 'LAZZATE' },
+    { name: 'countryName', value: 'EC' },
+  ]);
+  cert2.sign(keys2.privateKey, forge.md.sha256.create());
+  const p12Der2 = forge.asn1.toDer(forge.pkcs12.toPkcs12Asn1(keys2.privateKey, [cert2], '123')).getBytes();
+  const res2 = signSriXmlWithP12(facturaXml, forge.util.encode64(p12Der2), '123');
+  assert.equal(res2.meta.commonName, 'JHON SÁNCHEZ');
+  assert.doesNotMatch(res2.signedXml, /OID=/);
+  assert.match(res2.signedXml, /2\.5\.4\.97=#/);
+  assert.match(res2.signedXml, /2\.5\.4\.5=#/);
 });
 
 test('parseRecepcionSoapResponse and parseAutorizacionSoapResponse parse SRI SOAP XML', () => {

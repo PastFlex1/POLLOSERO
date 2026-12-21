@@ -162,12 +162,29 @@ function fmt6(n: number): string {
 }
 
 export function escapeXml(value: string): string {
+  return escapeXmlText(value);
+}
+
+/**
+ * Escapado compatible con Inclusive C14N (REC-xml-c14n-20010315) para nodos de texto:
+ * no convierte ' ni " en entidades porque C14N los decodifica al calcular el digest.
+ */
+function escapeXmlText(value: string): string {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
+    .replace(/\r/g, '&#xD;');
+}
+
+function escapeXmlAttr(value: string): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
     .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
+    .replace(/\t/g, '&#x9;')
+    .replace(/\n/g, '&#xA;')
+    .replace(/\r/g, '&#xD;');
 }
 
 function unescapeXml(value: string): string {
@@ -449,7 +466,7 @@ function buildInfoAdicionalXml(
   const lines = ['  <infoAdicional>'];
   for (const f of fields) {
     lines.push(
-      `    <campoAdicional nombre="${escapeXml(f.nombre)}">${escapeXml(f.valor)}</campoAdicional>`
+      `    <campoAdicional nombre="${escapeXmlAttr(f.nombre)}">${escapeXmlText(f.valor)}</campoAdicional>`
     );
   }
   lines.push('  </infoAdicional>');
@@ -670,17 +687,75 @@ function wrapBase64(b64: string, width = 76): string {
   return b64.replace(new RegExp(`(.{1,${width}})`, 'g'), '$1\n').trim();
 }
 
+const RFC2253_SHORT_NAMES = new Set([
+  'CN',
+  'L',
+  'ST',
+  'O',
+  'OU',
+  'C',
+  'STREET',
+  'DC',
+  'UID',
+]);
+
+function decodeX509AttrValue(attr: forge.pki.CertificateField): string {
+  const raw = String(attr.value ?? '');
+  if (Number(attr.valueTagClass) === forge.asn1.Type.UTF8) {
+    try {
+      return forge.util.decodeUtf8(raw);
+    } catch {
+      return raw;
+    }
+  }
+  return raw;
+}
+
+function escapeRfc2253Value(val: string): string {
+  let out = val
+    .replace(/\\/g, '\\\\')
+    .replace(/,/g, '\\,')
+    .replace(/\+/g, '\\+')
+    .replace(/"/g, '\\"')
+    .replace(/</g, '\\<')
+    .replace(/>/g, '\\>')
+    .replace(/;/g, '\\;');
+  if (out.startsWith('#') || out.startsWith(' ')) out = `\\${out}`;
+  if (out.endsWith(' ')) out = `${out.slice(0, -1)}\\ `;
+  return out;
+}
+
 function formatX509DistinguishedName(
   attrs: forge.pki.CertificateField[]
 ): string {
   const reversed = [...attrs].reverse();
   return reversed
     .map((attr) => {
-      const name = attr.shortName || attr.name || 'OID';
-      const val = String(attr.value ?? '')
-        .replace(/\\/g, '\\\\')
-        .replace(/,/g, '\\,');
-      return `${name}=${val}`;
+      const short = attr.shortName?.toUpperCase();
+      if (short && RFC2253_SHORT_NAMES.has(short)) {
+        return `${short}=${escapeRfc2253Value(decodeX509AttrValue(attr))}`;
+      }
+      const oid = attr.type || attr.shortName || attr.name;
+      if (oid && /^\d+(\.\d+)+$/.test(oid) && typeof attr.value === 'string') {
+        const tag = (
+          typeof attr.valueTagClass === 'number'
+            ? Number(attr.valueTagClass)
+            : forge.asn1.Type.UTF8
+        ) as forge.asn1.Type;
+        const asn1Val = forge.asn1.create(
+          forge.asn1.Class.UNIVERSAL,
+          tag,
+          false,
+          attr.value
+        );
+        const derHex = Buffer.from(
+          forge.asn1.toDer(asn1Val).getBytes(),
+          'binary'
+        ).toString('hex');
+        return `${oid}=#${derHex}`;
+      }
+      const fallbackName = attr.shortName || attr.name || '2.5.4.3';
+      return `${fallbackName}=${escapeRfc2253Value(decodeX509AttrValue(attr))}`;
     })
     .join(',');
 }
@@ -783,8 +858,8 @@ export function parsePkcs12Certificate(
     meta: {
       fileName,
       subject: subjectDn,
-      commonName: String(cnField?.value || subjectDn),
-      issuer: String(issuerCn?.value || issuerDn),
+      commonName: cnField ? decodeX509AttrValue(cnField) : subjectDn,
+      issuer: issuerCn ? decodeX509AttrValue(issuerCn) : issuerDn,
       serialNumber: serialDecimal,
       validFrom,
       validTo,
@@ -851,7 +926,7 @@ export function signSriXmlWithP12(
     `<ds:DigestValue>${certDigestB64}</ds:DigestValue>`,
     '</etsi:CertDigest>',
     '<etsi:IssuerSerial>',
-    `<ds:X509IssuerName>${escapeXml(issuerDn)}</ds:X509IssuerName>`,
+    `<ds:X509IssuerName>${escapeXmlText(issuerDn)}</ds:X509IssuerName>`,
     `<ds:X509SerialNumber>${serialDecimal}</ds:X509SerialNumber>`,
     '</etsi:IssuerSerial>',
     '</etsi:Cert>',
@@ -935,7 +1010,7 @@ export function signSriXmlWithP12(
   }
   const signedBody = docCanonical.replace(
     /<\/(factura|notaCredito)>\s*$/,
-    `${signatureBlock}\n</$1>`
+    `${signatureBlock}</$1>`
   );
   return {
     signedXml: `<?xml version="1.0" encoding="UTF-8"?>\n${signedBody}`,
