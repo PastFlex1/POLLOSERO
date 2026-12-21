@@ -36,6 +36,10 @@ export function SriSecuencialesSection({
   const activeEp =
     config.emissionPoints.find((ep) => ep.active) ?? config.emissionPoints[0];
 
+  const [activeEst, setActiveEst] = useState(activeEp?.establishment ?? '001');
+  const [activePto, setActivePto] = useState(activeEp?.emissionPoint ?? '001');
+  const [activeDesc, setActiveDesc] = useState(activeEp?.description ?? '');
+
   const [nextValues, setNextValues] = useState<Record<SriDocumentCode, number>>(() => {
     const map = {} as Record<SriDocumentCode, number>;
     for (const d of SRI_DOCUMENT_TYPES) {
@@ -47,12 +51,41 @@ export function SriSecuencialesSection({
 
   useEffect(() => {
     if (!activeEp) return;
+    setActiveEst(activeEp.establishment);
+    setActivePto(activeEp.emissionPoint);
+    setActiveDesc(activeEp.description);
     const map = {} as Record<SriDocumentCode, number>;
     for (const d of SRI_DOCUMENT_TYPES) {
       map[d.code] = nextFor(activeEp, d.code);
     }
     setNextValues(map);
-  }, [activeEp?.id, activeEp?.nextInvoiceSeq, activeEp?.nextCreditNoteSeq, activeEp?.sequentials, orders.length, creditNotes.length]);
+  }, [activeEp?.id, activeEp?.establishment, activeEp?.emissionPoint, activeEp?.description, activeEp?.nextInvoiceSeq, activeEp?.nextCreditNoteSeq, activeEp?.sequentials, orders.length, creditNotes.length]);
+
+  const handleSaveActiveSeries = () => {
+    if (!activeEp) return;
+    const cleanEst = normalizeSeriesPart(activeEst, '001');
+    const cleanPto = normalizeSeriesPart(activePto, '001');
+    const cleanDesc = activeDesc.trim() || activeEp.description;
+    onUpdateConfig(
+      (prev) => ({
+        ...prev,
+        emissionPoints: prev.emissionPoints.map((ep) =>
+          ep.id === activeEp.id
+            ? {
+                ...ep,
+                establishment: cleanEst,
+                emissionPoint: cleanPto,
+                description: cleanDesc,
+              }
+            : ep
+        ),
+      }),
+      `Serie activa actualizada a ${cleanEst}-${cleanPto}.`
+    );
+    setActiveEst(cleanEst);
+    setActivePto(cleanPto);
+    setActiveDesc(cleanDesc);
+  };
 
   const handleNextChange = (code: SriDocumentCode, raw: string) => {
     const digits = raw.replace(/\D/g, '');
@@ -93,6 +126,70 @@ export function SriSecuencialesSection({
             Define establecimientos, puntos de emisión y secuenciales por cada tipo de comprobante electrónico.
           </p>
         </div>
+
+        {activeEp && (
+          <div className="rounded-xl border border-[#FED7AA] bg-[#FFF7ED]/70 p-4 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wide text-[#9A3412]">
+                  Serie del punto de emisión activo
+                </h3>
+                <p className="text-[11px] text-[#78716C]">
+                  Edita el código de establecimiento y punto de emisión de la caja activa.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleSaveActiveSeries}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#F26B21] hover:bg-[#EA580C] rounded-lg cursor-pointer self-start sm:self-auto"
+              >
+                <Save className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Guardar serie</span>
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+              <div className="sm:col-span-3">
+                <label htmlFor="ep-active-est" className="block text-xs font-semibold text-[#4B5563] mb-1">
+                  Código establecimiento (3 dígitos)
+                </label>
+                <input
+                  id="ep-active-est"
+                  type="text"
+                  maxLength={3}
+                  value={activeEst}
+                  onChange={(e) => setActiveEst(e.target.value.replace(/\D/g, ''))}
+                  className="w-full px-3 py-2 text-sm font-mono font-bold text-center bg-white border border-[#D1D5DB] rounded-lg focus:outline-none focus:border-[#F26B21]"
+                />
+              </div>
+              <div className="sm:col-span-3">
+                <label htmlFor="ep-active-pto" className="block text-xs font-semibold text-[#4B5563] mb-1">
+                  Punto de emisión activo (3 dígitos)
+                </label>
+                <input
+                  id="ep-active-pto"
+                  type="text"
+                  maxLength={3}
+                  value={activePto}
+                  onChange={(e) => setActivePto(e.target.value.replace(/\D/g, ''))}
+                  className="w-full px-3 py-2 text-sm font-mono font-bold text-center bg-white border border-[#D1D5DB] rounded-lg focus:outline-none focus:border-[#F26B21]"
+                />
+              </div>
+              <div className="sm:col-span-6">
+                <label htmlFor="ep-active-desc" className="block text-xs font-semibold text-[#4B5563] mb-1">
+                  Descripción del punto de emisión
+                </label>
+                <input
+                  id="ep-active-desc"
+                  type="text"
+                  value={activeDesc}
+                  onChange={(e) => setActiveDesc(e.target.value)}
+                  placeholder="Ej. Caja Principal"
+                  className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg focus:outline-none focus:border-[#F26B21]"
+                />
+              </div>
+            </div>
+          </div>
+        )}
 
         <div className="space-y-2.5">
           {config.emissionPoints.map((ep) => (

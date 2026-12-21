@@ -7,9 +7,8 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { CompanyConfig, EmissionPoint, SystemConfig, TaxRegime } from '../types/pos';
+import { CompanyConfig, SystemConfig, TaxRegime } from '../types/pos';
 import {
-  normalizeSeriesPart,
   prepareCompanyLogo,
   SRI_REGIME_OPTIONS,
   validateEcuadorianId,
@@ -24,12 +23,7 @@ interface SriCompanySectionProps {
 }
 
 export function SriCompanySection({ config, onUpdateConfig }: SriCompanySectionProps) {
-  const activeEp =
-    config.emissionPoints.find((ep) => ep.active) ?? config.emissionPoints[0];
-
   const [form, setForm] = useState<CompanyConfig>(config.company);
-  const [estCode, setEstCode] = useState(activeEp?.establishment ?? '001');
-  const [ptoCode, setPtoCode] = useState(activeEp?.emissionPoint ?? '001');
   const [environment, setEnvironment] = useState<'pruebas' | 'produccion'>(
     config.signature.environment
   );
@@ -46,12 +40,7 @@ export function SriCompanySection({ config, onUpdateConfig }: SriCompanySectionP
   useEffect(() => {
     setForm(config.company);
     setEnvironment(config.signature.environment);
-    const ep = config.emissionPoints.find((x) => x.active) ?? config.emissionPoints[0];
-    if (ep) {
-      setEstCode(ep.establishment);
-      setPtoCode(ep.emissionPoint);
-    }
-  }, [config.company, config.signature.environment, config.emissionPoints]);
+  }, [config.company, config.signature.environment]);
 
   const idValidation = validateEcuadorianId(form.ruc);
   const selectedRegimeMeta = SRI_REGIME_OPTIONS.find((r) => r.value === form.taxRegime);
@@ -77,8 +66,6 @@ export function SriCompanySection({ config, onUpdateConfig }: SriCompanySectionP
   };
 
   const commitSave = () => {
-    const cleanEst = normalizeSeriesPart(estCode, '001');
-    const cleanPto = normalizeSeriesPart(ptoCode, '001');
     const cleanForm: CompanyConfig = {
       ...form,
       ruc: form.ruc.trim(),
@@ -88,24 +75,15 @@ export function SriCompanySection({ config, onUpdateConfig }: SriCompanySectionP
         form.taxRegime === 'OTRO' ? form.taxRegimeOther?.trim() : undefined,
     };
 
-    onUpdateConfig((prev) => {
-      const currentActive =
-        prev.emissionPoints.find((ep) => ep.active) ?? prev.emissionPoints[0];
-      const updatedPoints: EmissionPoint[] = prev.emissionPoints.map((ep) =>
-        ep.id === currentActive?.id
-          ? { ...ep, establishment: cleanEst, emissionPoint: cleanPto }
-          : ep
-      );
-      return {
+    onUpdateConfig(
+      (prev) => ({
         ...prev,
         company: cleanForm,
         signature: { ...prev.signature, environment },
-        emissionPoints: updatedPoints,
-      };
-    }, 'Configuración SRI de la empresa guardada.');
+      }),
+      'Configuración SRI de la empresa guardada.'
+    );
 
-    setEstCode(cleanEst);
-    setPtoCode(cleanPto);
     setRucWarningConfirm(null);
     setFormError('');
     setSavedFlag(true);
@@ -412,34 +390,6 @@ export function SriCompanySection({ config, onUpdateConfig }: SriCompanySectionP
               value={form.branchName}
               onChange={(e) => setForm((prev) => ({ ...prev, branchName: e.target.value }))}
               className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg focus:outline-none focus:border-[#F26B21]"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="cfg-est" className="block text-xs font-semibold text-[#4B5563] mb-1">
-              Código establecimiento (3 dígitos)
-            </label>
-            <input
-              id="cfg-est"
-              type="text"
-              maxLength={3}
-              value={estCode}
-              onChange={(e) => setEstCode(e.target.value.replace(/\D/g, ''))}
-              className="w-full px-3 py-2 text-sm font-mono font-bold text-center bg-white border border-[#D1D5DB] rounded-lg focus:outline-none focus:border-[#F26B21]"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="cfg-pto" className="block text-xs font-semibold text-[#4B5563] mb-1">
-              Punto de emisión activo (3 dígitos)
-            </label>
-            <input
-              id="cfg-pto"
-              type="text"
-              maxLength={3}
-              value={ptoCode}
-              onChange={(e) => setPtoCode(e.target.value.replace(/\D/g, ''))}
-              className="w-full px-3 py-2 text-sm font-mono font-bold text-center bg-white border border-[#D1D5DB] rounded-lg focus:outline-none focus:border-[#F26B21]"
             />
           </div>
         </div>
