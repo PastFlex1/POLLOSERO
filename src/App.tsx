@@ -55,7 +55,6 @@ import {
   applyStockAdjustment,
   calculatePurchaseTotals,
   generateSriAccessKey,
-  roundChickens,
   roundMoney,
 } from './utils/posLogic';
 import { hasLegacyPosState, loadPosState } from './utils/storage';
@@ -953,23 +952,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
     showToast('Proveedor eliminado.');
   };
 
-  // Inventory, Oven, Categories, Promotions, Stock Adjustment
-  const handleAddOvenBatch = (quantity: number, note: string) => {
-    const newBatch = {
-      id: `batch-${Date.now()}`,
-      createdAt: new Date().toISOString(),
-      quantity,
-      note,
-    };
-    setPosState((prev) => ({
-      ...prev,
-      ovenAvailable: roundChickens(prev.ovenAvailable + quantity),
-      ovenCookedToday: prev.ovenCookedToday + quantity,
-      ovenBatches: [newBatch, ...prev.ovenBatches],
-    }));
-    showToast(`Se cargaron +${quantity} pollos al inventario del horno.`);
-  };
-
+  // Inventory, Categories, Promotions, Stock Adjustment
   const handleUpdateProduct = (
     productId: string,
     updates: Omit<Product, 'id' | 'sku'>
@@ -1421,10 +1404,6 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
           <MenuManager
             products={posState.products}
             categories={posState.categories}
-            ovenAvailable={posState.ovenAvailable}
-            ovenCookedToday={posState.ovenCookedToday}
-            ovenBatches={posState.ovenBatches}
-            onAddOvenBatch={handleAddOvenBatch}
             onAddProduct={handleAddNewProduct}
             onUpdateProduct={handleUpdateProduct}
             onDeleteProduct={handleDeleteProduct}

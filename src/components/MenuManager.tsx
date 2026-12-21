@@ -1,9 +1,8 @@
-import { Flame, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import {
   CategoryId,
   CategoryItem,
-  OvenBatch,
   Product,
   STANDARD_CHICKEN_VARIANTS,
 } from '../types/pos';
@@ -22,10 +21,6 @@ import { TablePagination, usePagination } from './ui/TablePagination';
 interface MenuManagerProps {
   products: Product[];
   categories: CategoryItem[];
-  ovenAvailable: number;
-  ovenCookedToday: number;
-  ovenBatches: OvenBatch[];
-  onAddOvenBatch: (quantity: number, note: string) => void;
   onAddProduct: (product: Omit<Product, 'id' | 'available' | 'sku'>) => void;
   onUpdateProduct: (productId: string, updates: Omit<Product, 'id' | 'sku'>) => void;
   onDeleteProduct: (productId: string) => void;
@@ -156,19 +151,10 @@ function VariantToggleField({ variants, onChange, idPrefix }: VariantToggleField
 export function MenuManager({
   products,
   categories,
-  ovenAvailable,
-  ovenCookedToday,
-  ovenBatches,
-  onAddOvenBatch,
   onAddProduct,
   onUpdateProduct,
   onDeleteProduct,
 }: MenuManagerProps) {
-  // Oven Batch Form State
-  const [batchQty, setBatchQty] = useState<string>('12');
-  const [batchNote, setBatchNote] = useState<string>('');
-  const [batchError, setBatchError] = useState<string>('');
-
   // New Product Form State
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -198,18 +184,6 @@ export function MenuManager({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const catalogPagination = usePagination(products, 10);
-
-  const handleBatchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const parsed = parseInt(batchQty, 10);
-    if (!Number.isFinite(parsed) || parsed < 1 || parsed > 100) {
-      setBatchError('Ingresa una cantidad válida entre 1 y 100 pollos.');
-      return;
-    }
-    setBatchError('');
-    onAddOvenBatch(parsed, batchNote.trim() || 'Lote de horno');
-    setBatchNote('');
-  };
 
   const handleProductSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -341,133 +315,18 @@ export function MenuManager({
     <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-8">
       <div>
         <h1 className="font-display text-2xl font-bold tracking-tight text-[#18181B]">
-          Inventario y control de horno
+          Inventario y catálogo de productos
         </h1>
         <p className="text-sm text-[#57534E] mt-1">
-          Administra existencias, costos, lotes de pollos en asador, disponibilidad y precios del catálogo.
+          Administra existencias, costos, variantes, disponibilidad y precios del catálogo.
         </p>
       </div>
 
-      {/* Top Row: Oven Management & Add Product */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Oven Batch Card */}
-        <section
-          aria-label="Control de horno"
-          className="lg:col-span-5 bg-white border border-[#E5E2DC] rounded-xl p-5 space-y-5"
-        >
-          <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#F1EFEA]">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-[#FFF7ED] text-[#C2410C] flex items-center justify-center shrink-0">
-                <Flame className="w-5 h-5" aria-hidden="true" />
-              </div>
-              <div>
-                <h2 className="text-base font-bold text-[#18181B]">
-                  Inventario de horno
-                </h2>
-                <p className="text-xs text-[#57534E]">
-                  Se descuenta automáticamente en cada venta
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div className="bg-[#FAF9F7] border border-[#E5E2DC] rounded-lg p-3.5">
-              <p className="text-xs text-[#57534E]">Disponibles ahora</p>
-              <p
-                data-testid="menu-oven-available"
-                className="font-mono tabular-nums text-2xl font-bold text-[#C2410C] mt-1"
-              >
-                {ovenAvailable % 1 === 0 ? ovenAvailable : ovenAvailable.toFixed(2)}
-              </p>
-              <p className="text-xs text-[#78716C]">pollos enteros</p>
-            </div>
-            <div className="bg-[#FAF9F7] border border-[#E5E2DC] rounded-lg p-3.5">
-              <p className="text-xs text-[#57534E]">Asados hoy</p>
-              <p className="font-mono tabular-nums text-2xl font-bold text-[#18181B] mt-1">
-                {ovenCookedToday}
-              </p>
-              <p className="text-xs text-[#78716C]">
-                {ovenBatches.length} {ovenBatches.length === 1 ? 'lote' : 'lotes'} cargados
-              </p>
-            </div>
-          </div>
-
-          <form onSubmit={handleBatchSubmit} className="space-y-3 pt-1">
-            <h3 className="text-xs font-semibold text-[#57534E]">
-              Registrar nuevo lote al horno
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              <div>
-                <label htmlFor="oven-batch-qty" className="block text-xs text-[#57534E] mb-1">
-                  Pollos
-                </label>
-                <input
-                  id="oven-batch-qty"
-                  type="number"
-                  min={1}
-                  max={100}
-                  value={batchQty}
-                  onChange={(e) => setBatchQty(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] focus:outline-none focus:border-[#C2410C]"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label htmlFor="oven-batch-note" className="block text-xs text-[#57534E] mb-1">
-                  Nota del lote (opcional)
-                </label>
-                <input
-                  id="oven-batch-note"
-                  type="text"
-                  value={batchNote}
-                  onChange={(e) => setBatchNote(e.target.value)}
-                  placeholder="Ej. Tanda tarde 3:00 PM"
-                  className="w-full px-3 py-2 text-sm bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] placeholder:text-[#78716C] focus:outline-none focus:border-[#C2410C]"
-                />
-              </div>
-            </div>
-
-            {batchError && (
-              <p role="alert" className="text-xs font-medium text-[#B91C1C]">
-                {batchError}
-              </p>
-            )}
-
-            <button
-              type="submit"
-              className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-[#C2410C] hover:bg-[#9A3412] rounded-lg transition-colors cursor-pointer"
-            >
-              + Agregar lote al horno
-            </button>
-          </form>
-
-          {ovenBatches.length > 0 && (
-            <div className="pt-3 border-t border-[#F1EFEA] space-y-2">
-              <p className="text-xs font-semibold text-[#57534E]">
-                Lotes recientes
-              </p>
-              <ul className="divide-y divide-[#F1EFEA] text-xs">
-                {ovenBatches.slice(0, 4).map((b) => (
-                  <li
-                    key={b.id}
-                    className="py-1.5 flex items-center justify-between gap-2"
-                  >
-                    <span className="text-[#18181B]">{b.note}</span>
-                    <span className="font-mono tabular-nums font-semibold text-[#57534E] shrink-0">
-                      +{b.quantity} pollos
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </section>
-
-        {/* New Product Form */}
-        <section
-          aria-label="Agregar nuevo producto"
-          className="lg:col-span-7 bg-white border border-[#E5E2DC] rounded-xl p-5 space-y-4"
-        >
+      {/* New Product Form */}
+      <section
+        aria-label="Agregar nuevo producto"
+        className="bg-white border border-[#E5E2DC] rounded-xl p-5 space-y-4"
+      >
           <div className="pb-3 border-b border-[#F1EFEA]">
             <h2 className="text-base font-bold text-[#18181B]">
               Agregar producto al menú
@@ -598,7 +457,6 @@ export function MenuManager({
             </div>
           </form>
         </section>
-      </div>
 
       {/* Product Catalog Table */}
       <section
