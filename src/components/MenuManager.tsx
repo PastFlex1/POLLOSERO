@@ -1,5 +1,5 @@
 import { Pencil, Plus, Trash2, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   CategoryId,
   CategoryItem,
@@ -26,13 +26,48 @@ interface MenuManagerProps {
   onDeleteProduct: (productId: string) => void;
 }
 
+const CUSTOM_VARIANTS_STORAGE_KEY = 'pollosero_custom_variants_v1';
+
+function loadSavedCustomVariants(): string[] {
+  try {
+    const raw = window.localStorage.getItem(CUSTOM_VARIANTS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed)
+      ? parsed.filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function persistCustomVariants(list: string[]) {
+  try {
+    window.localStorage.setItem(CUSTOM_VARIANTS_STORAGE_KEY, JSON.stringify(list));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 interface VariantToggleFieldProps {
   variants: string[];
+  presetVariants: string[];
+  removablePresets: Set<string>;
   onChange: (next: string[]) => void;
+  onAddPreset: (label: string) => void;
+  onRemovePreset: (label: string) => void;
   idPrefix: string;
 }
 
-function VariantToggleField({ variants, onChange, idPrefix }: VariantToggleFieldProps) {
+function VariantToggleField({
+  variants,
+  presetVariants,
+  removablePresets,
+  onChange,
+  onAddPreset,
+  onRemovePreset,
+  idPrefix,
+}: VariantToggleFieldProps) {
   const [customVariant, setCustomVariant] = useState('');
 
   const toggleVariant = (label: string) => {
@@ -47,18 +82,12 @@ function VariantToggleField({ variants, onChange, idPrefix }: VariantToggleField
   const addCustom = () => {
     const clean = customVariant.trim();
     if (!clean) return;
+    onAddPreset(clean);
     if (!variants.some((v) => v.toLowerCase() === clean.toLowerCase())) {
       onChange([...variants, clean]);
     }
     setCustomVariant('');
   };
-
-  const extraVariants = variants.filter(
-    (v) =>
-      !STANDARD_CHICKEN_VARIANTS.some(
-        (std) => std.toLowerCase() === v.toLowerCase()
-      )
-  );
 
   return (
     <div className="space-y-2 rounded-lg border border-[#E5E2DC] bg-[#FAF9F7] p-3">
@@ -78,44 +107,43 @@ function VariantToggleField({ variants, onChange, idPrefix }: VariantToggleField
       </div>
 
       <div className="flex flex-wrap gap-2">
-        {STANDARD_CHICKEN_VARIANTS.map((preset) => {
+        {presetVariants.map((preset) => {
           const active = variants.some(
             (v) => v.toLowerCase() === preset.toLowerCase()
           );
+          const canRemove = removablePresets.has(preset.toLowerCase());
           return (
-            <button
+            <div
               key={preset}
-              type="button"
-              onClick={() => toggleVariant(preset)}
-              aria-pressed={active}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+              className={`inline-flex items-center rounded-lg border transition-colors ${
                 active
                   ? 'bg-[#FFF3EC] border-[#F26B21] text-[#C2410C]'
                   : 'bg-white border-[#D6D3CD] text-[#57534E] hover:border-[#A8A29E]'
               }`}
             >
-              <span>{active ? '✓' : '+'}</span>
-              <span>{preset}</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => toggleVariant(preset)}
+                aria-pressed={active}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold cursor-pointer"
+              >
+                <span>{active ? '✓' : '+'}</span>
+                <span>{preset}</span>
+              </button>
+              {canRemove && (
+                <button
+                  type="button"
+                  onClick={() => onRemovePreset(preset)}
+                  title={`Eliminar variante "${preset}"`}
+                  aria-label={`Eliminar variante ${preset}`}
+                  className="pr-2 pl-0.5 py-1.5 opacity-60 hover:opacity-100 cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
           );
         })}
-
-        {extraVariants.map((extra) => (
-          <span
-            key={extra}
-            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-[#FFF3EC] border border-[#F26B21] text-[#C2410C]"
-          >
-            <span>{extra}</span>
-            <button
-              type="button"
-              onClick={() => toggleVariant(extra)}
-              aria-label={`Quitar variante ${extra}`}
-              className="hover:text-[#9A3412] cursor-pointer"
-            >
-              <X className="w-3 h-3" />
-            </button>
-          </span>
-        ))}
       </div>
 
       <div className="flex items-center gap-1.5">
@@ -170,11 +198,69 @@ export function MenuManager({
   const [formAvailable, setFormAvailable] = useState(true);
   const [formVariants, setFormVariants] = useState<string[]>([]);
   const [formErrors, setFormErrors] = useState<string[]>([]);
+  const [savedCustomVariants, setSavedCustomVariants] = useState<string[]>(loadSavedCustomVariants);
 
   // Delete confirm State
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const catalogPagination = usePagination(products, 10);
+
+  const { allVariantPresets, removablePresets } = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    const pushUnique = (label: string) => {
+      const clean = label.trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      list.push(clean);
+    };
+    STANDARD_CHICKEN_VARIANTS.forEach(pushUnique);
+    savedCustomVariants.forEach(pushUnique);
+    products.forEach((p) => (p.variants ?? []).forEach(pushUnique));
+    formVariants.forEach(pushUnique);
+
+    const stdSet = new Set(STANDARD_CHICKEN_VARIANTS.map((v) => v.toLowerCase()));
+    const usedByOthers = new Set<string>();
+    products.forEach((p) => {
+      if (p.id === editingProduct?.id) return;
+      (p.variants ?? []).forEach((v) => usedByOthers.add(v.toLowerCase()));
+    });
+    const removable = new Set<string>();
+    list.forEach((v) => {
+      const key = v.toLowerCase();
+      if (!stdSet.has(key) && !usedByOthers.has(key)) {
+        removable.add(key);
+      }
+    });
+
+    return { allVariantPresets: list, removablePresets: removable };
+  }, [savedCustomVariants, products, formVariants, editingProduct]);
+
+  const registerCustomVariant = (label: string) => {
+    const clean = label.trim();
+    if (!clean) return;
+    setSavedCustomVariants((prev) => {
+      if (prev.some((v) => v.toLowerCase() === clean.toLowerCase())) return prev;
+      if (STANDARD_CHICKEN_VARIANTS.some((v) => v.toLowerCase() === clean.toLowerCase())) {
+        return prev;
+      }
+      const next = [...prev, clean];
+      persistCustomVariants(next);
+      return next;
+    });
+  };
+
+  const removeCustomVariant = (label: string) => {
+    const key = label.toLowerCase();
+    setSavedCustomVariants((prev) => {
+      const next = prev.filter((v) => v.toLowerCase() !== key);
+      persistCustomVariants(next);
+      return next;
+    });
+    setFormVariants((prev) => prev.filter((v) => v.toLowerCase() !== key));
+  };
 
   useEffect(() => {
     if (!modalOpen) return;
@@ -259,6 +345,8 @@ export function MenuManager({
       setFormErrors(extraErrors);
       return;
     }
+
+    formVariants.forEach(registerCustomVariant);
 
     const cleanPrice = Math.round(parsedPrice * 100) / 100;
     const cleanCost =
@@ -778,7 +866,11 @@ export function MenuManager({
               <VariantToggleField
                 idPrefix="modal-prod"
                 variants={formVariants}
+                presetVariants={allVariantPresets}
+                removablePresets={removablePresets}
                 onChange={setFormVariants}
+                onAddPreset={registerCustomVariant}
+                onRemovePreset={removeCustomVariant}
               />
 
               {formErrors.length > 0 && (
