@@ -240,7 +240,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
   // Cart Handlers
   const handleAddProductToCart = (product: Product, variant?: string) => {
     if (!product.available) return;
-    const { finalPrice } = getProductPromotionPrice(product, posState.promotions);
+    const { finalPrice } = getProductPromotionPrice(product, posState.promotions, new Date(), variant);
     const effectiveProduct =
       finalPrice !== product.price ? { ...product, price: finalPrice } : product;
     setCart((prev) => addProductToCartTop(prev, effectiveProduct, variant));
@@ -248,9 +248,14 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
 
   const handleUpdateCartVariant = (cartItemId: string, variant: string) => {
     setCart((prev) =>
-      prev.map((item) =>
-        item.cartItemId === cartItemId ? { ...item, variant } : item
-      )
+      prev.map((item) => {
+        if (item.cartItemId !== cartItemId) return item;
+        const source = posState.products.find((p) => p.id === item.productId);
+        const nextPrice = source
+          ? getProductPromotionPrice(source, posState.promotions, new Date(), variant).finalPrice
+          : item.unitPrice;
+        return { ...item, variant, unitPrice: nextPrice };
+      })
     );
   };
 
@@ -1046,6 +1051,14 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
     showToast(`Promoción "${p.name}" creada.`);
   };
 
+  const handleUpdatePromotion = (id: string, updates: Omit<Promotion, 'id'>) => {
+    setPosState((prev) => ({
+      ...prev,
+      promotions: prev.promotions.map((p) => (p.id === id ? { ...updates, id } : p)),
+    }));
+    showToast(`Promoción "${updates.name}" actualizada.`);
+  };
+
   const handleTogglePromotion = (id: string) => {
     setPosState((prev) => ({
       ...prev,
@@ -1429,6 +1442,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
             promotions={posState.promotions}
             products={posState.products}
             onAddPromotion={handleAddPromotion}
+            onUpdatePromotion={handleUpdatePromotion}
             onTogglePromotion={handleTogglePromotion}
             onDeletePromotion={handleDeletePromotion}
           />

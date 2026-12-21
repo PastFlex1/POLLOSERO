@@ -27,6 +27,7 @@ import {
   formatChickenCount,
   formatPolloStock,
   getPortionParent,
+  getProductPromotionDisplay,
   getProductPromotionPrice,
   formatCurrency,
 } from '../utils/posLogic';
@@ -456,9 +457,9 @@ export function PosTerminal({
               const catLabel =
                 categories.find((c) => c.id === product.category)?.label ??
                 product.category;
-              const promoInfo = getProductPromotionPrice(product, promotions, promoClock);
-              const activePromo = promoInfo.promotion;
-              const displayPrice = promoInfo.finalPrice;
+              const promoDisplay = getProductPromotionDisplay(product, promotions, promoClock);
+              const activePromo = promoDisplay.promotion;
+              const displayPrice = promoDisplay.minFinalPrice;
 
               return (
                 <button
@@ -495,9 +496,12 @@ export function PosTerminal({
                         #{product.sku}
                       </span>
                     )}
-                    {activePromo ? (
-                      <span className="text-[9px] sm:text-[10px] font-bold text-white bg-[#15803D] px-1.5 sm:px-2 py-0.5 rounded-md truncate max-w-[65%] shadow-xs">
-                        PROMO {activePromo.type === 'porcentaje' ? `-${activePromo.value}%` : `-${formatCurrency(activePromo.value)}`}
+                    {promoDisplay.hasPromo && activePromo ? (
+                      <span className="text-[9px] sm:text-[10px] font-bold text-white bg-[#15803D] px-1.5 sm:px-2 py-0.5 rounded-md truncate max-w-[68%] shadow-xs">
+                        PROMO{' '}
+                        {promoDisplay.appliedType === 'porcentaje'
+                          ? `-${promoDisplay.appliedValue}%`
+                          : `-${formatCurrency(promoDisplay.appliedValue ?? 0)}`}
                       </span>
                     ) : (
                       <span className="text-[9px] sm:text-[10px] font-semibold text-[#C2410C] bg-white/92 px-1.5 sm:px-2 py-0.5 rounded-md truncate max-w-[60%]">
@@ -513,12 +517,20 @@ export function PosTerminal({
                     </h3>
                     <div className="flex items-baseline justify-between gap-1 mt-0.5">
                       <span className="font-mono tabular-nums text-[12px] sm:text-[13px] font-bold text-white">
-                        {activePromo && (
-                          <span className="line-through text-white/60 text-[10px] mr-1">
-                            {formatCurrency(product.price)}
-                          </span>
+                        {promoDisplay.hasPromo && displayPrice < product.price ? (
+                          promoDisplay.onlyCertainVariants ? (
+                            `Desde ${formatCurrency(displayPrice)}`
+                          ) : (
+                            <>
+                              <span className="line-through text-white/60 text-[10px] mr-1">
+                                {formatCurrency(product.price)}
+                              </span>
+                              {formatCurrency(displayPrice)}
+                            </>
+                          )
+                        ) : (
+                          formatCurrency(product.price)
                         )}
-                        {formatCurrency(displayPrice)}
                       </span>
                       {product.variants && product.variants.length > 0 ? (
                         <span className="text-[9px] sm:text-[10px] font-semibold text-[#FDBA74] truncate">
@@ -1009,9 +1021,7 @@ export function PosTerminal({
                 <p className="text-xs text-[#57534E]">
                   Selecciona la variante de presa ·{' '}
                   <strong className="font-mono text-[#18181B]">
-                    {formatCurrency(
-                      getProductPromotionPrice(variantModalProduct, promotions, promoClock).finalPrice
-                    )}
+                    {formatCurrency(variantModalProduct.price)}
                   </strong>
                 </p>
               </div>
@@ -1027,19 +1037,46 @@ export function PosTerminal({
 
             <div className="p-4 space-y-2.5">
               <div className="grid grid-cols-1 gap-2.5">
-                {(variantModalProduct.variants ?? []).map((variant) => (
-                  <button
-                    key={variant}
-                    type="button"
-                    onClick={() => {
-                      onAddProduct(variantModalProduct, variant);
-                      setVariantModalProduct(null);
-                    }}
-                    className="w-full py-3.5 px-4 rounded-xl border border-[#E5E2DC] bg-[#FAF9F7] hover:bg-[#FFF3EC] hover:border-[#F26B21] text-sm font-bold text-[#18181B] hover:text-[#C2410C] transition-colors text-center cursor-pointer"
-                  >
-                    {variant}
-                  </button>
-                ))}
+                {(variantModalProduct.variants ?? []).map((variant) => {
+                  const varPromo = getProductPromotionPrice(
+                    variantModalProduct,
+                    promotions,
+                    promoClock,
+                    variant
+                  );
+                  return (
+                    <button
+                      key={variant}
+                      type="button"
+                      onClick={() => {
+                        onAddProduct(variantModalProduct, variant);
+                        setVariantModalProduct(null);
+                      }}
+                      className="w-full py-3.5 px-4 rounded-xl border border-[#E5E2DC] bg-[#FAF9F7] hover:bg-[#FFF3EC] hover:border-[#F26B21] text-sm font-bold text-[#18181B] hover:text-[#C2410C] transition-colors flex items-center justify-between gap-2 cursor-pointer"
+                    >
+                      <span>{variant}</span>
+                      {varPromo.promotion ? (
+                        <span className="inline-flex items-center gap-1.5 font-mono text-xs shrink-0">
+                          <span className="px-1.5 py-0.5 rounded bg-[#DCFCE7] text-[#15803D] font-bold">
+                            {varPromo.appliedType === 'porcentaje'
+                              ? `-${varPromo.appliedValue}%`
+                              : `-${formatCurrency(varPromo.appliedValue ?? 0)}`}
+                          </span>
+                          <span className="line-through text-[#9CA3AF]">
+                            {formatCurrency(variantModalProduct.price)}
+                          </span>
+                          <strong className="text-[#15803D] text-sm">
+                            {formatCurrency(varPromo.finalPrice)}
+                          </strong>
+                        </span>
+                      ) : (
+                        <span className="font-mono text-xs font-semibold text-[#57534E] shrink-0">
+                          {formatCurrency(variantModalProduct.price)}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
 
               <button

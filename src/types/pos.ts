@@ -275,6 +275,17 @@ export interface Purchase {
   status: 'registrada' | 'anulada';
 }
 
+export interface PromotionTarget {
+  productId: string;
+  productName?: string;
+  productSku?: string;
+  /** Si está vacío o indefinido, aplica a todas las variantes del plato; si tiene elementos, solo a esas variantes. */
+  variants?: string[];
+  /** Descuento específico opcional para este plato (si no se define, usa el de la promoción). */
+  type?: 'porcentaje' | 'monto_fijo';
+  value?: number;
+}
+
 export interface Promotion {
   id: string;
   name: string;
@@ -282,10 +293,12 @@ export interface Promotion {
   type: 'porcentaje' | 'monto_fijo';
   value: number;
   scope: 'todo' | CategoryId;
-  /** Producto específico al que aplica la promoción */
+  /** Compatibilidad con promociones de un solo producto */
   productId?: string;
   productName?: string;
   productSku?: string;
+  /** Platos y variantes específicas incluidas en la promoción */
+  targets?: PromotionTarget[];
   /** Ventana ISO de inicio y fin en la que la promoción permanece activa */
   startAt?: string;
   endAt?: string;

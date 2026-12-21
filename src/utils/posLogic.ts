@@ -7,6 +7,7 @@ import {
   PosState,
   Product,
   Promotion,
+  PromotionTarget,
   PurchaseItem,
   ServiceType,
   SriDocumentCode,
@@ -801,31 +802,127 @@ export function computeDiscountedPrice(
   return roundMoney(Math.max(0, safeBase - safeVal));
 }
 
-/** Mejor precio promocional activo para un producto específico. */
+/** Lista normalizada de platos/variantes incluidos en una promoción. */
+export function getPromotionTargets(promo: Promotion): PromotionTarget[] {
+  if (promo.targets && promo.targets.length > 0) {
+    return promo.targets;
+  }
+  if (promo.productId) {
+    return [
+      {
+        productId: promo.productId,
+        productName: promo.productName,
+        productSku: promo.productSku,
+      },
+    ];
+  }
+  return [];
+}
+
+function targetMatchesVariant(target: PromotionTarget, variant?: string): boolean {
+  const restricted = target.variants?.filter((v) => v.trim().length > 0) ?? [];
+  if (restricted.length === 0) return true;
+  if (!variant || !variant.trim()) return false;
+  const clean = variant.trim().toLowerCase();
+  return restricted.some((v) => v.trim().toLowerCase() === clean);
+}
+
+/** Mejor precio promocional activo para un producto (y opcionalmente su variante elegida). */
 export function getProductPromotionPrice(
   product: Pick<Product, 'id' | 'price'>,
   promotions: Promotion[],
-  now: Date = new Date()
-): { originalPrice: number; finalPrice: number; promotion?: Promotion } {
-  const activeForProduct = promotions.filter(
-    (p) => p.productId === product.id && isPromotionCurrentlyActive(p, now)
-  );
-  if (activeForProduct.length === 0) {
-    return { originalPrice: product.price, finalPrice: product.price };
-  }
+  now: Date = new Date(),
+  variant?: string
+): {
+  originalPrice: number;
+  finalPrice: number;
+  promotion?: Promotion;
+  appliedType?: Promotion['type'];
+  appliedValue?: number;
+} {
   let bestPromo: Promotion | undefined;
   let bestPrice = product.price;
-  for (const promo of activeForProduct) {
-    const candidate = computeDiscountedPrice(product.price, promo.type, promo.value);
-    if (!bestPromo || candidate < bestPrice) {
-      bestPromo = promo;
-      bestPrice = candidate;
+  let bestType: Promotion['type'] | undefined;
+  let bestValue: number | undefined;
+
+  for (const promo of promotions) {
+    if (!isPromotionCurrentlyActive(promo, now)) continue;
+    const targets = getPromotionTargets(promo);
+    for (const target of targets) {
+      if (target.productId !== product.id) continue;
+      if (!targetMatchesVariant(target, variant)) continue;
+      const effType = target.type ?? promo.type;
+      const effValue = target.value ?? promo.value;
+      const candidate = computeDiscountedPrice(product.price, effType, effValue);
+      if (!bestPromo || candidate < bestPrice) {
+        bestPromo = promo;
+        bestPrice = candidate;
+        bestType = effType;
+        bestValue = effValue;
+      }
     }
   }
+
   return {
     originalPrice: product.price,
     finalPrice: bestPrice,
     promotion: bestPromo,
+    appliedType: bestType,
+    appliedValue: bestValue,
+  };
+}
+
+/** Resumen de promoción para mostrar en la tarjeta del POS (incluyendo si aplica solo a ciertas variantes). */
+export function getProductPromotionDisplay(
+  product: Pick<Product, 'id' | 'price' | 'variants'>,
+  promotions: Promotion[],
+  now: Date = new Date()
+): {
+  hasPromo: boolean;
+  onlyCertainVariants: boolean;
+  applicableVariants: string[];
+  minFinalPrice: number;
+  promotion?: Promotion;
+  appliedType?: Promotion['type'];
+  appliedValue?: number;
+} {
+  const productVariants = product.variants ?? [];
+  if (productVariants.length === 0) {
+    const info = getProductPromotionPrice(product, promotions, now);
+    return {
+      hasPromo: Boolean(info.promotion),
+      onlyCertainVariants: false,
+      applicableVariants: [],
+      minFinalPrice: info.finalPrice,
+      promotion: info.promotion,
+      appliedType: info.appliedType,
+      appliedValue: info.appliedValue,
+    };
+  }
+
+  const perVariant = productVariants.map((v) => ({
+    variant: v,
+    ...getProductPromotionPrice(product, promotions, now, v),
+  }));
+  const matched = perVariant.filter((r) => Boolean(r.promotion));
+  if (matched.length === 0) {
+    return {
+      hasPromo: false,
+      onlyCertainVariants: false,
+      applicableVariants: [],
+      minFinalPrice: product.price,
+    };
+  }
+
+  const best = matched.reduce((a, b) => (b.finalPrice < a.finalPrice ? b : a));
+  return {
+    hasPromo: true,
+    onlyCertainVariants: matched.length < productVariants.length,
+    applicableVariants: matched.map((m) => m.variant),
+    minFinalPrice: best.finalPrice,
+    promotion: best.promotion,
+    appliedType: best.appliedType,
+    appliedValue: best.appliedValue,
   };
 }
 
