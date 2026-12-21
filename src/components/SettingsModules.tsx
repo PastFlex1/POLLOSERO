@@ -527,11 +527,7 @@ export function SettingsModules({
               <div className="divide-y divide-[#F3F4F6] border border-[#E5E7EB] rounded-xl overflow-hidden">
                 {config.users.map((u) => {
                   const isCurrent = config.admin.activeUserId === u.id;
-                  const [comandaSeqDraft, setComandaSeqDraft] = useState<string>(() =>
-    String(Math.max(1, state.nextComandaSeq ?? state.nextFolio))
-  );
-
-  return (
+                  return (
                     <div
                       key={u.id}
                       className="px-4 py-3 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 bg-white"
