@@ -607,56 +607,7 @@ export function PosTerminal({
             >
               Ver ticket
             </button>
-            {promoResult.appliedPromotions.length > 0 && (
-            <div className="rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] px-2.5 py-1.5 space-y-0.5">
-              {promoResult.appliedPromotions.map((ap) => (
-                <div
-                  key={ap.promotionId}
-                  className="flex items-center justify-between text-[11px] font-semibold text-[#15803D]"
-                >
-                  <span className="truncate">
-                    Promo: {ap.name.toLowerCase().replace(/\*/g, 'x').includes(ap.badge.toLowerCase()) ? ap.name : `${ap.name} (${ap.badge})`}
-                  </span>
-                  <span className="font-mono tabular-nums shrink-0">
-                    -{formatCurrency(ap.discountAmount)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {promoResult.promoHints.length > 0 && (
-            <div className="rounded-lg bg-[#FFFBEB] border border-[#FDE68A] px-2.5 py-1.5 space-y-1">
-              {promoResult.promoHints.map((hint) => {
-                const targetItem = cart.find(
-                  (ci) =>
-                    ci.productId === hint.sampleProductId &&
-                    (ci.variant || '') === (hint.sampleVariant || '')
-                );
-                return (
-                  <div
-                    key={hint.promotionId}
-                    className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#92400E]"
-                  >
-                    <span className="truncate">
-                      Falta {hint.missingCount} para {hint.name} ({hint.badge})
-                    </span>
-                    {targetItem && (
-                      <button
-                        type="button"
-                        onClick={() => onUpdateQuantity(targetItem.cartItemId, hint.missingCount)}
-                        className="px-2 py-0.5 rounded bg-[#F59E0B] hover:bg-[#D97706] text-white font-bold text-[10px] shrink-0 cursor-pointer"
-                      >
-                        +{hint.missingCount}
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {cart.length > 0 && (
+            {cart.length > 0 && (
               <button
                 type="button"
                 onClick={onOpenCheckout}
@@ -707,56 +658,7 @@ export function PosTerminal({
             </p>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
-            {promoResult.appliedPromotions.length > 0 && (
-            <div className="rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] px-2.5 py-1.5 space-y-0.5">
-              {promoResult.appliedPromotions.map((ap) => (
-                <div
-                  key={ap.promotionId}
-                  className="flex items-center justify-between text-[11px] font-semibold text-[#15803D]"
-                >
-                  <span className="truncate">
-                    Promo: {ap.name.toLowerCase().replace(/\*/g, 'x').includes(ap.badge.toLowerCase()) ? ap.name : `${ap.name} (${ap.badge})`}
-                  </span>
-                  <span className="font-mono tabular-nums shrink-0">
-                    -{formatCurrency(ap.discountAmount)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {promoResult.promoHints.length > 0 && (
-            <div className="rounded-lg bg-[#FFFBEB] border border-[#FDE68A] px-2.5 py-1.5 space-y-1">
-              {promoResult.promoHints.map((hint) => {
-                const targetItem = cart.find(
-                  (ci) =>
-                    ci.productId === hint.sampleProductId &&
-                    (ci.variant || '') === (hint.sampleVariant || '')
-                );
-                return (
-                  <div
-                    key={hint.promotionId}
-                    className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#92400E]"
-                  >
-                    <span className="truncate">
-                      Falta {hint.missingCount} para {hint.name} ({hint.badge})
-                    </span>
-                    {targetItem && (
-                      <button
-                        type="button"
-                        onClick={() => onUpdateQuantity(targetItem.cartItemId, hint.missingCount)}
-                        className="px-2 py-0.5 rounded bg-[#F59E0B] hover:bg-[#D97706] text-white font-bold text-[10px] shrink-0 cursor-pointer"
-                      >
-                        +{hint.missingCount}
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {cart.length > 0 && (
+            {cart.length > 0 && (
               <button
                 type="button"
                 onClick={onClearCart}
@@ -974,6 +876,15 @@ export function PosTerminal({
                 onUpdateVariant(item.cartItemId, nextVariant);
               };
 
+              const itemPromoInfo = sourceProduct
+                ? getProductPromotionPrice(sourceProduct, promotions, promoClock, item.variant)
+                : undefined;
+              const appliedOnItem = itemPromoInfo?.promotion
+                ? promoResult.appliedPromotions.find(
+                    (ap) => ap.promotionId === itemPromoInfo.promotion!.id
+                  )
+                : undefined;
+
               return (
               <div
                 key={item.cartItemId}
@@ -1000,6 +911,14 @@ export function PosTerminal({
                     >
                       {item.variant}
                     </button>
+                  )}
+                  {appliedOnItem && (
+                    <span
+                      title={`Promoción ${appliedOnItem.name}`}
+                      className="shrink-0 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-[#DCFCE7] text-[#15803D] border border-[#BBF7D0]"
+                    >
+                      {appliedOnItem.badge}
+                    </span>
                   )}
                 </div>
 
