@@ -1001,24 +1001,23 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
 
   const handleAddNewProduct = (
     newProd: Omit<Product, 'id' | 'sku' | 'available'> & { available?: boolean }
-  ) => {
-    setPosState((prev) => {
-      const maxSku = prev.products.reduce((max, p) => {
-        const num = parseInt(p.sku, 10);
-        return Number.isFinite(num) && num > max ? num : max;
-      }, 100);
-      const product: Product = {
-        ...newProd,
-        id: `prod-${Date.now()}`,
-        sku: String(maxSku + 1),
-        available: newProd.available ?? true,
-      };
-      return {
-        ...prev,
-        products: [product, ...prev.products],
-      };
-    });
+  ): Product => {
+    const maxSku = posState.products.reduce((max, p) => {
+      const num = parseInt(p.sku, 10);
+      return Number.isFinite(num) && num > max ? num : max;
+    }, 100);
+    const created: Product = {
+      ...newProd,
+      id: `prod-${Date.now()}`,
+      sku: String(maxSku + 1),
+      available: newProd.available ?? true,
+    };
+    setPosState((prev) => ({
+      ...prev,
+      products: [created, ...prev.products],
+    }));
     showToast(`"${newProd.name}" agregado al inventario.`);
+    return created;
   };
 
   const handleAddCategory = ({ label, description }: { label: string; description: string }) => {
@@ -1461,7 +1460,9 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
         {activeTab === 'ajuste_stock' && (
           <AjusteStockView
             products={posState.products}
+            categories={posState.categories}
             onAdjustStock={handleAdjustStock}
+            onAddProduct={handleAddNewProduct}
           />
         )}
 

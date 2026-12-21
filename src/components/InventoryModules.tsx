@@ -1,6 +1,7 @@
 import { Check, Clock, Download, Package, Pencil, Plus, Search, Tag, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
+  CategoryId,
   CategoryItem,
   KardexEntry,
   KardexMovementType,
@@ -19,6 +20,7 @@ import {
   getPromotionTargets,
   isMultiUnitPromotionType,
   kardexToCsv,
+  validateNewProduct,
 } from '../utils/posLogic';
 import { CustomDatePicker } from './ui/CustomDatePicker';
 import { CustomSelect } from './ui/CustomSelect';
@@ -1237,22 +1239,53 @@ export function PromocionesView({
 /* ==================== 3. AJUSTE DE STOCK ==================== */
 interface AjusteStockViewProps {
   products: Product[];
+  categories: CategoryItem[];
   onAdjustStock: (input: {
     productId: string;
     mode: 'entrada' | 'salida' | 'merma' | 'conteo';
     quantity: number;
     reason: string;
   }) => void;
+  onAddProduct: (
+    product: Omit<Product, 'id' | 'sku' | 'available'> & { available?: boolean }
+  ) => Product;
 }
 
-export function AjusteStockView({ products, onAdjustStock }: AjusteStockViewProps) {
+export function AjusteStockView({
+  products,
+  categories,
+  onAdjustStock,
+  onAddProduct,
+}: AjusteStockViewProps) {
   const [productId, setProductId] = useState(products[0]?.id ?? '');
   const [mode, setMode] = useState<'entrada' | 'salida' | 'merma' | 'conteo'>('entrada');
   const [qty, setQty] = useState('5');
   const [reason, setReason] = useState('');
-  const stockPagination = usePagination(products, 10);
 
-  const selectedProduct = products.find((p) => p.id === productId);
+  // Modal de nuevo producto
+  const [newProductOpen, setNewProductOpen] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newDescription, setNewDescription] = useState('');
+  const [newCategory, setNewCategory] = useState<CategoryId>(categories[0]?.id ?? 'pollos');
+  const [newPrice, setNewPrice] = useState('');
+  const [newCost, setNewCost] = useState('');
+  const [newStock, setNewStock] = useState('20');
+  const [newMinStock, setNewMinStock] = useState('6');
+  const [newAvailable, setNewAvailable] = useState(true);
+  const [newProductErrors, setNewProductErrors] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!newProductOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setNewProductOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [newProductOpen]);
+
+  const effectiveProductId =
+    products.some((p) => p.id === productId) ? productId : products[0]?.id ?? '';
+  const selectedProduct = products.find((p) => p.id === effectiveProductId);
   const parsedQty = parseFloat(qty);
   const preview =
     selectedProduct && Number.isFinite(parsedQty)
@@ -1271,161 +1304,383 @@ export function AjusteStockView({ products, onAdjustStock }: AjusteStockViewProp
     setReason('');
   };
 
+  const openNewProductModal = () => {
+    setNewName('');
+    setNewDescription('');
+    setNewCategory(categories[0]?.id ?? 'pollos');
+    setNewPrice('');
+    setNewCost('');
+    setNewStock('20');
+    setNewMinStock('6');
+    setNewAvailable(true);
+    setNewProductErrors([]);
+    setNewProductOpen(true);
+  };
+
+  const handleCreateProduct = (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsedPrice = parseFloat(newPrice);
+    const parsedCost = parseFloat(newCost);
+    const parsedStock = parseFloat(newStock);
+    const parsedMinStock = parseFloat(newMinStock);
+
+    const validation = validateNewProduct({
+      name: newName,
+      description: newDescription,
+      category: newCategory,
+      price: parsedPrice,
+      chickenUnits: 0,
+    });
+    const extraErrors = [...validation.errors];
+    if (!Number.isFinite(parsedStock) || parsedStock < 0) {
+      extraErrors.push('El stock inicial debe ser 0 o mayor.');
+    }
+    if (!Number.isFinite(parsedMinStock) || parsedMinStock < 0) {
+      extraErrors.push('El stock mínimo debe ser 0 o mayor.');
+    }
+    if (extraErrors.length > 0) {
+      setNewProductErrors(extraErrors);
+      return;
+    }
+
+    const cleanPrice = Math.round(parsedPrice * 100) / 100;
+    const cleanCost =
+      Number.isFinite(parsedCost) && parsedCost >= 0
+        ? Math.round(parsedCost * 100) / 100
+        : Math.round(cleanPrice * 0.45 * 100) / 100;
+    const created = onAddProduct({
+      name: newName.trim(),
+      description: newDescription.trim() || 'Preparado al momento en asadero.',
+      category: newCategory,
+      price: cleanPrice,
+      cost: cleanCost,
+      stock: Math.round(parsedStock * 1000) / 1000,
+      minStock: Math.round(parsedMinStock * 1000) / 1000,
+      chickenUnits: 0,
+      available: newAvailable,
+      supportsCutNotes: newCategory === 'pollos' || newCategory === 'combos',
+      visualVariant:
+        newCategory === 'bebidas'
+          ? 'horchata'
+          : newCategory === 'guarniciones'
+          ? 'rice'
+          : newCategory === 'extras'
+          ? 'salsa'
+          : 'quarter_chicken',
+    });
+    setProductId(created.id);
+    setNewProductOpen(false);
+  };
+
   return (
     <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-bold tracking-tight text-[#18181B]">
-          Ajuste de stock
-        </h1>
-        <p className="text-sm text-[#6B7280] mt-1">
-          Registra entradas manuales, mermas de cocina o conteos físicos con respaldo directo en el Kardex.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-bold tracking-tight text-[#18181B]">
+            Ajuste de stock
+          </h1>
+          <p className="text-sm text-[#6B7280] mt-1">
+            Registra entradas manuales, mermas de cocina o conteos físicos con respaldo directo en el Kardex.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={openNewProductModal}
+          className="inline-flex items-center justify-center gap-1.5 py-2.5 px-4 text-sm font-semibold text-white bg-[#F26B21] hover:bg-[#EA580C] rounded-xl transition-colors cursor-pointer self-start sm:self-auto"
+        >
+          <Plus className="w-4 h-4" aria-hidden="true" />
+          <span>Nuevo producto</span>
+        </button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <form
-          onSubmit={handleSubmit}
-          className="lg:col-span-5 bg-white border border-[#E5E7EB] rounded-2xl p-5 space-y-4"
-        >
-          <h2 className="text-base font-bold text-[#18181B]">Registrar movimiento</h2>
-          <div>
-            <label htmlFor="adj-prod" className="block text-xs font-semibold text-[#4B5563] mb-1">
+      <form
+        onSubmit={handleSubmit}
+        className="max-w-2xl bg-white border border-[#E5E7EB] rounded-2xl p-5 sm:p-6 space-y-4"
+      >
+        <h2 className="text-base font-bold text-[#18181B]">Registrar movimiento</h2>
+        <div>
+          <div className="flex items-center justify-between gap-2 mb-1">
+            <label htmlFor="adj-prod" className="block text-xs font-semibold text-[#4B5563]">
               Producto
             </label>
+            <button
+              type="button"
+              onClick={openNewProductModal}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#C2410C] hover:text-[#9A3412] cursor-pointer"
+            >
+              <Plus className="w-3 h-3" aria-hidden="true" />
+              <span>Crear producto nuevo</span>
+            </button>
+          </div>
+          <CustomSelect
+            id="adj-prod"
+            searchable
+            searchPlaceholder="Buscar por SKU o producto..."
+            value={effectiveProductId}
+            onChange={setProductId}
+            options={products.map((p) => ({
+              value: p.id,
+              label: p.name,
+              badge: `#${p.sku}`,
+              sublabel: `Stock actual: ${p.stock} · Mínimo: ${p.minStock}`,
+            }))}
+          />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label htmlFor="adj-mode" className="block text-xs font-semibold text-[#4B5563] mb-1">
+              Tipo de ajuste
+            </label>
             <CustomSelect
-              id="adj-prod"
-              searchable
-              searchPlaceholder="Buscar por SKU o producto..."
-              value={productId}
-              onChange={setProductId}
-              options={products.map((p) => ({
-                value: p.id,
-                label: p.name,
-                badge: `#${p.sku}`,
-                sublabel: `Stock actual: ${p.stock} · Mínimo: ${p.minStock}`,
-              }))}
+              id="adj-mode"
+              value={mode}
+              onChange={(val) =>
+                setMode(val as 'entrada' | 'salida' | 'merma' | 'conteo')
+              }
+              options={[
+                { value: 'entrada', label: 'Entrada', badge: '+' },
+                { value: 'salida', label: 'Salida', badge: '-' },
+                { value: 'merma', label: 'Merma / Desperdicio', badge: '-' },
+                { value: 'conteo', label: 'Conteo físico', badge: '=' },
+              ]}
             />
           </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="adj-mode" className="block text-xs font-semibold text-[#4B5563] mb-1">
-                Tipo de ajuste
-              </label>
-              <CustomSelect
-                id="adj-mode"
-                value={mode}
-                onChange={(val) =>
-                  setMode(val as 'entrada' | 'salida' | 'merma' | 'conteo')
-                }
-                options={[
-                  { value: 'entrada', label: 'Entrada', badge: '+' },
-                  { value: 'salida', label: 'Salida', badge: '-' },
-                  { value: 'merma', label: 'Merma / Desperdicio', badge: '-' },
-                  { value: 'conteo', label: 'Conteo físico', badge: '=' },
-                ]}
-              />
-            </div>
-            <div>
-              <label htmlFor="adj-qty" className="block text-xs font-semibold text-[#4B5563] mb-1">
-                Cantidad
-              </label>
-              <input
-                id="adj-qty"
-                type="number"
-                step="0.5"
-                min="0"
-                value={qty}
-                onChange={(e) => setQty(e.target.value)}
-                className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#D1D5DB] rounded-lg"
-              />
-            </div>
-          </div>
-
           <div>
-            <label htmlFor="adj-reason" className="block text-xs font-semibold text-[#4B5563] mb-1">
-              Motivo / Justificación
+            <label htmlFor="adj-qty" className="block text-xs font-semibold text-[#4B5563] mb-1">
+              Cantidad
             </label>
             <input
-              id="adj-reason"
-              type="text"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              placeholder="Ej. Conteo cierre de jornada"
-              className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg"
+              id="adj-qty"
+              type="number"
+              step="0.5"
+              min="0"
+              value={qty}
+              onChange={(e) => setQty(e.target.value)}
+              className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#D1D5DB] rounded-lg"
             />
           </div>
+        </div>
 
-          {selectedProduct && preview && (
-            <div className="bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl p-3.5 flex items-center justify-between text-xs">
-              <span>
-                Stock actual: <strong className="font-mono">{selectedProduct.stock}</strong>
-              </span>
-              <span>
-                Nuevo stock:{' '}
-                <strong className="font-mono text-[#F26B21] text-sm">{preview.newStock}</strong>
-              </span>
-            </div>
-          )}
-
-          <button
-            type="submit"
-            className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-[#F26B21] hover:bg-[#EA580C] rounded-xl cursor-pointer"
-          >
-            Aplicar ajuste de stock
-          </button>
-        </form>
-
-        <section className="lg:col-span-7 bg-white border border-[#E5E7EB] rounded-2xl overflow-hidden">
-          <div className="px-5 py-4 border-b border-[#E5E7EB]">
-            <h2 className="text-base font-bold text-[#18181B]">Resumen de existencias</h2>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-[#F9FAFB] border-b border-[#E5E7EB] text-[#6B7280]">
-                  <th className="py-2.5 px-4">SKU</th>
-                  <th className="py-2.5 px-4">Producto</th>
-                  <th className="py-2.5 px-4 text-right">Stock</th>
-                  <th className="py-2.5 px-4 text-right">Mínimo</th>
-                  <th className="py-2.5 px-4">Estado</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#F3F4F6]">
-                {stockPagination.pageItems.map((p) => {
-                  const low = p.stock <= p.minStock;
-                  return (
-                    <tr key={p.id} className="hover:bg-[#F9FAFB]">
-                      <td className="py-2.5 px-4 font-mono text-[#6B7280]">#{p.sku}</td>
-                      <td className="py-2.5 px-4 font-semibold text-[#18181B]">{p.name}</td>
-                      <td className="py-2.5 px-4 text-right font-mono font-bold text-[#18181B]">
-                        {p.stock}
-                      </td>
-                      <td className="py-2.5 px-4 text-right font-mono text-[#6B7280]">
-                        {p.minStock}
-                      </td>
-                      <td className="py-2.5 px-4 font-bold">
-                        <span className={low ? 'text-[#B91C1C]' : 'text-[#15803D]'}>
-                          {low ? 'Stock bajo' : 'Óptimo'}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          <TablePagination
-            page={stockPagination.page}
-            totalPages={stockPagination.totalPages}
-            totalItems={stockPagination.totalItems}
-            startIndex={stockPagination.startIndex}
-            endIndex={stockPagination.endIndex}
-            onPageChange={stockPagination.setPage}
-            itemLabel="productos"
+        <div>
+          <label htmlFor="adj-reason" className="block text-xs font-semibold text-[#4B5563] mb-1">
+            Motivo / Justificación
+          </label>
+          <input
+            id="adj-reason"
+            type="text"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Ej. Conteo cierre de jornada"
+            className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg"
           />
-        </section>
-      </div>
+        </div>
+
+        {selectedProduct && preview && (
+          <div className="bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl p-3.5 flex items-center justify-between text-xs">
+            <span>
+              Stock actual: <strong className="font-mono">{selectedProduct.stock}</strong>
+            </span>
+            <span>
+              Nuevo stock:{' '}
+              <strong className="font-mono text-[#F26B21] text-sm">{preview.newStock}</strong>
+            </span>
+          </div>
+        )}
+
+        <button
+          type="submit"
+          className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-[#F26B21] hover:bg-[#EA580C] rounded-xl cursor-pointer"
+        >
+          Aplicar ajuste de stock
+        </button>
+      </form>
+
+      {/* Modal: Nuevo producto desde Ajuste de stock */}
+      {newProductOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="adj-new-prod-title"
+          className="fixed inset-0 z-50 bg-[#18181B]/50 flex items-center justify-center p-3 sm:p-4"
+        >
+          <div className="bg-white border border-[#E5E7EB] rounded-2xl w-full max-w-lg max-h-[94dvh] flex flex-col overflow-hidden shadow-xl">
+            <div className="px-5 py-3.5 border-b border-[#E5E7EB] flex items-center justify-between gap-3 shrink-0">
+              <div>
+                <h2 id="adj-new-prod-title" className="text-base font-bold text-[#18181B]">
+                  Nuevo producto
+                </h2>
+                <p className="text-xs text-[#6B7280]">
+                  Se agregará al inventario y quedará seleccionado para ajustar o vender.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setNewProductOpen(false)}
+                aria-label="Cerrar creación de producto"
+                className="p-1.5 text-[#57534E] hover:text-[#18181B] rounded-lg hover:bg-[#F1EFEA] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateProduct} noValidate className="p-4 sm:p-5 space-y-3.5 overflow-y-auto">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="adj-new-name" className="block text-xs font-semibold text-[#4B5563] mb-1">
+                    Nombre *
+                  </label>
+                  <input
+                    id="adj-new-name"
+                    type="text"
+                    value={newName}
+                    onChange={(e) => {
+                      setNewName(e.target.value);
+                      setNewProductErrors([]);
+                    }}
+                    placeholder="Ej. Arroz con Pollo"
+                    className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg focus:outline-none focus:border-[#F26B21]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="adj-new-cat" className="block text-xs font-semibold text-[#4B5563] mb-1">
+                    Categoría
+                  </label>
+                  <CustomSelect
+                    id="adj-new-cat"
+                    value={newCategory}
+                    onChange={(val) => setNewCategory(val as CategoryId)}
+                    options={categories.map((c) => ({ value: c.id, label: c.label }))}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="adj-new-desc" className="block text-xs font-semibold text-[#4B5563] mb-1">
+                  Descripción
+                </label>
+                <input
+                  id="adj-new-desc"
+                  type="text"
+                  value={newDescription}
+                  onChange={(e) => setNewDescription(e.target.value)}
+                  placeholder="Descripción breve opcional"
+                  className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg focus:outline-none focus:border-[#F26B21]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div>
+                  <label htmlFor="adj-new-price" className="block text-xs font-semibold text-[#4B5563] mb-1">
+                    Precio (USD) *
+                  </label>
+                  <input
+                    id="adj-new-price"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={newPrice}
+                    onChange={(e) => {
+                      setNewPrice(e.target.value);
+                      setNewProductErrors([]);
+                    }}
+                    placeholder="4.50"
+                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#D1D5DB] rounded-lg focus:outline-none focus:border-[#F26B21]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="adj-new-cost" className="block text-xs font-semibold text-[#4B5563] mb-1">
+                    Costo (USD)
+                  </label>
+                  <input
+                    id="adj-new-cost"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={newCost}
+                    onChange={(e) => setNewCost(e.target.value)}
+                    placeholder="Auto 45%"
+                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#D1D5DB] rounded-lg focus:outline-none focus:border-[#F26B21]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="adj-new-stock" className="block text-xs font-semibold text-[#4B5563] mb-1">
+                    Stock inicial
+                  </label>
+                  <input
+                    id="adj-new-stock"
+                    type="number"
+                    step="any"
+                    min="0"
+                    value={newStock}
+                    onChange={(e) => setNewStock(e.target.value)}
+                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#D1D5DB] rounded-lg focus:outline-none focus:border-[#F26B21]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="adj-new-minstock" className="block text-xs font-semibold text-[#4B5563] mb-1">
+                    Stock mín.
+                  </label>
+                  <input
+                    id="adj-new-minstock"
+                    type="number"
+                    step="any"
+                    min="0"
+                    value={newMinStock}
+                    onChange={(e) => setNewMinStock(e.target.value)}
+                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#D1D5DB] rounded-lg focus:outline-none focus:border-[#F26B21]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="adj-new-status" className="block text-xs font-semibold text-[#4B5563] mb-1">
+                  Disponibilidad en POS
+                </label>
+                <CustomSelect
+                  id="adj-new-status"
+                  value={newAvailable ? 'disponible' : 'agotado'}
+                  onChange={(val) => setNewAvailable(val === 'disponible')}
+                  options={[
+                    { value: 'disponible', label: 'Disponible' },
+                    { value: 'agotado', label: 'Agotado' },
+                  ]}
+                />
+              </div>
+
+              {newProductErrors.length > 0 && (
+                <div
+                  role="alert"
+                  className="bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-3 space-y-1"
+                >
+                  {newProductErrors.map((err) => (
+                    <p key={err} className="text-xs font-medium text-[#B91C1C]">
+                      {err}
+                    </p>
+                  ))}
+                </div>
+              )}
+
+              <div className="pt-2 flex items-center justify-end gap-2.5 border-t border-[#E5E7EB]">
+                <button
+                  type="button"
+                  onClick={() => setNewProductOpen(false)}
+                  className="px-4 py-2 text-xs sm:text-sm font-semibold text-[#57534E] bg-[#F1EFEA] hover:bg-[#E7E4DC] rounded-lg cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 text-xs sm:text-sm font-semibold text-white bg-[#F26B21] hover:bg-[#EA580C] rounded-lg cursor-pointer"
+                >
+                  Guardar producto
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
