@@ -23,6 +23,15 @@ export function hasLegacyPosState(): boolean {
   }
 }
 
+export function clearLegacyPosState(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 /** Lee y normaliza el estado guardado por la versión anterior (valores por omisión si falta). */
 export function loadPosState(): PosState {
   if (typeof window === 'undefined') {

@@ -82,12 +82,12 @@ export function PurchaseRidePreviewModal({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
               {/* Top-Left: Logo + Company Box */}
               <div className="flex flex-col justify-between gap-2.5">
-                <div className="h-24 flex items-center justify-center">
+                <div className="h-28 flex items-center justify-center">
                   {company?.logoUrl ? (
                     <img
                       src={company.logoUrl}
                       alt={commercialName}
-                      className="max-h-20 w-auto object-contain"
+                      className="max-h-28 max-w-full w-auto object-contain"
                     />
                   ) : (
                     <p className="text-lg font-extrabold tracking-tight text-center uppercase">

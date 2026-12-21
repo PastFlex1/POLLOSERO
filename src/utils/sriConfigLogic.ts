@@ -395,7 +395,14 @@ export async function prepareCompanyLogo(file: File): Promise<string> {
     const context = canvas.getContext('2d');
     if (!context) throw new Error('El navegador no pudo preparar el logo.');
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    const logo = canvas.toDataURL('image/webp', 0.9);
+    // PNG/JPEG evitan el bug de distorsión diagonal de jsPDF con WebP en PDF/RIDE
+    let logo = canvas.toDataURL('image/png');
+    if (logo.length > 512 * 1024) {
+      logo = canvas.toDataURL('image/jpeg', 0.92);
+    }
+    if (logo.length > 512 * 1024) {
+      logo = canvas.toDataURL('image/jpeg', 0.8);
+    }
     if (logo.length > 512 * 1024) {
       throw new Error('Usa una imagen con menor resolución.');
     }

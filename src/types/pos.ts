@@ -284,6 +284,8 @@ export interface Purchase {
   total: number;
   notes: string;
   status: 'registrada' | 'anulada';
+  /** Si es true, la compra en efectivo salió de fondos externos y no se descuenta de la caja del turno. */
+  excludeFromCashRegister?: boolean;
 }
 
 export type PromotionType =

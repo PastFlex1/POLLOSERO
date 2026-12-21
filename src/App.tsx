@@ -58,7 +58,7 @@ import {
   getProductPromotionPrice,
   roundMoney,
 } from './utils/posLogic';
-import { hasLegacyPosState, loadPosState } from './utils/storage';
+import { clearLegacyPosState, hasLegacyPosState, loadPosState } from './utils/storage';
 import {
   checkSriAuthorizationByKey,
   emitFacturaToSri,
@@ -764,6 +764,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
     taxRate: number;
     items: PurchaseItem[];
     notes: string;
+    excludeFromCashRegister?: boolean;
   }): Purchase => {
     const supplier = posState.suppliers.find((s) => s.id === input.supplierId);
     const totals = calculatePurchaseTotals(input.items, input.taxRate);
@@ -782,6 +783,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
       total: totals.total,
       notes: input.notes,
       status: 'registrada',
+      ...(input.excludeFromCashRegister ? { excludeFromCashRegister: true } : {}),
     };
 
     setPosState((prev) => {
@@ -1239,6 +1241,29 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
     if (toast) showToast(toast);
   };
 
+  const handleResetDatabase = async (scope: 'all' | 'operations' = 'all') => {
+    try {
+      await server.resetDatabase(scope);
+      clearLegacyPosState();
+      setLegacyImportAvailable(false);
+      setCart([]);
+      setSelectedCustomerId('cust-cf');
+      setCustomerName('');
+      setCustomerPhone('');
+      setDeliveryAddress('');
+      setDiscountPercent(0);
+      setCreditNoteTargetOrderId(null);
+      setReceiptOrder(null);
+      showToast(
+        scope === 'all'
+          ? 'Sistema limpiado por completo. Empresa, firma y usuarios conservados.'
+          : 'Ventas, caja, compras y kardex limpiados.'
+      );
+    } catch (err) {
+      showToast(errorMessage(err, 'No se pudo limpiar el sistema.'));
+    }
+  };
+
   const sriReturnedCount = posState.orders.filter(
     (o) => o.sriStatus === 'devuelta'
   ).length;
@@ -1509,6 +1534,11 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
               // Solo se admite en un servidor sin ventas (POST /api/import responde 409 si ya hay datos).
               void handleImportLegacy({ ...imported, version: 3 });
             }}
+            onResetDatabase={
+              session.user.role === 'Administrador'
+                ? handleResetDatabase
+                : undefined
+            }
           />
         )}
       </div>

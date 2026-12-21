@@ -218,3 +218,38 @@ test('tras importar, una venta nueva continúa folio y secuencial', async () => 
     assert.equal(order.invoiceNumber, '001-001-0000013');
   });
 });
+
+test('POST /api/state/reset exige Administrador; operations limpia ventas/caja; all deja todo limpio conservando config/usuarios', async () => {
+  await withServer(async ({ base, admin, caja }) => {
+    const state = sampleState();
+    assert.equal((await post(base, admin, '/api/import', { state })).status, 200);
+    assert.equal((await post(base, caja, '/api/state/reset', { scope: 'all' })).status, 403);
+    assert.equal((await fetch(`${base}/api/state/reset`, { method: 'POST', headers: json, body: '{}' })).status, 401);
+
+    const opRes = await post(base, admin, '/api/state/reset', { scope: 'operations' });
+    assert.equal(opRes.status, 200);
+    const opBody = (await opRes.json()) as { ok: boolean; state: PosState };
+    assert.equal(opBody.ok, true);
+    assert.equal(opBody.state.orders.length, 0);
+    assert.equal(opBody.state.creditNotes.length, 0);
+    assert.equal(opBody.state.kardex.length, 0);
+    assert.equal(opBody.state.purchases.length, 0);
+    assert.equal(opBody.state.ovenAvailable, 0);
+    assert.equal(opBody.state.nextFolio, 1);
+    assert.equal(opBody.state.nextComandaSeq, 1);
+    assert.ok(opBody.state.products.length > 0);
+    assert.ok(opBody.state.customers.length > 1);
+
+    const allRes = await post(base, admin, '/api/state/reset', { scope: 'all' });
+    assert.equal(allRes.status, 200);
+    const allBody = (await allRes.json()) as { ok: boolean; state: PosState };
+    assert.equal(allBody.ok, true);
+    assert.equal(allBody.state.products.length, 0);
+    assert.equal(allBody.state.suppliers.length, 0);
+    assert.equal(allBody.state.promotions.length, 0);
+    assert.equal(allBody.state.customers.length, 1);
+    assert.equal(allBody.state.customers[0].identification, '9999999999999');
+    assert.equal(allBody.state.config.company.ruc, state.config.company.ruc);
+    assert.ok(allBody.state.categories.length > 0);
+  });
+});

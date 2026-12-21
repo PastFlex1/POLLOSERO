@@ -364,6 +364,7 @@ interface RegistrarComprasViewProps {
     taxRate: number;
     items: PurchaseItem[];
     notes: string;
+    excludeFromCashRegister?: boolean;
   }) => Purchase | void;
   onAddSupplier?: (s: Omit<Supplier, 'id'>) => Supplier | void;
 }
@@ -378,6 +379,7 @@ export function RegistrarComprasView({
   const [supplierId, setSupplierId] = useState(suppliers[0]?.id ?? '');
   const [invoiceNumber, setInvoiceNumber] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('transferencia');
+  const [payFromCashDrawer, setPayFromCashDrawer] = useState(false);
   const taxRate = 15;
   const [notes, setNotes] = useState('');
   const [supplierModalOpen, setSupplierModalOpen] = useState(false);
@@ -468,11 +470,13 @@ export function RegistrarComprasView({
       taxRate,
       items,
       notes: notes.trim(),
+      excludeFromCashRegister: paymentMethod === 'efectivo' ? !payFromCashDrawer : undefined,
     });
     if (created) setLastSavedPurchase(created);
     setInvoiceNumber('');
     setNotes('');
     setItems([]);
+    setPayFromCashDrawer(false);
   };
 
   return (
@@ -564,6 +568,16 @@ export function RegistrarComprasView({
                   { value: 'tarjeta', label: 'Tarjeta' },
                 ]}
               />
+              {paymentMethod === 'efectivo' && (
+                <label className="mt-2 flex items-center gap-2 text-xs text-[#4B5563] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={payFromCashDrawer}
+                    onChange={(e) => setPayFromCashDrawer(e.target.checked)}
+                  />
+                  <span>Descontar del cajón de efectivo de caja (turno actual)</span>
+                </label>
+              )}
             </div>
           </section>
 

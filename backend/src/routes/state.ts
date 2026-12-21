@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import type { DatabaseSync } from 'node:sqlite';
-import type { PosState } from '../../../src/types/pos';
-import { requireAuth } from '../auth/middleware.ts';
-import { currentCursor, docRevs, getDoc, redactDoc } from '../db/docs.ts';
+import type { PosState, SystemConfig } from '../../../src/types/pos';
+import { requireAuth, requireRole } from '../auth/middleware.ts';
+import { nextCounter } from '../db/counters.ts';
+import { currentCursor, docRevs, getDoc, putDoc, redactDoc } from '../db/docs.ts';
 import { withoutCreditNoteXml, withoutOrderXml } from '../db/sriXml.ts';
 
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -108,5 +109,79 @@ export function createStateRouter(db: DatabaseSync): Router {
       db.exec('COMMIT');
     }
   });
+
+  router.post('/api/state/reset', requireAuth(db), requireRole('Administrador'), (req, res) => {
+    const scope = (req.body as { scope?: string } | undefined)?.scope === 'operations' ? 'operations' : 'all';
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.exec(`
+        DELETE FROM order_items;
+        DELETE FROM orders;
+        DELETE FROM credit_note_items;
+        DELETE FROM credit_notes;
+        DELETE FROM cash_movements;
+        DELETE FROM shift_closures;
+        DELETE FROM shifts;
+        DELETE FROM kardex;
+        DELETE FROM counters WHERE key IN ('folio', 'comanda', 'shift', 'imported') OR key LIKE 'seq:%';
+      `);
+      nextCounter(db, 'change_seq');
+
+      const resetDoc = (name: string, value: unknown) => {
+        const cur = getDoc(db, name);
+        putDoc(db, name, value, cur.rev);
+      };
+
+      resetDoc('purchases', []);
+      resetDoc('heldTickets', []);
+      resetDoc('oven', { ovenAvailable: 0, ovenCookedToday: 0, ovenBatches: [] });
+
+      if (scope === 'all') {
+        resetDoc('products', []);
+        resetDoc('promotions', []);
+        resetDoc('suppliers', []);
+        resetDoc('customers', [
+          {
+            id: 'cust-cf',
+            idType: 'consumidor_final',
+            identification: '9999999999999',
+            name: 'CONSUMIDOR FINAL',
+            email: '',
+            phone: '',
+            address: '',
+            createdAt: '2026-01-01T00:00:00.000Z',
+          },
+        ]);
+      }
+
+      const cfgDoc = getDoc(db, 'config');
+      if (isObj(cfgDoc.value)) {
+        const cfg = cfgDoc.value as SystemConfig;
+        const emissionPoints = Array.isArray(cfg.emissionPoints)
+          ? cfg.emissionPoints.map((ep) => ({
+              ...ep,
+              nextInvoiceSeq: 1,
+              nextCreditNoteSeq: 1,
+              sequentials: { '01': 0, '02': 0, '03': 0, '04': 0, '05': 0, '06': 0, '07': 0 },
+            }))
+          : cfg.emissionPoints;
+        const admin = isObj(cfg.admin)
+          ? (() => {
+              const { nextComandaSeq: _nc, comandaSeqUpdatedAt: _ts, ...rest } = cfg.admin;
+              return rest;
+            })()
+          : cfg.admin;
+        putDoc(db, 'config', { ...cfg, emissionPoints, admin }, cfgDoc.rev);
+      }
+
+      const state = buildState(db);
+      db.exec('COMMIT');
+      res.json({ ok: true, state });
+    } catch (err) {
+      if (db.isTransaction) db.exec('ROLLBACK');
+      throw err;
+    }
+  });
+
   return router;
 }

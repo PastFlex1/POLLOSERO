@@ -222,7 +222,7 @@ export function ReceiptModal({
     <div className="p-3 sm:p-5 space-y-3.5 font-mono text-xs text-[#18181B] bg-white">
       <div className="text-center border-b border-dashed border-[#D6D3CD] pb-3">
         {logoUrl && (
-          <img src={logoUrl} alt={commercialName} className="h-12 w-auto mx-auto mb-2 object-contain" />
+          <img src={logoUrl} alt={commercialName} className="max-h-20 max-w-[210px] w-auto mx-auto mb-2 object-contain" />
         )}
         <p className="font-display text-base font-bold tracking-tight">{commercialName}</p>
         {legalName !== commercialName && (
@@ -404,9 +404,9 @@ export function ReceiptModal({
     <div className="bg-white text-black p-5 sm:p-7 space-y-4 font-sans text-xs">
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
         <div className="flex flex-col justify-between gap-2.5">
-          <div className="h-20 flex items-center justify-center">
+          <div className="h-28 flex items-center justify-center">
             {logoUrl ? (
-              <img src={logoUrl} alt={commercialName} className="max-h-20 w-auto object-contain" />
+              <img src={logoUrl} alt={commercialName} className="max-h-28 max-w-full w-auto object-contain" />
             ) : (
               <p className="text-lg font-extrabold tracking-tight text-center uppercase">
                 {commercialName}

@@ -923,9 +923,9 @@ export function CajaTurnosView({
                   type="button"
                   onClick={() => {
                     setUseDenoms(false);
-                    setCashCountedStr(sm.expectedCash.toFixed(2));
-                    setTransferCountedStr(sm.expectedTransfer.toFixed(2));
-                    setCardCountedStr(sm.expectedCard.toFixed(2));
+                    setCashCountedStr(Math.max(0, sm.expectedCash).toFixed(2));
+                    setTransferCountedStr(Math.max(0, sm.expectedTransfer).toFixed(2));
+                    setCardCountedStr(Math.max(0, sm.expectedCard).toFixed(2));
                     setCloseError('');
                   }}
                   className="px-3.5 py-1.5 rounded-xl bg-[#F3F4F6] hover:bg-[#E5E7EB] text-[#18181B] text-xs font-semibold cursor-pointer"
@@ -955,19 +955,33 @@ export function CajaTurnosView({
                   {!useDenoms && (
                     <button
                       type="button"
-                      onClick={() => setCashCountedStr(sm.expectedCash.toFixed(2))}
+                      onClick={() => setCashCountedStr(Math.max(0, sm.expectedCash).toFixed(2))}
                       className="text-[11px] text-[#EA580C] hover:underline font-semibold cursor-pointer"
                     >
-                      Igualar ({formatCurrency(sm.expectedCash)})
+                      Igualar ({formatCurrency(Math.max(0, sm.expectedCash))})
                     </button>
                   )}
                 </div>
                 <div className="text-xs text-[#6B7280] flex justify-between">
                   <span>Esperado en cajón:</span>
-                  <span className="font-mono font-bold text-[#18181B]">
+                  <span
+                    className={`font-mono font-bold ${
+                      sm.expectedCash < 0 ? 'text-[#B91C1C]' : 'text-[#18181B]'
+                    }`}
+                  >
                     {formatCurrency(sm.expectedCash)}
                   </span>
                 </div>
+                {sm.expectedCash < 0 && (
+                  <p className="text-[11px] leading-snug text-[#991B1B] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-2.5 py-1.5">
+                    Saldo negativo porque las salidas en efectivo del turno (
+                    {formatCurrency(
+                      sm.cashPurchases + sm.cashRefunds + sm.manualOut + sm.bankDeposits
+                    )}
+                    ) superan el fondo inicial y las ventas en efectivo (
+                    {formatCurrency(sm.openingCash + sm.cashSales + sm.manualIn)}).
+                  </p>
+                )}
                 {!useDenoms ? (
                   <input
                     aria-label="Efectivo contado"

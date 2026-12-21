@@ -168,6 +168,21 @@ test('computeShiftSummary reconciles cash, transfers, cards, purchases, refunds,
       notes: '',
       status: 'registrada',
     },
+    {
+      id: 'p-external-cash',
+      invoiceNumber: '001-001-00003',
+      supplierId: 'sup-2',
+      supplierName: 'Avícola Externa',
+      createdAt: '2026-12-17T13:30:00.000Z',
+      paymentMethod: 'efectivo',
+      excludeFromCashRegister: true,
+      items: [],
+      subtotal: 200,
+      taxAmount: 0,
+      total: 200,
+      notes: '',
+      status: 'registrada',
+    },
   ];
 
   const { summary, transactions } = computeShiftSummary(shift, orders, purchases);

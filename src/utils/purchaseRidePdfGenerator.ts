@@ -2,6 +2,7 @@ import { jsPDF } from 'jspdf';
 import type { Purchase, Supplier, SystemConfig } from '../types/pos';
 import { encodeCode128 } from './code128';
 import { calculatePurchaseTotals, roundMoney } from './posLogic';
+import { drawCompanyLogoInPdf, withPngLogoConfig } from './ridePdfGenerator';
 import { getTaxRegimeLabel } from './sriConfigLogic';
 
 const num2 = (n: number | undefined | null): string => (Number(n) || 0).toFixed(2);
@@ -105,18 +106,10 @@ export function buildPurchaseRidePdfDoc(
 
   // ==================== 1. BLOQUE SUPERIOR IZQUIERDO: LOGO + EMISOR ====================
   const logoAreaH = 32;
-  if (company?.logoUrl && company.logoUrl.startsWith('data:image/')) {
-    try {
-      const fmt = company.logoUrl.includes('image/png')
-        ? 'PNG'
-        : company.logoUrl.includes('image/webp')
-        ? 'WEBP'
-        : 'JPEG';
-      doc.addImage(company.logoUrl, fmt, margin + 22, topY + 1, 46, logoAreaH - 4);
-    } catch {
-      // Fallback limpio si la imagen falla
-    }
-  } else {
+  const drewPurLogo =
+    Boolean(company?.logoUrl && company.logoUrl.startsWith('data:image/')) &&
+    drawCompanyLogoInPdf(doc, company!.logoUrl!, margin + 2, topY + 0.5, leftColW - 4, logoAreaH - 1.5);
+  if (!drewPurLogo) {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(14);
     const titleLines = doc.splitTextToSize(commercialName, leftColW - 8);
@@ -464,12 +457,13 @@ export function buildPurchaseRidePdfDoc(
   return doc;
 }
 
-export function downloadPurchaseRidePdf(
+export async function downloadPurchaseRidePdf(
   purchase: Purchase,
   supplier?: Supplier,
   config?: SystemConfig
-): void {
-  const doc = buildPurchaseRidePdfDoc(purchase, supplier, config);
+): Promise<void> {
+  const safeConfig = await withPngLogoConfig(config);
+  const doc = buildPurchaseRidePdfDoc(purchase, supplier, safeConfig);
   const safeName = (purchase.invoiceNumber || purchase.id).replace(/[^A-Za-z0-9-_]/g, '_');
   doc.save(`ORDEN_COMPRA_RIDE_${safeName}.pdf`);
 }

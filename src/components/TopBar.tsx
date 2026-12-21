@@ -8,7 +8,6 @@ import {
   Database,
   FileKey2,
   FileMinus2,
-  Flame,
   FolderTree,
   History,
   LayoutDashboard,
@@ -30,13 +29,12 @@ import {
 import { APP_LOGO_URL, APP_NAME, APP_TAGLINE } from '../brand';
 import { useEffect, useState } from 'react';
 import { ActiveTab } from '../types/pos';
-import { formatChickenCount } from '../utils/posLogic';
 
 interface TopBarProps {
   activeTab: ActiveTab;
   onTabChange: (tab: ActiveTab) => void;
   sriReturnedCount: number;
-  ovenAvailable: number;
+  ovenAvailable?: number;
   companyName: string;
   branchName: string;
   registerName: string;
@@ -61,7 +59,6 @@ export function TopBar({
   activeTab,
   onTabChange,
   sriReturnedCount,
-  ovenAvailable,
   companyName,
   branchName,
   registerName,
@@ -193,21 +190,6 @@ export function TopBar({
             >
               <LayoutDashboard className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Dashboard</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleSelectTab('menu')}
-              aria-label={`Control de horno: ${formatChickenCount(ovenAvailable)} disponibles`}
-              className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-[#18181B] bg-white/95 hover:bg-white rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Flame className="w-3.5 h-3.5 text-[#EA580C] shrink-0" aria-hidden="true" />
-              <span className="font-mono tabular-nums sm:hidden">
-                {ovenAvailable % 1 === 0 ? ovenAvailable : ovenAvailable.toFixed(1)}
-              </span>
-              <span className="font-mono tabular-nums hidden sm:inline">
-                Horno: {formatChickenCount(ovenAvailable)}
-              </span>
             </button>
 
             {onLogout && (

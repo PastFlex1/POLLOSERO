@@ -170,6 +170,7 @@ export function computeShiftSummary(
       (p) =>
         p.status === 'registrada' &&
         p.paymentMethod === 'efectivo' &&
+        !p.excludeFromCashRegister &&
         isWithinShift(p.createdAt, shift)
     )
     .forEach((p) => {

@@ -459,6 +459,18 @@ export class ServerStore {
       await this.load();
       return counts;
     });
+
+  /** POST /api/state/reset: limpia el sistema en el servidor y recarga el estado limpio. */
+  resetDatabase = (scope: 'all' | 'operations' = 'all'): Promise<void> =>
+    this.op(async () => {
+      await this.client.apiJson<{ ok: boolean }>('/api/state/reset', {
+        method: 'POST',
+        body: JSON.stringify({ scope }),
+      });
+      this.pendingDocs.clear();
+      this.entityOps.length = 0;
+      await this.load();
+    });
 }
 
 /** Estado del POS desde el servidor: carga inicial, cambios con rev y consulta cada 4 s. */
@@ -496,6 +508,7 @@ export function useServerState(options: { onError?: (msg: string) => void } = {}
     removeCashMovement: store.removeCashMovement,
     closeShift: store.closeShift,
     importState: store.importState,
+    resetDatabase: store.resetDatabase,
   };
 }
 

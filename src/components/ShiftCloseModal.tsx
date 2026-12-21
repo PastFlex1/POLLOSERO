@@ -68,9 +68,9 @@ export function ShiftCloseModal({
   useEffect(() => {
     if (open) {
       setFloatInput(String(openingFloat));
-      setCountedInput(summary.expectedCash.toFixed(2));
-      setTransferInput(summary.expectedTransfer.toFixed(2));
-      setCardInput(summary.expectedCard.toFixed(2));
+      setCountedInput(Math.max(0, summary.expectedCash).toFixed(2));
+      setTransferInput(Math.max(0, summary.expectedTransfer).toFixed(2));
+      setCardInput(Math.max(0, summary.expectedCard).toFixed(2));
       setNotes('');
       setError('');
       setSavedNotice(null);

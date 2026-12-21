@@ -66,6 +66,83 @@ function drawCode128InPdf(
   }
 }
 
+export async function normalizeLogoDataUrlForPdf(
+  logoUrl?: string
+): Promise<string | undefined> {
+  if (
+    !logoUrl ||
+    !logoUrl.startsWith('data:image/webp') ||
+    typeof document === 'undefined'
+  ) {
+    return logoUrl;
+  }
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth || img.width || 512;
+        canvas.height = img.naturalHeight || img.height || 512;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(logoUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0);
+        resolve(canvas.toDataURL('image/png'));
+      } catch {
+        resolve(logoUrl);
+      }
+    };
+    img.onerror = () => resolve(logoUrl);
+    img.src = logoUrl;
+  });
+}
+
+export async function withPngLogoConfig(
+  config?: SystemConfig
+): Promise<SystemConfig | undefined> {
+  const logoUrl = config?.company?.logoUrl;
+  if (!config || !logoUrl || !logoUrl.startsWith('data:image/webp')) {
+    return config;
+  }
+  const pngLogo = await normalizeLogoDataUrlForPdf(logoUrl);
+  if (!pngLogo || pngLogo === logoUrl) return config;
+  return {
+    ...config,
+    company: { ...config.company, logoUrl: pngLogo },
+  };
+}
+
+export function drawCompanyLogoInPdf(
+  doc: jsPDF,
+  logoUrl: string,
+  boxX: number,
+  boxY: number,
+  boxW: number,
+  boxH: number
+): boolean {
+  try {
+    const fmt = logoUrl.includes('image/png')
+      ? 'PNG'
+      : logoUrl.includes('image/webp')
+      ? 'WEBP'
+      : 'JPEG';
+    const props = doc.getImageProperties(logoUrl);
+    const iw = props?.width || boxW;
+    const ih = props?.height || boxH;
+    const scale = Math.min(boxW / iw, boxH / ih);
+    const drawW = Math.max(1, iw * scale);
+    const drawH = Math.max(1, ih * scale);
+    const dx = boxX + (boxW - drawW) / 2;
+    const dy = boxY + (boxH - drawH) / 2;
+    doc.addImage(logoUrl, fmt, dx, dy, drawW, drawH);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function buildInvoiceRidePdfDoc(
   order: Order,
   config?: SystemConfig
@@ -107,23 +184,15 @@ export function buildInvoiceRidePdfDoc(
   doc.setLineWidth(0.32);
 
   // ==================== 1. BLOQUE SUPERIOR IZQUIERDO: LOGO + EMISOR ====================
-  const logoAreaH = 34;
-  if (company?.logoUrl && company.logoUrl.startsWith('data:image/')) {
-    try {
-      const fmt = company.logoUrl.includes('image/png')
-        ? 'PNG'
-        : company.logoUrl.includes('image/webp')
-        ? 'WEBP'
-        : 'JPEG';
-      doc.addImage(company.logoUrl, fmt, margin + 22, topY + 1, 46, logoAreaH - 4);
-    } catch {
-      // Si el navegador no puede incrustar el logo, continúa limpio
-    }
-  } else {
+  const logoAreaH = 36;
+  const drewLogo =
+    Boolean(company?.logoUrl && company.logoUrl.startsWith('data:image/')) &&
+    drawCompanyLogoInPdf(doc, company!.logoUrl!, margin + 2, topY + 0.5, leftColW - 4, logoAreaH - 1.5);
+  if (!drewLogo) {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(14);
     const logoText = doc.splitTextToSize(commercialName.toUpperCase(), leftColW - 10);
-    doc.text(logoText, margin + leftColW / 2, topY + 17, { align: 'center' });
+    doc.text(logoText, margin + leftColW / 2, topY + 18, { align: 'center' });
   }
 
   const emitterBoxY = topY + logoAreaH + 2;
@@ -529,11 +598,12 @@ export function buildInvoiceRidePdfDoc(
   return doc;
 }
 
-export function downloadInvoiceRidePdf(
+export async function downloadInvoiceRidePdf(
   order: Order,
   config?: SystemConfig
-): void {
-  const doc = buildInvoiceRidePdfDoc(order, config);
+): Promise<void> {
+  const safeConfig = await withPngLogoConfig(config);
+  const doc = buildInvoiceRidePdfDoc(order, safeConfig);
   doc.save(`RIDE_${order.invoiceNumber}.pdf`);
 }
 
@@ -577,23 +647,15 @@ export function buildCreditNoteRidePdfDoc(
   doc.setLineWidth(0.32);
 
   // Logo + Emisor
-  const logoAreaH = 34;
-  if (company?.logoUrl && company.logoUrl.startsWith('data:image/')) {
-    try {
-      const fmt = company.logoUrl.includes('image/png')
-        ? 'PNG'
-        : company.logoUrl.includes('image/webp')
-        ? 'WEBP'
-        : 'JPEG';
-      doc.addImage(company.logoUrl, fmt, margin + 22, topY + 1, 46, logoAreaH - 4);
-    } catch {
-      // Fallback limpio
-    }
-  } else {
+  const logoAreaH = 36;
+  const drewNcLogo =
+    Boolean(company?.logoUrl && company.logoUrl.startsWith('data:image/')) &&
+    drawCompanyLogoInPdf(doc, company!.logoUrl!, margin + 2, topY + 0.5, leftColW - 4, logoAreaH - 1.5);
+  if (!drewNcLogo) {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(14);
     const logoText = doc.splitTextToSize(commercialName.toUpperCase(), leftColW - 10);
-    doc.text(logoText, margin + leftColW / 2, topY + 17, { align: 'center' });
+    doc.text(logoText, margin + leftColW / 2, topY + 18, { align: 'center' });
   }
 
   const emitterBoxY = topY + logoAreaH + 2;
@@ -838,10 +900,11 @@ export function buildCreditNoteRidePdfDoc(
   return doc;
 }
 
-export function downloadCreditNoteRidePdf(
+export async function downloadCreditNoteRidePdf(
   nc: CreditNote,
   config?: SystemConfig
-): void {
-  const doc = buildCreditNoteRidePdfDoc(nc, config);
+): Promise<void> {
+  const safeConfig = await withPngLogoConfig(config);
+  const doc = buildCreditNoteRidePdfDoc(nc, safeConfig);
   doc.save(`RIDE_NC_${nc.creditNoteNumber}.pdf`);
 }

@@ -52,8 +52,8 @@ interface SettingsModulesProps {
   onImportBackup: (imported: PosState) => void;
   /** Solo el Administrador puede asignar PIN. */
   canAssignPin?: boolean;
-  /** Sin este callback el restablecimiento queda deshabilitado (datos en el servidor compartido). */
-  onResetDatabase?: () => void;
+  /** Limpia el sistema en el servidor (solo Administrador): 'all' vacía todo, 'operations' conserva menú/clientes/proveedores. */
+  onResetDatabase?: (scope: 'all' | 'operations') => Promise<void> | void;
 }
 
 const CONFIG_NAV: { id: ConfigTab; label: string; icon: typeof Building2 }[] = [
@@ -177,7 +177,8 @@ export function SettingsModules({
   const [pinUserId, setPinUserId] = useState<string | null>(null);
 
   const [dbMessage, setDbMessage] = useState('');
-  const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmResetScope, setConfirmResetScope] = useState<'all' | 'operations' | null>(null);
+  const [resetBusy, setResetBusy] = useState(false);
 
   const handleDownloadSqlite = () => {
     const sql = generateSqliteDump(state);
@@ -1059,43 +1060,83 @@ export function SettingsModules({
                     className="hidden"
                   />
                 </label>
+              </div>
+
+              {/* Limpieza total del sistema */}
+              <div className="rounded-2xl border border-[#FECACA] bg-[#FEF2F2]/60 p-4 space-y-3">
+                <div>
+                  <h3 className="text-sm font-bold text-[#991B1B]">
+                    Limpiar datos del sistema
+                  </h3>
+                  <p className="text-xs text-[#7F1D1D] mt-0.5">
+                    Elimina datos de prueba o movimientos anteriores y reinicia los secuenciales a 1. Tu configuración de empresa, RUC, logo, firma electrónica (.p12) y usuarios se conservan.
+                  </p>
+                </div>
 
                 {!onResetDatabase ? (
-                  <span className="inline-flex flex-col gap-0.5">
+                  <p className="text-xs font-semibold text-[#6B7280]">
+                    Solo un usuario con rol Administrador puede limpiar la base de datos.
+                  </p>
+                ) : confirmResetScope ? (
+                  <div className="bg-white border border-[#FCA5A5] rounded-xl p-3.5 space-y-3">
+                    <p className="text-xs font-semibold text-[#991B1B]">
+                      {confirmResetScope === 'all'
+                        ? '¿Confirmas dejar TODO el sistema en blanco? Se borrarán ventas, notas de crédito, caja/turnos, compras, kardex, horno, promociones, proveedores, clientes (excepto Consumidor Final) y productos.'
+                        : '¿Confirmas borrar ventas, notas de crédito, caja/turnos, compras, kardex y horno? Tus productos, clientes y proveedores se conservarán.'}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={resetBusy}
+                        onClick={async () => {
+                          const targetScope = confirmResetScope;
+                          setResetBusy(true);
+                          try {
+                            await onResetDatabase(targetScope);
+                            setConfirmResetScope(null);
+                            setDbMessage(
+                              targetScope === 'all'
+                                ? 'Sistema limpiado por completo. Listo para operar desde cero.'
+                                : 'Movimientos, ventas, caja, compras y kardex eliminados.'
+                            );
+                          } finally {
+                            setResetBusy(false);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#B91C1C] hover:bg-[#991B1B] disabled:opacity-60 rounded-xl cursor-pointer"
+                      >
+                        <RotateCcw className="w-4 h-4" />
+                        <span>{resetBusy ? 'Limpiando...' : 'Sí, confirmar limpieza'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={resetBusy}
+                        onClick={() => setConfirmResetScope(null)}
+                        className="px-4 py-2 text-xs font-semibold text-[#4B5563] bg-[#F3F4F6] hover:bg-[#E5E7EB] rounded-xl cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2.5">
                     <button
                       type="button"
-                      disabled
-                      className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-[#9CA3AF] bg-[#F3F4F6] rounded-xl cursor-not-allowed"
+                      onClick={() => setConfirmResetScope('all')}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold text-white bg-[#B91C1C] hover:bg-[#991B1B] rounded-xl cursor-pointer"
                     >
                       <RotateCcw className="w-4 h-4" />
-                      <span>Restablecer BD</span>
+                      <span>Limpiar todo el sistema</span>
                     </button>
-                    <span className="text-[11px] text-[#6B7280]">
-                      No disponible: los datos están en el servidor compartido.
-                    </span>
-                  </span>
-                ) : confirmReset ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onResetDatabase();
-                      setConfirmReset(false);
-                      setDbMessage('Base de datos local restablecida a valores iniciales.');
-                    }}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold text-white bg-[#B91C1C] hover:bg-[#991B1B] rounded-xl cursor-pointer"
-                  >
-                    <RotateCcw className="w-4 h-4" />
-                    <span>Confirmar restablecimiento</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmReset(true)}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-[#B91C1C] bg-[#FEF2F2] hover:bg-[#FEE2E2] rounded-xl cursor-pointer"
-                  >
-                    <RotateCcw className="w-4 h-4" />
-                    <span>Restablecer BD</span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmResetScope('operations')}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-[#991B1B] bg-white border border-[#FCA5A5] hover:bg-[#FEE2E2] rounded-xl cursor-pointer"
+                    >
+                      <RotateCcw className="w-4 h-4" />
+                      <span>Solo limpiar ventas, caja y kardex</span>
+                    </button>
+                  </div>
                 )}
               </div>
 
