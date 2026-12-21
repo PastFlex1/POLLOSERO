@@ -615,7 +615,7 @@ export function PosTerminal({
                   className="flex items-center justify-between text-[11px] font-semibold text-[#15803D]"
                 >
                   <span className="truncate">
-                    Promo {ap.name} ({ap.badge})
+                    Promo: {ap.name.toLowerCase().replace(/\*/g, 'x').includes(ap.badge.toLowerCase()) ? ap.name : `${ap.name} (${ap.badge})`}
                   </span>
                   <span className="font-mono tabular-nums shrink-0">
                     -{formatCurrency(ap.discountAmount)}
@@ -715,7 +715,7 @@ export function PosTerminal({
                   className="flex items-center justify-between text-[11px] font-semibold text-[#15803D]"
                 >
                   <span className="truncate">
-                    Promo {ap.name} ({ap.badge})
+                    Promo: {ap.name.toLowerCase().replace(/\*/g, 'x').includes(ap.badge.toLowerCase()) ? ap.name : `${ap.name} (${ap.badge})`}
                   </span>
                   <span className="font-mono tabular-nums shrink-0">
                     -{formatCurrency(ap.discountAmount)}
@@ -1069,7 +1069,7 @@ export function PosTerminal({
                   className="flex items-center justify-between text-[11px] font-semibold text-[#15803D]"
                 >
                   <span className="truncate">
-                    Promo {ap.name} ({ap.badge})
+                    Promo: {ap.name.toLowerCase().replace(/\*/g, 'x').includes(ap.badge.toLowerCase()) ? ap.name : `${ap.name} (${ap.badge})`}
                   </span>
                   <span className="font-mono tabular-nums shrink-0">
                     -{formatCurrency(ap.discountAmount)}

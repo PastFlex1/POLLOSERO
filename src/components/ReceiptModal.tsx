@@ -287,26 +287,36 @@ export function ReceiptModal({
           </div>
 
           <div className="space-y-1">
-            <div className="flex justify-between text-[#57534E]">
-              <span>Subtotal sin IVA</span>
-              <span className="tabular-nums">
-                {formatCurrency(order.subtotalBeforeTax ?? order.subtotal)}
-              </span>
-            </div>
             {order.discountAmount > 0 && (
-              <div className="flex justify-between gap-2 text-[#15803D]">
-                <span className="truncate">
-                  {order.promotionName
-                    ? `Promo (${order.promotionName})`
-                    : `Descuento (${order.discountPercent}%)`}
-                </span>
-                <span className="tabular-nums shrink-0">-{formatCurrency(order.discountAmount)}</span>
-              </div>
+              <>
+                <div className="flex justify-between text-[#57534E]">
+                  <span>Subtotal</span>
+                  <span className="tabular-nums">{formatCurrency(order.subtotal)}</span>
+                </div>
+                <div className="flex justify-between gap-2 text-[#15803D]">
+                  <span className="truncate">
+                    {order.promotionName
+                      ? `Promo: ${order.promotionName}`
+                      : `Descuento (${order.discountPercent}%)`}
+                  </span>
+                  <span className="tabular-nums shrink-0">-{formatCurrency(order.discountAmount)}</span>
+                </div>
+              </>
             )}
-            <div className="flex justify-between text-[#57534E]">
-              <span>IVA ({order.taxRate ?? 15}%)</span>
-              <span className="tabular-nums">{formatCurrency(order.taxAmount ?? 0)}</span>
-            </div>
+            {(order.documentType ?? '01') === '01' && (
+              <>
+                <div className="flex justify-between text-[#57534E]">
+                  <span>Subtotal sin IVA</span>
+                  <span className="tabular-nums">
+                    {formatCurrency(order.subtotalBeforeTax ?? order.subtotal)}
+                  </span>
+                </div>
+                <div className="flex justify-between text-[#57534E]">
+                  <span>IVA ({order.taxRate ?? 15}%)</span>
+                  <span className="tabular-nums">{formatCurrency(order.taxAmount ?? 0)}</span>
+                </div>
+              </>
+            )}
             <div className="flex justify-between text-sm font-bold pt-1">
               <span>TOTAL</span>
               <span className="tabular-nums">{formatCurrency(order.total)}</span>

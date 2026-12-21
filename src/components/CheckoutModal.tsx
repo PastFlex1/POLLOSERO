@@ -127,6 +127,8 @@ export function CheckoutModal({
         paymentMethod === 'transferencia' ? paymentReference : paymentReference || undefined,
       cashReceived: parsedCash,
       discountPercent,
+      promoDiscount: promoResult.totalPromoDiscount,
+      expectedTotal: taxBreakdown.grandTotal,
     });
 
     if (!validation.valid) {

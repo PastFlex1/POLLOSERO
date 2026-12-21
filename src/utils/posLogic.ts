@@ -274,6 +274,8 @@ export interface CheckoutInput {
   paymentReference?: string;
   cashReceived: number;
   discountPercent: number;
+  promoDiscount?: number;
+  expectedTotal?: number;
 }
 
 export interface ValidationResult {
@@ -289,7 +291,15 @@ export function validateCheckout(input: CheckoutInput): ValidationResult {
   }
 
   // El stock (incluido el del pollo principal) no bloquea el cobro: se vende y queda en 0, como antes.
-  const totals = calculateCartTotals(input.items, input.discountPercent);
+  const totals = calculateCartTotals(
+    input.items,
+    input.discountPercent,
+    input.promoDiscount ?? 0
+  );
+  const amountDue =
+    input.expectedTotal !== undefined && Number.isFinite(input.expectedTotal)
+      ? Math.max(0, input.expectedTotal)
+      : totals.total;
 
   if (input.serviceType === 'mesa') {
     if (!input.tableNumber || input.tableNumber < 1) {
@@ -307,7 +317,7 @@ export function validateCheckout(input: CheckoutInput): ValidationResult {
   }
 
   if (input.paymentMethod === 'efectivo') {
-    const changeCheck = calculateChange(totals.total, input.cashReceived);
+    const changeCheck = calculateChange(amountDue, input.cashReceived);
     if (!changeCheck.isValid) {
       errors.push(
         `El efectivo recibido es insuficiente. Faltan ${formatCurrency(changeCheck.shortfall)}.`
@@ -1235,7 +1245,13 @@ export function calculateCartPromotions(
   );
   const promotionName =
     appliedPromotions.length > 0
-      ? appliedPromotions.map((p) => `${p.name} (${p.badge})`).join(', ')
+      ? appliedPromotions
+          .map((p) => {
+            const normName = p.name.toLowerCase().replace(/\*/g, 'x');
+            const normBadge = p.badge.toLowerCase().replace(/\*/g, 'x');
+            return normName.includes(normBadge) ? p.name : `${p.name} (${p.badge})`;
+          })
+          .join(', ')
       : undefined;
 
   return {

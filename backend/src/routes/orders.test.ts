@@ -682,7 +682,7 @@ test('createOrder aplica promoción 2x1 en precio y descuenta el stock normal po
   assert.equal(o.subtotal, 20);
   assert.equal(o.discountAmount, 10);
   assert.equal(o.total, 10);
-  assert.equal(o.promotionName, '2x1 Test (2x1)');
+  assert.equal(o.promotionName, '2x1 Test');
 
   const prods = getDoc(db, 'products').value as any[];
   assert.equal(prods.find((p) => p.id === 'p1').stock, 18);
