@@ -1,8 +1,17 @@
-import { Download, FileCode2, FileMinus2, ReceiptText, RefreshCw, Search, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { Order, OrderStatus, PaymentMethod, SystemConfig } from '../types/pos';
 import {
-  formatChickenCount,
+  Ban,
+  Check,
+  Download,
+  FileCode2,
+  FileMinus2,
+  ReceiptText,
+  RefreshCw,
+  Search,
+  X,
+} from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Order, PaymentMethod, SystemConfig } from '../types/pos';
+import {
   formatCurrency,
   formatPaymentLabel,
   formatServiceLabel,
@@ -22,20 +31,6 @@ interface SalesHistoryProps {
   onCreateCreditNote: (order: Order) => void;
   onSyncSriOrder: (orderId: string) => Promise<void>;
 }
-
-const STATUS_LABELS: Record<OrderStatus, string> = {
-  preparando: 'En preparación',
-  listo: 'Listo',
-  entregado: 'Entregado',
-  cancelado: 'Cancelado',
-};
-
-const STATUS_COLORS: Record<OrderStatus, string> = {
-  preparando: 'text-[#B45309]',
-  listo: 'text-[#15803D]',
-  entregado: 'text-[#18181B]',
-  cancelado: 'text-[#B91C1C]',
-};
 
 export function SalesHistory({
   orders,
@@ -87,6 +82,140 @@ export function SalesHistory({
     10,
     `${methodFilter}|${statusFilter}|${dateFilter}|${search}`
   );
+
+  const renderSriBadge = (order: Order) => (
+    <span
+      className={`font-bold ${
+        order.sriStatus === 'autorizada'
+          ? 'text-[#15803D]'
+          : order.sriStatus === 'devuelta'
+          ? 'text-[#B91C1C]'
+          : order.sriStatus === 'anulada'
+          ? 'text-[#B91C1C]'
+          : 'text-[#B45309]'
+      }`}
+    >
+      {order.sriStatus === 'autorizada'
+        ? 'SRI Autorizada'
+        : order.sriStatus === 'devuelta'
+        ? 'Devuelta SRI'
+        : order.sriStatus === 'anulada'
+        ? 'Anulada'
+        : 'Pendiente SRI'}
+    </span>
+  );
+
+  const renderOrderActions = (order: Order) => {
+    const isConfirming = confirmCancelId === order.id;
+    return (
+      <div className="inline-flex items-center justify-end gap-1.5">
+        <button
+          type="button"
+          onClick={() => onViewReceipt(order)}
+          title="Ver ticket / comanda"
+          aria-label={`Ver ticket #${order.folio}`}
+          className="inline-flex items-center justify-center p-2 text-[#18181B] bg-[#F1EFEA] hover:bg-[#E7E4DC] rounded-md transition-colors cursor-pointer"
+        >
+          <ReceiptText className="w-4 h-4" aria-hidden="true" />
+        </button>
+        {(order.documentType ?? '01') === '01' && (
+          <button
+            type="button"
+            onClick={() => downloadInvoiceRidePdf(order, config)}
+            title="Descargar RIDE en PDF"
+            aria-label={`Descargar RIDE PDF #${order.folio}`}
+            className="inline-flex items-center justify-center p-2 text-[#C2410C] bg-[#FFF7ED] hover:bg-[#FFEDD5] rounded-md transition-colors cursor-pointer"
+          >
+            <Download className="w-4 h-4" aria-hidden="true" />
+          </button>
+        )}
+        {orderHasXml(order) && (
+          <button
+            type="button"
+            onClick={() => void downloadOrderXml(order)}
+            title="Descargar XML firmado/autorizado SRI"
+            aria-label={`Descargar XML #${order.folio}`}
+            className="inline-flex items-center justify-center p-2 text-[#18181B] bg-[#F1EFEA] hover:bg-[#E7E4DC] rounded-md transition-colors cursor-pointer"
+          >
+            <FileCode2 className="w-4 h-4" aria-hidden="true" />
+          </button>
+        )}
+        {(order.documentType ?? '01') === '01' &&
+          order.sriStatus === 'pendiente' && (
+            <button
+              type="button"
+              disabled={syncingOrderId === order.id}
+              onClick={async () => {
+                setSyncingOrderId(order.id);
+                try {
+                  await onSyncSriOrder(order.id);
+                } finally {
+                  setSyncingOrderId(null);
+                }
+              }}
+              title="Enviar / consultar autorización SRI"
+              aria-label={`Consultar SRI #${order.folio}`}
+              className="inline-flex items-center justify-center p-2 text-[#B45309] bg-[#FEF3C7] hover:bg-[#FDE68A] rounded-md transition-colors cursor-pointer"
+            >
+              <RefreshCw
+                className={`w-4 h-4 ${
+                  syncingOrderId === order.id ? 'animate-spin' : ''
+                }`}
+                aria-hidden="true"
+              />
+            </button>
+          )}
+        {(order.documentType ?? '01') === '01' &&
+          order.status !== 'cancelado' && (
+            <button
+              type="button"
+              onClick={() => onCreateCreditNote(order)}
+              title="Emitir Nota de Crédito SRI (04)"
+              aria-label={`Emitir Nota de Crédito #${order.folio}`}
+              className="inline-flex items-center justify-center p-2 text-[#C2410C] bg-[#FFF7ED] hover:bg-[#FFEDD5] rounded-md transition-colors cursor-pointer"
+            >
+              <FileMinus2 className="w-4 h-4" aria-hidden="true" />
+            </button>
+          )}
+        {order.status !== 'cancelado' &&
+          (isConfirming ? (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  onCancelOrder(order.id);
+                  setConfirmCancelId(null);
+                }}
+                title="Confirmar anulación"
+                aria-label={`Confirmar anulación #${order.folio}`}
+                className="inline-flex items-center justify-center p-2 text-white bg-[#B91C1C] hover:bg-[#991B1B] rounded-md transition-colors cursor-pointer"
+              >
+                <Check className="w-4 h-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmCancelId(null)}
+                title="Cancelar anulación"
+                aria-label="Cancelar anulación"
+                className="inline-flex items-center justify-center p-2 text-[#57534E] bg-[#F1EFEA] hover:bg-[#E7E4DC] rounded-md transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmCancelId(order.id)}
+              title="Anular comprobante"
+              aria-label={`Anular venta #${order.folio}`}
+              className="inline-flex items-center justify-center p-2 text-[#B91C1C] bg-[#FEF2F2] hover:bg-[#FEE2E2] rounded-md transition-colors cursor-pointer"
+            >
+              <Ban className="w-4 h-4" aria-hidden="true" />
+            </button>
+          ))}
+      </div>
+    );
+  };
 
   const handleExportCsv = () => {
     const csv = ordersToCsv(filteredOrders);
@@ -280,118 +409,9 @@ export function SalesHistory({
                     </div>
 
                     <div className="flex items-center justify-between gap-2 pt-1">
-                      <div className="flex items-center gap-2 text-[11px]">
-                        <span
-                          className={`font-bold ${
-                            order.sriStatus === 'autorizada'
-                              ? 'text-[#15803D]'
-                              : order.sriStatus === 'devuelta'
-                              ? 'text-[#B91C1C]'
-                              : 'text-[#6B7280]'
-                          }`}
-                        >
-                          {order.sriStatus === 'autorizada'
-                            ? 'SRI Autorizada'
-                            : order.sriStatus === 'devuelta'
-                            ? 'Devuelta SRI'
-                            : order.sriStatus === 'anulada'
-                            ? 'Anulada'
-                            : 'Pendiente SRI'}
-                        </span>
-                        <span aria-hidden="true" className="text-[#D6D3CD]">·</span>
-                        <span className={`font-medium ${STATUS_COLORS[order.status]}`}>
-                          {STATUS_LABELS[order.status]}
-                        </span>
-                      </div>
+                      <div className="text-[11px]">{renderSriBadge(order)}</div>
 
-                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => onViewReceipt(order)}
-                          aria-label={`Ver ticket #${order.folio}`}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#18181B] bg-[#F1EFEA] hover:bg-[#E7E4DC] rounded-md transition-colors cursor-pointer"
-                        >
-                          <ReceiptText className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Ticket</span>
-                        </button>
-                        {(order.documentType ?? '01') === '01' && (
-                          <button
-                            type="button"
-                            onClick={() => downloadInvoiceRidePdf(order, config)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#C2410C] bg-[#FFF7ED] hover:bg-[#FFEDD5] rounded-md transition-colors cursor-pointer"
-                          >
-                            <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>RIDE</span>
-                          </button>
-                        )}
-                        {orderHasXml(order) && (
-                          <button
-                            type="button"
-                            onClick={() => void downloadOrderXml(order)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#18181B] bg-[#F1EFEA] hover:bg-[#E7E4DC] rounded-md transition-colors cursor-pointer"
-                          >
-                            <FileCode2 className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>XML</span>
-                          </button>
-                        )}
-                        {(order.documentType ?? '01') === '01' &&
-                          order.sriStatus === 'pendiente' && (
-                            <button
-                              type="button"
-                              disabled={syncingOrderId === order.id}
-                              onClick={async () => {
-                                setSyncingOrderId(order.id);
-                                try {
-                                  await onSyncSriOrder(order.id);
-                                } finally {
-                                  setSyncingOrderId(null);
-                                }
-                              }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#B45309] bg-[#FEF3C7] hover:bg-[#FDE68A] rounded-md transition-colors cursor-pointer"
-                            >
-                              <RefreshCw
-                                className={`w-3.5 h-3.5 ${
-                                  syncingOrderId === order.id ? 'animate-spin' : ''
-                                }`}
-                                aria-hidden="true"
-                              />
-                              <span>SRI</span>
-                            </button>
-                          )}
-                        {(order.documentType ?? '01') === '01' &&
-                          order.status !== 'cancelado' && (
-                            <button
-                              type="button"
-                              onClick={() => onCreateCreditNote(order)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#C2410C] bg-[#FFF7ED] hover:bg-[#FFEDD5] rounded-md transition-colors cursor-pointer"
-                            >
-                              <FileMinus2 className="w-3.5 h-3.5" aria-hidden="true" />
-                              <span>NC</span>
-                            </button>
-                          )}
-                        {order.status !== 'cancelado' &&
-                          (isConfirming ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onCancelOrder(order.id);
-                                setConfirmCancelId(null);
-                              }}
-                              className="px-2.5 py-1.5 text-xs font-semibold text-white bg-[#B91C1C] hover:bg-[#991B1B] rounded-md transition-colors cursor-pointer"
-                            >
-                              Confirmar
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => setConfirmCancelId(order.id)}
-                              aria-label={`Anular venta #${order.folio}`}
-                              className="px-2.5 py-1.5 text-xs font-semibold text-[#B91C1C] bg-[#FEF2F2] hover:bg-[#FEE2E2] rounded-md transition-colors cursor-pointer"
-                            >
-                              Anular
-                            </button>
-                          ))}
-                      </div>
+                      <div className="shrink-0">{renderOrderActions(order)}</div>
                     </div>
                   </div>
                 );
@@ -406,9 +426,8 @@ export function SalesHistory({
                     <th className="py-3 px-5">Factura SRI</th>
                     <th className="py-3 px-4">Hora</th>
                     <th className="py-3 px-4">Servicio y cliente</th>
-                    <th className="py-3 px-4">Resumen</th>
                     <th className="py-3 px-4">Método</th>
-                    <th className="py-3 px-4">SRI / Estado</th>
+                    <th className="py-3 px-4">Estado SRI</th>
                     <th className="py-3 px-4 text-right">Total</th>
                     <th className="py-3 px-5 text-right">Acciones</th>
                   </tr>
@@ -419,8 +438,6 @@ export function SalesHistory({
                       hour: '2-digit',
                       minute: '2-digit',
                     }).format(new Date(order.createdAt));
-
-                    const isConfirming = confirmCancelId === order.id;
 
                     return (
                       <tr
@@ -449,18 +466,6 @@ export function SalesHistory({
                               : 'Consumidor Final'}
                           </p>
                         </td>
-                        <td className="py-3 px-4 max-w-xs">
-                          <p className="text-xs text-[#18181B] truncate">
-                            {order.items
-                              .map((i) => `${i.quantity}× ${i.name}${i.variant ? ` (${i.variant})` : ''}`)
-                              .join(', ')}
-                          </p>
-                          {order.totalChickenUnits > 0 && (
-                            <p className="text-xs text-[#78716C] tabular-nums">
-                              {formatChickenCount(order.totalChickenUnits)}
-                            </p>
-                          )}
-                        </td>
                         <td className="py-3 px-4 text-xs font-medium text-[#57534E] whitespace-nowrap">
                           <span className="block">{formatPaymentLabel(order.paymentMethod)}</span>
                           {(order.paymentBank || order.paymentReference) && (
@@ -472,121 +477,13 @@ export function SalesHistory({
                           )}
                         </td>
                         <td className="py-3 px-4 text-xs whitespace-nowrap">
-                          <span
-                            className={`block font-bold ${
-                              order.sriStatus === 'autorizada'
-                                ? 'text-[#15803D]'
-                                : order.sriStatus === 'devuelta'
-                                ? 'text-[#B91C1C]'
-                                : 'text-[#6B7280]'
-                            }`}
-                          >
-                            {order.sriStatus === 'autorizada'
-                              ? 'SRI Autorizada'
-                              : order.sriStatus === 'devuelta'
-                              ? 'Devuelta SRI'
-                              : order.sriStatus === 'anulada'
-                              ? 'Anulada'
-                              : 'Pendiente SRI'}
-                          </span>
-                          <span className={`text-[11px] font-medium ${STATUS_COLORS[order.status]}`}>
-                            {STATUS_LABELS[order.status]}
-                          </span>
+                          {renderSriBadge(order)}
                         </td>
                         <td className="py-3 px-4 text-right font-mono tabular-nums font-semibold text-[#18181B] whitespace-nowrap">
                           {formatCurrency(order.total)}
                         </td>
-                        <td className="py-3 px-5 text-right whitespace-nowrap space-x-1.5">
-                          <button
-                            type="button"
-                            onClick={() => onViewReceipt(order)}
-                            aria-label={`Ver ticket #${order.folio}`}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#18181B] bg-[#F1EFEA] hover:bg-[#E7E4DC] rounded-md transition-colors cursor-pointer"
-                          >
-                            <ReceiptText className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>Ticket</span>
-                          </button>
-                          {(order.documentType ?? '01') === '01' && (
-                            <button
-                              type="button"
-                              onClick={() => downloadInvoiceRidePdf(order, config)}
-                              title="Descargar RIDE en PDF"
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#C2410C] bg-[#FFF7ED] hover:bg-[#FFEDD5] rounded-md transition-colors cursor-pointer"
-                            >
-                              <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                              <span>RIDE</span>
-                            </button>
-                          )}
-                          {orderHasXml(order) && (
-                            <button
-                              type="button"
-                              onClick={() => void downloadOrderXml(order)}
-                              title="Descargar XML firmado/autorizado SRI"
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#18181B] bg-[#F1EFEA] hover:bg-[#E7E4DC] rounded-md transition-colors cursor-pointer"
-                            >
-                              <FileCode2 className="w-3.5 h-3.5" aria-hidden="true" />
-                              <span>XML</span>
-                            </button>
-                          )}
-                          {(order.documentType ?? '01') === '01' &&
-                            order.sriStatus === 'pendiente' && (
-                              <button
-                                type="button"
-                                disabled={syncingOrderId === order.id}
-                                onClick={async () => {
-                                  setSyncingOrderId(order.id);
-                                  try {
-                                    await onSyncSriOrder(order.id);
-                                  } finally {
-                                    setSyncingOrderId(null);
-                                  }
-                                }}
-                                title="Enviar / consultar autorización SRI"
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#B45309] bg-[#FEF3C7] hover:bg-[#FDE68A] rounded-md transition-colors cursor-pointer"
-                              >
-                                <RefreshCw
-                                  className={`w-3.5 h-3.5 ${
-                                    syncingOrderId === order.id ? 'animate-spin' : ''
-                                  }`}
-                                  aria-hidden="true"
-                                />
-                                <span>SRI</span>
-                              </button>
-                            )}
-                          {(order.documentType ?? '01') === '01' &&
-                            order.status !== 'cancelado' && (
-                              <button
-                                type="button"
-                                onClick={() => onCreateCreditNote(order)}
-                                title="Emitir Nota de Crédito SRI (04)"
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#C2410C] bg-[#FFF7ED] hover:bg-[#FFEDD5] rounded-md transition-colors cursor-pointer"
-                              >
-                                <FileMinus2 className="w-3.5 h-3.5" aria-hidden="true" />
-                                <span>NC</span>
-                              </button>
-                            )}
-                          {order.status !== 'cancelado' &&
-                            (isConfirming ? (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  onCancelOrder(order.id);
-                                  setConfirmCancelId(null);
-                                }}
-                                className="px-2.5 py-1.5 text-xs font-semibold text-white bg-[#B91C1C] hover:bg-[#991B1B] rounded-md transition-colors cursor-pointer"
-                              >
-                                Confirmar anulación
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => setConfirmCancelId(order.id)}
-                                aria-label={`Anular venta #${order.folio}`}
-                                className="px-2.5 py-1.5 text-xs font-semibold text-[#B91C1C] bg-[#FEF2F2] hover:bg-[#FEE2E2] rounded-md transition-colors cursor-pointer"
-                              >
-                                Anular
-                              </button>
-                            ))}
+                        <td className="py-3 px-5 text-right whitespace-nowrap">
+                          {renderOrderActions(order)}
                         </td>
                       </tr>
                     );

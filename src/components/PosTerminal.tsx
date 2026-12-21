@@ -52,7 +52,6 @@ interface PosTerminalProps {
   taxRate?: number;
   pricesIncludeTax?: boolean;
   heldTicketsCount: number;
-  pendingKitchenCount: number;
   onAddProduct: (product: Product, variant?: string) => void;
   onUpdateVariant?: (cartItemId: string, variant: string) => void;
   onUpdateQuantity: (cartItemId: string, delta: number) => void;
@@ -70,7 +69,6 @@ interface PosTerminalProps {
   onDocumentTypeChange?: (docType: '01' | '02') => void;
   onOpenCheckout: () => void;
   onOpenHeldTickets: () => void;
-  onOpenKitchenOrders: () => void;
   onScanNotFound: (code: string) => void;
 }
 

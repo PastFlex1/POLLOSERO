@@ -478,7 +478,6 @@ export type ActiveTab =
   | 'dashboard'
   // 1. Ventas
   | 'caja'
-  | 'comandas'
   | 'historial'
   | 'notas_credito'
   | 'devueltas_sri'

@@ -11,7 +11,6 @@ import {
   KardexView,
   PromocionesView,
 } from './components/InventoryModules';
-import { KitchenBoard } from './components/KitchenBoard';
 import { LoginScreen } from './components/LoginScreen';
 import { MenuManager } from './components/MenuManager';
 import { OpenTicketsModal } from './components/OpenTicketsModal';
@@ -1103,10 +1102,6 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
     if (toast) showToast(toast);
   };
 
-  const pendingKitchenCount = posState.orders.filter(
-    (o) => o.status === 'preparando' || o.status === 'listo'
-  ).length;
-
   const sriReturnedCount = posState.orders.filter(
     (o) => o.sriStatus === 'devuelta'
   ).length;
@@ -1140,7 +1135,6 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
       <TopBar
         activeTab={activeTab}
         onTabChange={setActiveTab}
-        pendingKitchenCount={pendingKitchenCount}
         sriReturnedCount={sriReturnedCount}
         ovenAvailable={posState.ovenAvailable}
         registerOpen={posState.registerOpen}
@@ -1195,7 +1189,6 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
             taxRate={activeTaxRate}
             pricesIncludeTax={pricesIncludeTax}
             heldTicketsCount={posState.heldTickets.length}
-            pendingKitchenCount={pendingKitchenCount}
             onAddProduct={handleAddProductToCart}
             onUpdateVariant={handleUpdateCartVariant}
             onUpdateQuantity={handleUpdateCartQuantity}
@@ -1213,21 +1206,9 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
             onDocumentTypeChange={setDocumentType}
             onOpenCheckout={() => setCheckoutOpen(true)}
             onOpenHeldTickets={() => setOpenTicketsModalOpen(true)}
-            onOpenKitchenOrders={() => setActiveTab('comandas')}
             onScanNotFound={(code) =>
               showToast(`Código "${code}" no encontrado en el menú.`)
             }
-          />
-        )}
-
-        {activeTab === 'comandas' && (
-          <KitchenBoard
-            orders={posState.orders}
-            onUpdateStatus={handleUpdateOrderStatus}
-            onViewReceipt={(o) => {
-              setReceiptInitialStep('comanda');
-              setReceiptOrder(o);
-            }}
           />
         )}
 

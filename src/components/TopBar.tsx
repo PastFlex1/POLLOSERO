@@ -3,7 +3,6 @@ import {
   Boxes,
   Building2,
   Calculator,
-  ChefHat,
   ClipboardList,
   CreditCard,
   Database,
@@ -35,7 +34,6 @@ import { formatChickenCount } from '../utils/posLogic';
 interface TopBarProps {
   activeTab: ActiveTab;
   onTabChange: (tab: ActiveTab) => void;
-  pendingKitchenCount: number;
   sriReturnedCount: number;
   ovenAvailable: number;
   registerOpen: boolean;
@@ -62,7 +60,6 @@ interface NavGroup {
 export function TopBar({
   activeTab,
   onTabChange,
-  pendingKitchenCount,
   sriReturnedCount,
   ovenAvailable,
   registerOpen,
@@ -101,13 +98,6 @@ export function TopBar({
       heading: '1. VENTAS',
       items: [
         { id: 'caja', label: 'POS Táctil (Por Comandos)', icon: Store },
-        {
-          id: 'comandas',
-          label: 'Comandas de Cocina',
-          icon: ChefHat,
-          badge: pendingKitchenCount,
-          badgeTone: 'orange',
-        },
         { id: 'historial', label: 'Historial de Facturas', icon: ReceiptText },
         { id: 'notas_credito', label: 'Notas de Crédito', icon: FileMinus2 },
         {
