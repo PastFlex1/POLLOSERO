@@ -3,7 +3,6 @@ import {
   ArrowRight,
   Boxes,
   DollarSign,
-  Flame,
   ReceiptText,
   ShoppingBag,
   Store,
@@ -23,6 +22,9 @@ interface DashboardViewProps {
 export function DashboardView({ state, onNavigate }: DashboardViewProps) {
   const shift = calculateShiftSummary(state.orders, state.openingFloat);
   const sriReturned = state.orders.filter((o) => o.sriStatus === 'devuelta');
+  const sriPending = state.orders.filter(
+    (o) => (o.documentType ?? '01') === '01' && o.sriStatus === 'pendiente' && o.status !== 'cancelado'
+  );
   const lowStockProducts = state.products.filter((p) => p.stock <= p.minStock);
   const activePurchasesTotal = state.purchases
     .filter((p) => p.status === 'registrada')
@@ -92,31 +94,33 @@ export function DashboardView({ state, onNavigate }: DashboardViewProps) {
 
         <div className="bg-white border border-[#E5E7EB] rounded-2xl p-5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-[#6B7280]">Horno / Rotisserie</span>
+            <span className="text-xs font-semibold text-[#6B7280]">Alertas de inventario</span>
             <div className="w-8 h-8 rounded-lg bg-[#FEF3C7] text-[#B45309] flex items-center justify-center">
-              <Flame className="w-4 h-4" aria-hidden="true" />
+              <Boxes className="w-4 h-4" aria-hidden="true" />
             </div>
           </div>
           <p className="font-mono tabular-nums text-2xl font-bold text-[#18181B] mt-2">
-            {formatChickenCount(state.ovenAvailable)}
+            {lowStockProducts.length}
           </p>
           <p className="text-xs text-[#6B7280] mt-1 tabular-nums">
-            {state.ovenCookedToday} pollos asados en el turno
+            {lowStockProducts.length === 1
+              ? '1 producto con stock bajo'
+              : `${lowStockProducts.length} productos con stock bajo`}
           </p>
         </div>
 
         <div className="bg-white border border-[#E5E7EB] rounded-2xl p-5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-[#6B7280]">Alertas SRI e inventario</span>
+            <span className="text-xs font-semibold text-[#6B7280]">Alertas SRI</span>
             <div className="w-8 h-8 rounded-lg bg-[#FEF2F2] text-[#B91C1C] flex items-center justify-center">
               <AlertTriangle className="w-4 h-4" aria-hidden="true" />
             </div>
           </div>
           <p className="font-mono tabular-nums text-2xl font-bold text-[#18181B] mt-2">
-            {sriReturned.length + lowStockProducts.length}
+            {sriReturned.length}
           </p>
           <p className="text-xs text-[#6B7280] mt-1 tabular-nums">
-            {sriReturned.length} devueltas SRI · {lowStockProducts.length} stock bajo
+            {sriReturned.length} devueltas SRI · {sriPending.length} pendientes
           </p>
         </div>
       </div>
