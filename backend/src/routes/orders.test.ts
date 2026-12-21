@@ -689,3 +689,26 @@ test('createOrder aplica promoción 2x1 en precio y descuenta el stock normal po
   const kdx = db.prepare('SELECT quantity FROM kardex WHERE product_id = ?').get('p1') as { quantity: number };
   assert.equal(kdx.quantity, 2);
 });
+
+
+test('combo: la venta descuenta cada componente y la anulación los devuelve', async () => {
+  const { patchOrder } = await import('../db/orders.ts');
+  const products = [
+    ...PORTION_PRODUCTS(),
+    product('combo', { name: 'Combo Familiar', price: 20, stock: 50, comboItems: [
+      { productId: 'medio', quantity: 1 },
+      { productId: 'papas', quantity: 2 },
+    ] }),
+  ];
+  const db = memDb({ products });
+  const o = createOrder(db, baseInput({ items: [{ productId: 'combo', quantity: 2 }] }), ADMIN);
+  const stock = (id: string) => (getDoc(db, 'products').value as any[]).find((p) => p.id === id).stock;
+  assert.equal(o.subtotal, 40);
+  assert.equal(stock('pollo'), 2);
+  assert.equal(stock('papas'), 6);
+  assert.equal(stock('combo'), 50);
+  assert.deepEqual(o.stockMovements, [{ productId: 'pollo', quantity: 1 }, { productId: 'papas', quantity: 4 }]);
+  patchOrder(db, o.id, { status: 'cancelado' }, true);
+  assert.equal(stock('pollo'), 3);
+  assert.equal(stock('papas'), 10);
+});

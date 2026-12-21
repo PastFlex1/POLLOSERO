@@ -2,6 +2,7 @@ import { Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
   CategoryId,
+  ComboItem,
   CategoryItem,
   Product,
   STANDARD_CHICKEN_VARIANTS,
@@ -11,10 +12,13 @@ import {
   formatChickenCount,
   formatPolloStock,
   getPortionParent,
+  isCombo,
+  describeCombo,
   formatCurrency,
   validateNewProduct,
 } from '../utils/posLogic';
 import { PortionFields } from './ChickenUnitsField';
+import { ComboItemsField, validateComboItems } from './ComboItemsField';
 import { CustomSelect } from './ui/CustomSelect';
 import { TablePagination, usePagination } from './ui/TablePagination';
 
@@ -195,6 +199,8 @@ export function MenuManager({
   const [formMinStock, setFormMinStock] = useState('6');
   const [formChickenUnits, setFormChickenUnits] = useState('0');
   const [formPortionOfId, setFormPortionOfId] = useState('');
+  const [formIsCombo, setFormIsCombo] = useState(false);
+  const [formComboItems, setFormComboItems] = useState<ComboItem[]>([]);
   const [formAvailable, setFormAvailable] = useState(true);
   const [formVariants, setFormVariants] = useState<string[]>([]);
   const [formErrors, setFormErrors] = useState<string[]>([]);
@@ -291,6 +297,8 @@ export function MenuManager({
     setFormMinStock('6');
     setFormChickenUnits('0');
     setFormPortionOfId('');
+    setFormIsCombo(false);
+    setFormComboItems([]);
     setFormAvailable(true);
     setFormVariants([]);
     setFormErrors([]);
@@ -308,6 +316,8 @@ export function MenuManager({
     setFormMinStock(String(product.minStock));
     setFormChickenUnits(String(product.chickenUnits));
     setFormPortionOfId(product.portionOfId ?? '');
+    setFormIsCombo(isCombo(product));
+    setFormComboItems(product.comboItems ? product.comboItems.map((it) => ({ ...it })) : []);
     setFormAvailable(product.available);
     setFormVariants(product.variants ? [...product.variants] : []);
     setFormErrors([]);
@@ -337,7 +347,12 @@ export function MenuManager({
     if (!Number.isFinite(parsedMinStock) || parsedMinStock < 0) {
       extraErrors.push('El stock mínimo debe ser 0 o mayor.');
     }
-    if (formPortionOfId && !(parsedUnits > 0)) {
+    if (formIsCombo) {
+      extraErrors.push(...validateComboItems(formComboItems));
+      if (editingProduct && products.some((p) => p.comboItems?.some((it) => it.productId === editingProduct.id))) {
+        extraErrors.push('Este producto forma parte de otro combo: no puede ser un combo a la vez.');
+      }
+    } else if (formPortionOfId && !(parsedUnits > 0)) {
       extraErrors.push('Elige cuánto del producto principal consume esta porción.');
     }
 
@@ -364,7 +379,8 @@ export function MenuManager({
       stock: cleanStock,
       minStock: cleanMinStock,
       chickenUnits: parsedUnits,
-      portionOfId: formPortionOfId || undefined,
+      portionOfId: !formIsCombo && formPortionOfId ? formPortionOfId : undefined,
+      comboItems: formIsCombo ? formComboItems : undefined,
       available: formAvailable,
       supportsCutNotes: formCategory === 'pollos' || formCategory === 'combos',
       variants: formVariants.length > 0 ? formVariants : undefined,
@@ -437,7 +453,7 @@ export function MenuManager({
               product.category;
             const portionParent = getPortionParent(product, products);
             const isMainProduct = products.some((p) => getPortionParent(p, products)?.id === product.id);
-            const lowStock = !portionParent && product.stock <= product.minStock;
+            const lowStock = !portionParent && !isCombo(product) && product.stock <= product.minStock;
             const isConfirmingDelete = confirmDeleteId === product.id;
             return (
               <div key={product.id} className="p-4 space-y-2.5">
@@ -475,14 +491,14 @@ export function MenuManager({
                     <span className="font-mono tabular-nums">
                       Stock:{' '}
                       <strong className={lowStock ? 'text-[#B91C1C]' : 'text-[#18181B]'}>
-                        {portionParent
+                        {portionParent || isCombo(product)
                           ? availableUnits(product, products)
                           : isMainProduct
                           ? formatPolloStock(product.stock)
                           : product.stock}
                       </strong>
                       <span className="text-[#9CA3AF]">
-                        {portionParent ? ` (de ${portionParent.name})` : `/${product.minStock}`}
+                        {portionParent ? ` (de ${portionParent.name})` : isCombo(product) ? ' combos' : `/${product.minStock}`}
                       </span>
                     </span>
                     <span
@@ -547,7 +563,7 @@ export function MenuManager({
                 <th className="py-3 px-5">Producto</th>
                 <th className="py-3 px-4">Categoría</th>
                 <th className="py-3 px-4 text-right">Stock</th>
-                <th className="py-3 px-4">Porción de</th>
+                <th className="py-3 px-4">Porción / combo</th>
                 <th className="py-3 px-4 text-right">Precio</th>
                 <th className="py-3 px-4">Estado</th>
                 <th className="py-3 px-5 text-right">Acciones</th>
@@ -560,7 +576,7 @@ export function MenuManager({
                   product.category;
                 const portionParent = getPortionParent(product, products);
                 const isMainProduct = products.some((p) => getPortionParent(p, products)?.id === product.id);
-                const lowStock = !portionParent && product.stock <= product.minStock;
+                const lowStock = !portionParent && !isCombo(product) && product.stock <= product.minStock;
                 const isConfirmingDelete = confirmDeleteId === product.id;
                 return (
                   <tr
@@ -597,19 +613,21 @@ export function MenuManager({
                     </td>
                     <td className="py-3 px-4 text-right font-mono tabular-nums text-xs">
                       <span className={lowStock ? 'font-bold text-[#B91C1C]' : 'font-semibold text-[#18181B]'}>
-                        {portionParent
+                        {portionParent || isCombo(product)
                           ? availableUnits(product, products)
                           : isMainProduct
                           ? formatPolloStock(product.stock)
                           : product.stock}
                       </span>
                       <span className="text-[#9CA3AF]">
-                        {portionParent ? ' disp.' : ` / ${product.minStock}`}
+                        {portionParent || isCombo(product) ? ' disp.' : ` / ${product.minStock}`}
                       </span>
                     </td>
                     <td className="py-3 px-4 text-xs font-mono tabular-nums text-[#57534E]">
                       {portionParent
                         ? `${formatChickenCount(product.chickenUnits).replace(/ pollos?$/, '')} de ${portionParent.name}`
+                        : isCombo(product)
+                        ? `Combo: ${describeCombo(product, products)}`
                         : '—'}
                     </td>
                     <td className="py-3 px-4 text-right font-mono tabular-nums font-semibold text-[#18181B]">
@@ -811,7 +829,7 @@ export function MenuManager({
                     type="number"
                     step="any"
                     min="0"
-                    disabled={!!formPortionOfId}
+                    disabled={!!formPortionOfId || formIsCombo}
                     title={formPortionOfId ? 'Esta porción descuenta del stock de su producto principal' : undefined}
                     value={formStock}
                     onChange={(e) => setFormStock(e.target.value)}
@@ -828,7 +846,7 @@ export function MenuManager({
                     type="number"
                     step="any"
                     min="0"
-                    disabled={!!formPortionOfId}
+                    disabled={!!formPortionOfId || formIsCombo}
                     value={formMinStock}
                     onChange={(e) => setFormMinStock(e.target.value)}
                     className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] focus:outline-none focus:border-[#C2410C]"
@@ -836,16 +854,27 @@ export function MenuManager({
                 </div>
               </div>
 
+              <ComboItemsField
+                idPrefix="modal-prod"
+                products={products}
+                selfId={editingProduct?.id}
+                enabled={formIsCombo}
+                onEnabledChange={setFormIsCombo}
+                items={formComboItems}
+                onItemsChange={setFormComboItems}
+              />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <PortionFields
-                  idPrefix="modal-prod"
-                  products={products}
-                  selfId={editingProduct?.id}
-                  portionOfId={formPortionOfId}
-                  onPortionOfIdChange={setFormPortionOfId}
-                  units={formChickenUnits}
-                  onUnitsChange={setFormChickenUnits}
-                />
+                {!formIsCombo && (
+                  <PortionFields
+                    idPrefix="modal-prod"
+                    products={products}
+                    selfId={editingProduct?.id}
+                    portionOfId={formPortionOfId}
+                    onPortionOfIdChange={setFormPortionOfId}
+                    units={formChickenUnits}
+                    onUnitsChange={setFormChickenUnits}
+                  />
+                )}
 
                 <div>
                   <label htmlFor="modal-prod-status" className="block text-xs font-semibold text-[#57534E] mb-1">

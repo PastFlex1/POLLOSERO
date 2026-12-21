@@ -40,6 +40,11 @@ export interface Product {
   chickenUnits: number;
   /** Producto principal (ej. Pollo Entero) del que esta porción descuenta su stock. */
   portionOfId?: string;
+  /**
+   * Contenido del combo: al venderlo se descuenta cada componente (no tiene stock propio).
+   * Un componente no puede ser otro combo; si es una porción, descuenta de su principal.
+   */
+  comboItems?: ComboItem[];
   available: boolean;
   imageUrl?: string;
   visualVariant?: VisualVariant;
@@ -58,6 +63,11 @@ export interface CartItem {
   note: string;
   variant?: string;
   supportsCutNotes?: boolean;
+}
+
+export interface ComboItem {
+  productId: string;
+  quantity: number;
 }
 
 export interface StockMovement {

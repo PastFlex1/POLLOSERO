@@ -29,6 +29,7 @@ import {
   formatChickenCount,
   formatPolloStock,
   getPortionParent,
+  isCombo,
   getProductPromotionDisplay,
   getProductPromotionPrice,
   formatCurrency,
@@ -544,7 +545,7 @@ export function PosTerminal({
                         <span className="text-[9px] sm:text-[10px] font-semibold text-[#FDBA74] truncate">
                           {product.variants.length} var.
                         </span>
-                      ) : getPortionParent(product, products) ? (
+                      ) : getPortionParent(product, products) || isCombo(product) ? (
                         <span className="text-[9px] sm:text-[10px] font-medium text-white/80 tabular-nums">
                           quedan {availableUnits(product, products)}
                         </span>
@@ -624,6 +625,37 @@ export function PosTerminal({
             </div>
           )}
 
+          {promoResult.promoHints.length > 0 && (
+            <div className="rounded-lg bg-[#FFFBEB] border border-[#FDE68A] px-2.5 py-1.5 space-y-1">
+              {promoResult.promoHints.map((hint) => {
+                const targetItem = cart.find(
+                  (ci) =>
+                    ci.productId === hint.sampleProductId &&
+                    (ci.variant || '') === (hint.sampleVariant || '')
+                );
+                return (
+                  <div
+                    key={hint.promotionId}
+                    className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#92400E]"
+                  >
+                    <span className="truncate">
+                      Falta {hint.missingCount} para {hint.name} ({hint.badge})
+                    </span>
+                    {targetItem && (
+                      <button
+                        type="button"
+                        onClick={() => onUpdateQuantity(targetItem.cartItemId, hint.missingCount)}
+                        className="px-2 py-0.5 rounded bg-[#F59E0B] hover:bg-[#D97706] text-white font-bold text-[10px] shrink-0 cursor-pointer"
+                      >
+                        +{hint.missingCount}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
           {cart.length > 0 && (
               <button
                 type="button"
@@ -690,6 +722,37 @@ export function PosTerminal({
                   </span>
                 </div>
               ))}
+            </div>
+          )}
+
+          {promoResult.promoHints.length > 0 && (
+            <div className="rounded-lg bg-[#FFFBEB] border border-[#FDE68A] px-2.5 py-1.5 space-y-1">
+              {promoResult.promoHints.map((hint) => {
+                const targetItem = cart.find(
+                  (ci) =>
+                    ci.productId === hint.sampleProductId &&
+                    (ci.variant || '') === (hint.sampleVariant || '')
+                );
+                return (
+                  <div
+                    key={hint.promotionId}
+                    className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#92400E]"
+                  >
+                    <span className="truncate">
+                      Falta {hint.missingCount} para {hint.name} ({hint.badge})
+                    </span>
+                    {targetItem && (
+                      <button
+                        type="button"
+                        onClick={() => onUpdateQuantity(targetItem.cartItemId, hint.missingCount)}
+                        className="px-2 py-0.5 rounded bg-[#F59E0B] hover:bg-[#D97706] text-white font-bold text-[10px] shrink-0 cursor-pointer"
+                      >
+                        +{hint.missingCount}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
 
@@ -1013,6 +1076,37 @@ export function PosTerminal({
                   </span>
                 </div>
               ))}
+            </div>
+          )}
+
+          {promoResult.promoHints.length > 0 && (
+            <div className="rounded-lg bg-[#FFFBEB] border border-[#FDE68A] px-2.5 py-1.5 space-y-1">
+              {promoResult.promoHints.map((hint) => {
+                const targetItem = cart.find(
+                  (ci) =>
+                    ci.productId === hint.sampleProductId &&
+                    (ci.variant || '') === (hint.sampleVariant || '')
+                );
+                return (
+                  <div
+                    key={hint.promotionId}
+                    className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#92400E]"
+                  >
+                    <span className="truncate">
+                      Falta {hint.missingCount} para {hint.name} ({hint.badge})
+                    </span>
+                    {targetItem && (
+                      <button
+                        type="button"
+                        onClick={() => onUpdateQuantity(targetItem.cartItemId, hint.missingCount)}
+                        className="px-2 py-0.5 rounded bg-[#F59E0B] hover:bg-[#D97706] text-white font-bold text-[10px] shrink-0 cursor-pointer"
+                      >
+                        +{hint.missingCount}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
 

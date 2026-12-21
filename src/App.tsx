@@ -55,6 +55,7 @@ import {
   applyStockAdjustment,
   calculatePurchaseTotals,
   generateSriAccessKey,
+  getProductPromotionPrice,
   roundMoney,
 } from './utils/posLogic';
 import { hasLegacyPosState, loadPosState } from './utils/storage';
@@ -239,7 +240,25 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
   // Cart Handlers
   const handleAddProductToCart = (product: Product, variant?: string) => {
     if (!product.available) return;
-    setCart((prev) => addProductToCartTop(prev, product, variant));
+    const { promotion } = getProductPromotionPrice(
+      product,
+      posState.promotions,
+      new Date(),
+      variant
+    );
+    const qtyToAdd =
+      promotion?.type === 'dos_por_uno'
+        ? 2
+        : promotion?.type === 'tres_por_dos'
+        ? 3
+        : 1;
+    setCart((prev) => {
+      let next = prev;
+      for (let i = 0; i < qtyToAdd; i++) {
+        next = addProductToCartTop(next, product, variant);
+      }
+      return next;
+    });
   };
 
   const handleUpdateCartVariant = (cartItemId: string, variant: string) => {

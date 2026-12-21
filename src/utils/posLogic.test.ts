@@ -467,3 +467,43 @@ test('promociones 2x1, 3x2, segundo/tercer plato, por variante y por vigencia', 
     0
   );
 });
+
+test('combos: descuentan cada componente (porciones → su pollo principal)', async () => {
+  const { computeStockMovements, availableUnits, describeCombo } = await import('./posLogic');
+  const base = INITIAL_PRODUCTS[0];
+  const pollo = { ...base, id: 'pollo', name: 'Pollo', stock: 10, portionOfId: undefined, comboItems: undefined };
+  const medio = { ...base, id: 'medio', name: 'Medio', stock: 0, chickenUnits: 0.5, portionOfId: 'pollo', comboItems: undefined };
+  const papas = { ...base, id: 'papas', name: 'Papas', stock: 5, portionOfId: undefined, comboItems: undefined };
+  const cola = { ...base, id: 'cola', name: 'Cola', stock: 30, portionOfId: undefined, comboItems: undefined };
+  const combo = {
+    ...base,
+    id: 'combo',
+    name: 'Combo',
+    stock: 99,
+    portionOfId: undefined,
+    comboItems: [
+      { productId: 'medio', quantity: 1 },
+      { productId: 'papas', quantity: 2 },
+      { productId: 'cola', quantity: 1 },
+      { productId: 'no-existe', quantity: 1 },
+    ],
+  };
+  const products = [pollo, medio, papas, cola, combo];
+  assert.deepEqual(
+    computeStockMovements(
+      [
+        { productId: 'combo', quantity: 2 },
+        { productId: 'papas', quantity: 1 },
+      ],
+      products
+    ),
+    [
+      { productId: 'pollo', quantity: 1 },
+      { productId: 'papas', quantity: 5 },
+      { productId: 'cola', quantity: 2 },
+    ]
+  );
+  // Papas (5, lleva 2) es lo que menos alcanza: 2 combos.
+  assert.equal(availableUnits(combo, products), 2);
+  assert.equal(describeCombo(combo, products), '1 Medio + 2 Papas + 1 Cola');
+});

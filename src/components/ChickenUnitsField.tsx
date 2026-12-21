@@ -105,7 +105,9 @@ export function PortionFields({
   onUnitsChange,
 }: PortionFieldsProps) {
   const isParentOfOthers = !!selfId && products.some((p) => p.portionOfId === selfId);
-  const parentOptions = products.filter((p) => p.id !== selfId && !p.portionOfId);
+  const parentOptions = products.filter(
+    (p) => p.id !== selfId && !p.portionOfId && !(p.comboItems && p.comboItems.length > 0)
+  );
   const parent = products.find((p) => p.id === portionOfId);
 
   return (

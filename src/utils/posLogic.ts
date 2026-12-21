@@ -33,14 +33,43 @@ export function roundChickens(value: number): number {
  * Un solo nivel: el principal no puede ser a su vez porción de otro.
  */
 export function getPortionParent(
-  product: Pick<Product, 'id' | 'portionOfId' | 'chickenUnits'>,
+  product: Pick<Product, 'id' | 'portionOfId' | 'chickenUnits' | 'comboItems'>,
   products: Product[]
 ): Product | undefined {
+  if (isCombo(product)) return undefined;
   if (!product.portionOfId || product.portionOfId === product.id) return undefined;
   if (!(product.chickenUnits > 0)) return undefined;
   const parent = products.find((p) => p.id === product.portionOfId);
-  if (!parent || parent.portionOfId) return undefined;
+  if (!parent || parent.portionOfId || isCombo(parent)) return undefined;
   return parent;
+}
+
+/** Un combo es un producto con contenido: vende sus componentes, no tiene stock propio. */
+export function isCombo(product: Pick<Product, 'comboItems'>): boolean {
+  return Array.isArray(product.comboItems) && product.comboItems.length > 0;
+}
+
+/** Componentes válidos de un combo (existen, no son combos y tienen cantidad > 0). */
+export function getComboComponents(
+  product: Pick<Product, 'id' | 'comboItems'>,
+  products: Product[]
+): { product: Product; quantity: number }[] {
+  if (!isCombo(product)) return [];
+  const result: { product: Product; quantity: number }[] = [];
+  for (const item of product.comboItems!) {
+    const component = products.find((p) => p.id === item.productId);
+    if (!component || component.id === product.id || isCombo(component)) continue;
+    if (!(item.quantity > 0)) continue;
+    result.push({ product: component, quantity: item.quantity });
+  }
+  return result;
+}
+
+/** "1 pollos enteros + 2 papas" para mostrar el contenido de un combo. */
+export function describeCombo(product: Pick<Product, 'id' | 'comboItems'>, products: Product[]): string {
+  return getComboComponents(product, products)
+    .map((c) => `${c.quantity} ${c.product.name}`)
+    .join(' + ');
 }
 
 /** Cuánto stock descuenta cada producto al vender estas líneas (porciones → su principal). */
@@ -50,13 +79,21 @@ export function computeStockMovements(
 ): StockMovement[] {
   const byId = new Map(products.map((p) => [p.id, p]));
   const totals = new Map<string, number>();
+  const add = (product: Product, quantity: number) => {
+    const parent = getPortionParent(product, products);
+    const targetId = parent ? parent.id : product.id;
+    const qty = parent ? quantity * product.chickenUnits : quantity;
+    totals.set(targetId, (totals.get(targetId) ?? 0) + qty);
+  };
   for (const item of items) {
     const product = byId.get(item.productId);
     if (!product || !(item.quantity > 0)) continue;
-    const parent = getPortionParent(product, products);
-    const targetId = parent ? parent.id : product.id;
-    const qty = parent ? item.quantity * product.chickenUnits : item.quantity;
-    totals.set(targetId, (totals.get(targetId) ?? 0) + qty);
+    const components = getComboComponents(product, products);
+    if (components.length > 0) {
+      for (const c of components) add(c.product, item.quantity * c.quantity);
+    } else {
+      add(product, item.quantity);
+    }
   }
   return [...totals.entries()].map(([productId, quantity]) => ({
     productId,
@@ -64,8 +101,14 @@ export function computeStockMovements(
   }));
 }
 
-/** Unidades vendibles: para una porción, cuántas salen del stock de su principal. */
+/** Unidades vendibles: porción → según su principal; combo → según el componente que menos alcance. */
 export function availableUnits(product: Product, products: Product[]): number {
+  const components = getComboComponents(product, products);
+  if (components.length > 0) {
+    return Math.min(
+      ...components.map((c) => Math.floor(roundChickens(availableUnits(c.product, products) / c.quantity)))
+    );
+  }
   const parent = getPortionParent(product, products);
   if (!parent) return product.stock;
   return Math.floor(roundChickens(Math.max(0, parent.stock) / product.chickenUnits));
@@ -1023,9 +1066,19 @@ export interface AppliedPromotionSummary {
   discountAmount: number;
 }
 
+export interface PromotionHintSummary {
+  promotionId: string;
+  name: string;
+  badge: string;
+  missingCount: number;
+  sampleProductId: string;
+  sampleVariant?: string;
+}
+
 export interface CartPromotionsResult {
   totalPromoDiscount: number;
   appliedPromotions: AppliedPromotionSummary[];
+  promoHints: PromotionHintSummary[];
   promotionName?: string;
 }
 
@@ -1040,7 +1093,7 @@ export function calculateCartPromotions(
 ): CartPromotionsResult {
   const activePromos = promotions.filter((p) => isPromotionCurrentlyActive(p, now));
   if (activePromos.length === 0 || items.length === 0) {
-    return { totalPromoDiscount: 0, appliedPromotions: [] };
+    return { totalPromoDiscount: 0, appliedPromotions: [], promoHints: [] };
   }
 
   interface UnitSlot {
@@ -1064,7 +1117,7 @@ export function calculateCartPromotions(
   }
 
   if (units.length === 0) {
-    return { totalPromoDiscount: 0, appliedPromotions: [] };
+    return { totalPromoDiscount: 0, appliedPromotions: [], promoHints: [] };
   }
 
   const claimed = new Set<number>();
@@ -1153,6 +1206,30 @@ export function calculateCartPromotions(
     });
   }
 
+  const promoHints: PromotionHintSummary[] = [];
+  for (const promo of activePromos) {
+    if (!isMultiUnitPromotionType(promo.type)) continue;
+    const targets = getPromotionTargets(promo);
+    if (targets.length === 0) continue;
+    const groupSize = promo.type === 'dos_por_uno' || promo.type === 'segundo_plato' ? 2 : 3;
+    const unclaimedMatching = units.filter(
+      (u) =>
+        !claimed.has(u.idx) &&
+        targets.some((t) => t.productId === u.productId && targetMatchesVariant(t, u.variant))
+    );
+    if (unclaimedMatching.length > 0 && unclaimedMatching.length < groupSize) {
+      const sample = unclaimedMatching[unclaimedMatching.length - 1];
+      promoHints.push({
+        promotionId: promo.id,
+        name: promo.name,
+        badge: formatPromotionBadge(promo),
+        missingCount: groupSize - unclaimedMatching.length,
+        sampleProductId: sample.productId,
+        sampleVariant: sample.variant,
+      });
+    }
+  }
+
   const totalPromoDiscount = roundMoney(
     appliedPromotions.reduce((sum, p) => sum + p.discountAmount, 0)
   );
@@ -1164,6 +1241,7 @@ export function calculateCartPromotions(
   return {
     totalPromoDiscount,
     appliedPromotions,
+    promoHints,
     promotionName,
   };
 }
