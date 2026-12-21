@@ -1,5 +1,5 @@
 import { Pencil, Plus, Trash2, X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   CategoryId,
   CategoryItem,
@@ -155,7 +155,8 @@ export function MenuManager({
   onUpdateProduct,
   onDeleteProduct,
 }: MenuManagerProps) {
-  // New Product Form State
+  // Create Modal & Form State
+  const [createModalOpen, setCreateModalOpen] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState<CategoryId>('pollos');
@@ -184,6 +185,30 @@ export function MenuManager({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const catalogPagination = usePagination(products, 10);
+
+  useEffect(() => {
+    if (!createModalOpen && !editingProduct) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (createModalOpen) setCreateModalOpen(false);
+        if (editingProduct) setEditingProduct(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [createModalOpen, editingProduct]);
+
+  const openCreateModal = () => {
+    setName('');
+    setDescription('');
+    setCategory('pollos');
+    setPrice('');
+    setChickenUnits('0');
+    setPortionOfId('');
+    setVariants([]);
+    setProductErrors([]);
+    setCreateModalOpen(true);
+  };
 
   const handleProductSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -237,6 +262,7 @@ export function MenuManager({
     setChickenUnits('0');
     setPortionOfId('');
     setVariants([]);
+    setCreateModalOpen(false);
   };
 
   const openEditModal = (product: Product) => {
@@ -312,151 +338,26 @@ export function MenuManager({
   };
 
   return (
-    <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-8">
-      <div>
-        <h1 className="font-display text-2xl font-bold tracking-tight text-[#18181B]">
-          Inventario y catálogo de productos
-        </h1>
-        <p className="text-sm text-[#57534E] mt-1">
-          Administra existencias, costos, variantes, disponibilidad y precios del catálogo.
-        </p>
+    <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-bold tracking-tight text-[#18181B]">
+            Inventario y catálogo de productos
+          </h1>
+          <p className="text-sm text-[#57534E] mt-1">
+            Administra existencias, costos, variantes, disponibilidad y precios del catálogo.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={openCreateModal}
+          className="inline-flex items-center justify-center gap-1.5 py-2.5 px-4 text-sm font-semibold text-white bg-[#F26B21] hover:bg-[#EA580C] rounded-xl transition-colors cursor-pointer self-start sm:self-auto"
+        >
+          <Plus className="w-4 h-4" aria-hidden="true" />
+          <span>Nuevo producto</span>
+        </button>
       </div>
-
-      {/* New Product Form */}
-      <section
-        aria-label="Agregar nuevo producto"
-        className="bg-white border border-[#E5E2DC] rounded-xl p-5 space-y-4"
-      >
-          <div className="pb-3 border-b border-[#F1EFEA]">
-            <h2 className="text-base font-bold text-[#18181B]">
-              Agregar producto al menú
-            </h2>
-            <p className="text-xs text-[#57534E] mt-0.5">
-              Los nuevos productos aparecen de inmediato en la terminal de Caja.
-            </p>
-          </div>
-
-          <form onSubmit={handleProductSubmit} className="space-y-4" noValidate>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label
-                  htmlFor="new-prod-name"
-                  className="block text-xs font-semibold text-[#57534E] mb-1"
-                >
-                  Nombre del producto *
-                </label>
-                <input
-                  id="new-prod-name"
-                  type="text"
-                  value={name}
-                  onChange={(e) => {
-                    setName(e.target.value);
-                    setProductErrors([]);
-                  }}
-                  placeholder="Ej. Maduros Fritos con Queso"
-                  className="w-full px-3 py-2 text-sm bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] placeholder:text-[#78716C] focus:outline-none focus:border-[#C2410C]"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="new-prod-category"
-                  className="block text-xs font-semibold text-[#57534E] mb-1"
-                >
-                  Categoría
-                </label>
-                <CustomSelect
-                  id="new-prod-category"
-                  value={category}
-                  onChange={(val) => setCategory(val as CategoryId)}
-                  options={categories.map((c) => ({
-                    value: c.id,
-                    label: c.label,
-                  }))}
-                />
-              </div>
-            </div>
-
-            <div>
-              <label
-                htmlFor="new-prod-desc"
-                className="block text-xs font-semibold text-[#57534E] mb-1"
-              >
-                Descripción breve
-              </label>
-              <input
-                id="new-prod-desc"
-                type="text"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Ej. Porción de plátano maduro frito con queso criollo"
-                className="w-full px-3 py-2 text-sm bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] placeholder:text-[#78716C] focus:outline-none focus:border-[#C2410C]"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label
-                  htmlFor="new-prod-price"
-                  className="block text-xs font-semibold text-[#57534E] mb-1"
-                >
-                  Precio (USD) *
-                </label>
-                <input
-                  id="new-prod-price"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  value={price}
-                  onChange={(e) => {
-                    setPrice(e.target.value);
-                    setProductErrors([]);
-                  }}
-                  placeholder="4.50"
-                  className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] placeholder:text-[#78716C] focus:outline-none focus:border-[#C2410C]"
-                />
-              </div>
-
-              <PortionFields
-                idPrefix="new-prod"
-                products={products}
-                portionOfId={portionOfId}
-                onPortionOfIdChange={setPortionOfId}
-                units={chickenUnits}
-                onUnitsChange={setChickenUnits}
-              />
-            </div>
-
-            <VariantToggleField
-              idPrefix="new-prod"
-              variants={variants}
-              onChange={setVariants}
-            />
-
-            {productErrors.length > 0 && (
-              <div
-                role="alert"
-                className="bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-3 space-y-1"
-              >
-                {productErrors.map((err) => (
-                  <p key={err} className="text-xs font-medium text-[#B91C1C]">
-                    {err}
-                  </p>
-                ))}
-              </div>
-            )}
-
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-semibold text-white bg-[#1C1917] hover:bg-[#292524] rounded-lg transition-colors cursor-pointer"
-              >
-                <Plus className="w-4 h-4" aria-hidden="true" />
-                <span>Guardar producto</span>
-              </button>
-            </div>
-          </form>
-        </section>
 
       {/* Product Catalog Table */}
       <section
@@ -726,6 +627,168 @@ export function MenuManager({
           itemLabel="productos"
         />
       </section>
+
+      {/* Create Product Modal */}
+      {createModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="create-product-modal-title"
+          className="fixed inset-0 z-50 bg-[#18181B]/50 flex items-center justify-center p-3 sm:p-4"
+        >
+          <div className="bg-white border border-[#E5E2DC] rounded-2xl w-full max-w-xl max-h-[94dvh] flex flex-col overflow-hidden shadow-xl">
+            <div className="px-5 py-3.5 border-b border-[#E5E2DC] flex items-center justify-between gap-3 shrink-0">
+              <div>
+                <h2
+                  id="create-product-modal-title"
+                  className="text-base font-bold text-[#18181B]"
+                >
+                  Agregar producto al menú
+                </h2>
+                <p className="text-xs text-[#57534E]">
+                  Los nuevos productos aparecen de inmediato en la terminal de Caja.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCreateModalOpen(false)}
+                aria-label="Cerrar creación de producto"
+                className="p-1.5 text-[#57534E] hover:text-[#18181B] rounded-lg hover:bg-[#F1EFEA] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleProductSubmit} className="p-4 sm:p-5 space-y-3.5 overflow-y-auto" noValidate>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor="new-prod-name"
+                    className="block text-xs font-semibold text-[#57534E] mb-1"
+                  >
+                    Nombre del producto *
+                  </label>
+                  <input
+                    id="new-prod-name"
+                    type="text"
+                    value={name}
+                    onChange={(e) => {
+                      setName(e.target.value);
+                      setProductErrors([]);
+                    }}
+                    placeholder="Ej. Maduros Fritos con Queso"
+                    className="w-full px-3 py-2 text-sm bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] placeholder:text-[#78716C] focus:outline-none focus:border-[#C2410C]"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="new-prod-category"
+                    className="block text-xs font-semibold text-[#57534E] mb-1"
+                  >
+                    Categoría
+                  </label>
+                  <CustomSelect
+                    id="new-prod-category"
+                    value={category}
+                    onChange={(val) => setCategory(val as CategoryId)}
+                    options={categories.map((c) => ({
+                      value: c.id,
+                      label: c.label,
+                    }))}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="new-prod-desc"
+                  className="block text-xs font-semibold text-[#57534E] mb-1"
+                >
+                  Descripción breve
+                </label>
+                <input
+                  id="new-prod-desc"
+                  type="text"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Ej. Porción de plátano maduro frito con queso criollo"
+                  className="w-full px-3 py-2 text-sm bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] placeholder:text-[#78716C] focus:outline-none focus:border-[#C2410C]"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor="new-prod-price"
+                    className="block text-xs font-semibold text-[#57534E] mb-1"
+                  >
+                    Precio (USD) *
+                  </label>
+                  <input
+                    id="new-prod-price"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={price}
+                    onChange={(e) => {
+                      setPrice(e.target.value);
+                      setProductErrors([]);
+                    }}
+                    placeholder="4.50"
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] placeholder:text-[#78716C] focus:outline-none focus:border-[#C2410C]"
+                  />
+                </div>
+
+                <PortionFields
+                  idPrefix="new-prod"
+                  products={products}
+                  portionOfId={portionOfId}
+                  onPortionOfIdChange={setPortionOfId}
+                  units={chickenUnits}
+                  onUnitsChange={setChickenUnits}
+                />
+              </div>
+
+              <VariantToggleField
+                idPrefix="new-prod"
+                variants={variants}
+                onChange={setVariants}
+              />
+
+              {productErrors.length > 0 && (
+                <div
+                  role="alert"
+                  className="bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-3 space-y-1"
+                >
+                  {productErrors.map((err) => (
+                    <p key={err} className="text-xs font-medium text-[#B91C1C]">
+                      {err}
+                    </p>
+                  ))}
+                </div>
+              )}
+
+              <div className="pt-2 flex items-center justify-end gap-2.5 border-t border-[#F1EFEA]">
+                <button
+                  type="button"
+                  onClick={() => setCreateModalOpen(false)}
+                  className="px-4 py-2 text-xs sm:text-sm font-semibold text-[#57534E] bg-[#F1EFEA] hover:bg-[#E7E4DC] rounded-lg cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-1.5 px-5 py-2 text-xs sm:text-sm font-semibold text-white bg-[#C2410C] hover:bg-[#9A3412] rounded-lg transition-colors cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" aria-hidden="true" />
+                  <span>Guardar producto</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Edit Product Modal */}
       {editingProduct && (
