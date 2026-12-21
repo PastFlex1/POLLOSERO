@@ -7,6 +7,7 @@ import {
   purchasePaymentDescription,
 } from '../utils/purchaseRidePdfGenerator';
 import { getTaxRegimeLabel } from '../utils/sriConfigLogic';
+import { PrintPortal } from './PrintPortal';
 import { SriAccessKeyBarcode } from './SriAccessKeyBarcode';
 
 interface PurchaseRidePreviewModalProps {
@@ -75,63 +76,10 @@ export function PurchaseRidePreviewModal({
   const taxedBuckets = totals.byRate.filter((b) => b.rate > 0);
   const barcodeCode = (purchase.invoiceNumber || purchase.id).replace(/[^A-Za-z0-9-]/g, '');
 
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="purchase-ride-preview-title"
-      className="fixed inset-0 z-50 bg-[#18181B]/65 flex items-center justify-center p-2.5 sm:p-5"
-    >
-      <div className="bg-[#F4F5F7] border border-[#D6D3CD] rounded-2xl w-full max-w-4xl max-h-[95dvh] flex flex-col overflow-hidden shadow-2xl">
-        {/* Modal Toolbar */}
-        <div className="bg-white px-4 sm:px-5 py-3 border-b border-[#E5E2DC] flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <div>
-            <h2
-              id="purchase-ride-preview-title"
-              className="text-sm sm:text-base font-bold text-[#18181B]"
-            >
-              Vista previa Orden de Compra (RIDE) · {purchase.invoiceNumber}
-            </h2>
-            <p className="text-[11px] text-[#57534E]">
-              Formato documento A4 para archivo, impresión o descarga en PDF.
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#18181B] bg-white border border-[#D6D3CD] hover:bg-[#F1EFEA] rounded-lg cursor-pointer"
-            >
-              <Printer className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Imprimir</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => downloadPurchaseRidePdf(purchase, supplier, config)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#F26B21] hover:bg-[#EA580C] rounded-lg cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Descargar PDF</span>
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Cerrar vista previa"
-              className="p-1.5 text-[#57534E] hover:text-[#18181B] rounded-lg hover:bg-[#F1EFEA] cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
-
-        {/* Scrollable A4 RIDE Sheet */}
-        <div className="p-3 sm:p-6 overflow-y-auto flex-1">
-          <div
-            id="printable-purchase-ride"
-            className="bg-white text-black mx-auto max-w-[794px] border border-[#D1D5DB] shadow-md p-4 sm:p-6 space-y-4 font-sans text-xs"
-          >
-            {/* Header Row */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
+  const rideSheet = (
+    <div className="bg-white text-black mx-auto max-w-[794px] border border-[#D1D5DB] print:border-none shadow-md print:shadow-none p-4 sm:p-6 space-y-4 font-sans text-xs">
+      {/* Header Row */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
               {/* Top-Left: Logo + Company Box */}
               <div className="flex flex-col justify-between gap-2.5">
                 <div className="h-24 flex items-center justify-center">
@@ -365,7 +313,59 @@ export function PurchaseRidePreviewModal({
               </div>
             </div>
           </div>
+  );
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="purchase-ride-preview-title"
+      className="fixed inset-0 z-50 bg-[#18181B]/65 flex items-center justify-center p-2.5 sm:p-5"
+    >
+      <PrintPortal paperSize="A4">{rideSheet}</PrintPortal>
+
+      <div className="bg-[#F4F5F7] border border-[#D6D3CD] rounded-2xl w-full max-w-4xl max-h-[95dvh] flex flex-col overflow-hidden shadow-2xl">
+        <div className="bg-white px-4 sm:px-5 py-3 border-b border-[#E5E2DC] flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div>
+            <h2
+              id="purchase-ride-preview-title"
+              className="text-sm sm:text-base font-bold text-[#18181B]"
+            >
+              Vista previa Orden de Compra (RIDE) · {purchase.invoiceNumber}
+            </h2>
+            <p className="text-[11px] text-[#57534E]">
+              Formato documento A4 para archivo, impresión o descarga en PDF.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#18181B] bg-white border border-[#D6D3CD] hover:bg-[#F1EFEA] rounded-lg cursor-pointer"
+            >
+              <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Imprimir</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => downloadPurchaseRidePdf(purchase, supplier, config)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#F26B21] hover:bg-[#EA580C] rounded-lg cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Descargar PDF</span>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Cerrar vista previa"
+              className="p-1.5 text-[#57534E] hover:text-[#18181B] rounded-lg hover:bg-[#F1EFEA] cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
+
+        <div className="p-3 sm:p-6 overflow-y-auto flex-1">{rideSheet}</div>
       </div>
     </div>
   );

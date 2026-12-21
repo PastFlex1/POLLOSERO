@@ -10,6 +10,7 @@ import {
   ShiftTransaction,
 } from '../utils/cashShift';
 import { formatChickenCount, formatCurrency } from '../utils/posLogic';
+import { PrintPortal } from './PrintPortal';
 
 interface CashClosingTicketModalProps {
   shift: CashShift | null;
@@ -139,103 +140,9 @@ export function CashClosingTicketModal({
 
   const fmtDiff = (v: number) => `${v > 0 ? '+' : ''}${formatCurrency(v)}`;
 
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Acta de cierre de caja"
-      className="fixed inset-0 z-50 bg-[#18181B]/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto"
-    >
-      {format === 'thermal' ? (
-        <style>{`
-          @media print {
-            @page { size: 80mm auto; margin: 0; }
-            #printable-receipt {
-              width: 76mm !important;
-              max-width: 76mm !important;
-              padding: 2mm !important;
-              font-size: 10.5px !important;
-              box-shadow: none !important;
-              border: none !important;
-            }
-          }
-        `}</style>
-      ) : (
-        <style>{`
-          @media print {
-            @page { size: A4 portrait; margin: 8mm; }
-            #printable-receipt {
-              width: 100% !important;
-              max-width: 100% !important;
-              position: static !important;
-              padding: 0 !important;
-            }
-          }
-        `}</style>
-      )}
-
-      <div
-        className={`bg-white border border-[#E5E7EB] rounded-2xl w-full max-h-[94dvh] flex flex-col shadow-2xl overflow-hidden my-auto ${
-          format === 'a4' ? 'max-w-4xl' : 'max-w-md'
-        }`}
-      >
-        {/* Header */}
-        <div className="px-4 sm:px-5 py-3.5 border-b border-[#E5E7EB] flex flex-wrap items-center justify-between gap-2.5 bg-[#FAF9F7] shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
-            {justClosed && <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0" />}
-            <h3 className="text-sm font-bold text-[#18181B] truncate">
-              {isPartial
-                ? 'Corte parcial de caja (X)'
-                : `${justClosed ? 'Caja cerrada · ' : ''}Cierre ${shiftCode}`}
-            </h3>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <div className="inline-flex items-center p-0.5 rounded-xl bg-[#EDEFF2] border border-[#E5E7EB]">
-              <button
-                type="button"
-                onClick={() => changeFormat('a4')}
-                className={`px-3 py-1.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                  format === 'a4'
-                    ? 'bg-[#F26B21] text-white'
-                    : 'text-[#4B5563] hover:text-[#18181B]'
-                }`}
-              >
-                <FileText className="w-3.5 h-3.5" />
-                <span>Hoja A4</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => changeFormat('thermal')}
-                className={`px-3 py-1.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                  format === 'thermal'
-                    ? 'bg-[#F26B21] text-white'
-                    : 'text-[#4B5563] hover:text-[#18181B]'
-                }`}
-              >
-                <Receipt className="w-3.5 h-3.5" />
-                <span>Térmica 80mm</span>
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1.5 rounded-lg text-[#6B7280] hover:text-[#18181B] hover:bg-[#E5E7EB] cursor-pointer"
-              aria-label="Cerrar"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* Printable Preview */}
-        <div className="p-4 sm:p-5 overflow-y-auto flex-1 bg-[#F3F4F6]">
-          {format === 'a4' ? (
-            <div
-              id="printable-receipt"
-              className="bg-white text-black mx-auto w-full max-w-[794px] p-6 sm:p-8 text-[11.5px] leading-snug font-sans rounded-lg shadow-md flex flex-col gap-4"
-            >
+  const sheetContent =
+    format === 'a4' ? (
+      <div className="bg-white text-black mx-auto w-full max-w-[794px] p-6 sm:p-8 print:p-0 text-[11.5px] leading-snug font-sans rounded-lg shadow-md print:shadow-none flex flex-col gap-4">
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b-2 border-black pb-3.5">
                 <div className="space-y-0.5 min-w-0">
                   <div className="text-[17px] font-black uppercase tracking-tight text-black">
@@ -606,11 +513,8 @@ export function CashClosingTicketModal({
                 </div>
               </div>
             </div>
-          ) : (
-            <div
-              id="printable-receipt"
-              className="bg-white text-black mx-auto w-full max-w-[300px] p-4 text-[11px] leading-snug font-sans rounded-md shadow-md"
-            >
+            ) : (
+            <div className="bg-white text-black mx-auto w-full max-w-[300px] p-4 print:p-0 text-[11px] leading-snug font-sans rounded-md shadow-md print:shadow-none">
               <div className="text-center space-y-0.5">
                 <div className="font-bold text-[13px] uppercase">
                   {config.company.commercialName}
@@ -760,8 +664,74 @@ export function CashClosingTicketModal({
               )}
               <div className="text-center text-[9px] mt-4">Impreso: {printedAt}</div>
             </div>
-          )}
+          );
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Acta de cierre de caja"
+      className="fixed inset-0 z-50 bg-[#18181B]/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto"
+    >
+      <PrintPortal paperSize={format === 'a4' ? 'A4' : '80mm'}>{sheetContent}</PrintPortal>
+
+      <div
+        className={`bg-white border border-[#E5E7EB] rounded-2xl w-full max-h-[94dvh] flex flex-col shadow-2xl overflow-hidden my-auto ${
+          format === 'a4' ? 'max-w-4xl' : 'max-w-md'
+        }`}
+      >
+        {/* Header */}
+        <div className="px-4 sm:px-5 py-3.5 border-b border-[#E5E7EB] flex flex-wrap items-center justify-between gap-2.5 bg-[#FAF9F7] shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            {justClosed && <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0" />}
+            <h3 className="text-sm font-bold text-[#18181B] truncate">
+              {isPartial
+                ? 'Corte parcial de caja (X)'
+                : `${justClosed ? 'Caja cerrada · ' : ''}Cierre ${shiftCode}`}
+            </h3>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div className="inline-flex items-center p-0.5 rounded-xl bg-[#EDEFF2] border border-[#E5E7EB]">
+              <button
+                type="button"
+                onClick={() => changeFormat('a4')}
+                className={`px-3 py-1.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  format === 'a4'
+                    ? 'bg-[#F26B21] text-white'
+                    : 'text-[#4B5563] hover:text-[#18181B]'
+                }`}
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>Hoja A4</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => changeFormat('thermal')}
+                className={`px-3 py-1.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  format === 'thermal'
+                    ? 'bg-[#F26B21] text-white'
+                    : 'text-[#4B5563] hover:text-[#18181B]'
+                }`}
+              >
+                <Receipt className="w-3.5 h-3.5" />
+                <span>Térmica 80mm</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 rounded-lg text-[#6B7280] hover:text-[#18181B] hover:bg-[#E5E7EB] cursor-pointer"
+              aria-label="Cerrar"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
+
+        {/* Printable Preview */}
+        <div className="p-4 sm:p-5 overflow-y-auto flex-1 bg-[#F3F4F6]">{sheetContent}</div>
 
         {/* Footer */}
         <div className="px-4 sm:px-5 py-3.5 border-t border-[#E5E7EB] bg-[#FAF9F7] flex flex-wrap items-center justify-between gap-2 shrink-0">

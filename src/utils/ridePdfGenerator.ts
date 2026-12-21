@@ -1,5 +1,5 @@
 import { jsPDF } from 'jspdf';
-import type { Order, SystemConfig } from '../types/pos';
+import type { CreditNote, Order, SystemConfig } from '../types/pos';
 import { encodeCode128 } from './code128';
 import { roundMoney } from './posLogic';
 import { getTaxRegimeLabel } from './sriConfigLogic';
@@ -535,4 +535,313 @@ export function downloadInvoiceRidePdf(
 ): void {
   const doc = buildInvoiceRidePdfDoc(order, config);
   doc.save(`RIDE_${order.invoiceNumber}.pdf`);
+}
+
+export function buildCreditNoteRidePdfDoc(
+  nc: CreditNote,
+  config?: SystemConfig
+): jsPDF {
+  const doc = new jsPDF({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: 'a4',
+  });
+
+  const margin = 8;
+  const pageW = 210;
+  const pageH = 297;
+  const contentW = pageW - margin * 2;
+  const leftColW = 91;
+  const colGap = 5;
+  const rightColX = margin + leftColW + colGap;
+  const rightColW = contentW - leftColW - colGap;
+
+  const topY = 9;
+  const headerH = 92;
+
+  const company = config?.company;
+  const commercialName = company?.commercialName || 'MI EMPRESA';
+  const legalName = company?.legalName || commercialName;
+  const ruc = company?.ruc || 'Sin RUC';
+  const dirMatriz = company?.address || '—';
+  const dirSucursal = company?.branchAddress || dirMatriz;
+  const obligado = company?.accountingRequired ? 'SI' : 'NO';
+  const regimeLabel = company?.taxRegime
+    ? getTaxRegimeLabel(company.taxRegime, company.taxRegimeOther)
+    : undefined;
+  const envLabel =
+    config?.signature?.environment === 'produccion' ? 'PRODUCCIÓN' : 'PRUEBAS';
+
+  doc.setDrawColor(0, 0, 0);
+  doc.setTextColor(0, 0, 0);
+  doc.setLineWidth(0.32);
+
+  // Logo + Emisor
+  const logoAreaH = 34;
+  if (company?.logoUrl && company.logoUrl.startsWith('data:image/')) {
+    try {
+      const fmt = company.logoUrl.includes('image/png')
+        ? 'PNG'
+        : company.logoUrl.includes('image/webp')
+        ? 'WEBP'
+        : 'JPEG';
+      doc.addImage(company.logoUrl, fmt, margin + 22, topY + 1, 46, logoAreaH - 4);
+    } catch {
+      // Fallback limpio
+    }
+  } else {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(14);
+    const logoText = doc.splitTextToSize(commercialName.toUpperCase(), leftColW - 10);
+    doc.text(logoText, margin + leftColW / 2, topY + 17, { align: 'center' });
+  }
+
+  const emitterBoxY = topY + logoAreaH + 2;
+  const emitterBoxH = topY + headerH - emitterBoxY;
+  doc.roundedRect(margin, emitterBoxY, leftColW, emitterBoxH, 2.5, 2.5);
+
+  let ly = emitterBoxY + 6.5;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
+  const legalLines = doc.splitTextToSize(legalName.toUpperCase(), leftColW - 8);
+  doc.text(legalLines, margin + 4, ly);
+  ly += legalLines.length * 4.2 + 1;
+
+  if (commercialName && commercialName.toUpperCase() !== legalName.toUpperCase()) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    const commLines = doc.splitTextToSize(commercialName.toUpperCase(), leftColW - 8);
+    doc.text(commLines, margin + 4, ly);
+    ly += commLines.length * 4 + 1.5;
+  }
+
+  const drawStackedAddr = (label: string, val: string) => {
+    if (ly > emitterBoxY + emitterBoxH - 12) return;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    doc.text(label, margin + 4, ly);
+    ly += 3.6;
+    const lines = doc.splitTextToSize(val, leftColW - 8);
+    doc.text(lines, margin + 4, ly);
+    ly += lines.length * 3.5 + 1.5;
+  };
+  drawStackedAddr('Dirección Matriz:', dirMatriz);
+  drawStackedAddr('Dirección Sucursal:', dirSucursal);
+
+  if (regimeLabel && ly <= emitterBoxY + emitterBoxH - 8) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.2);
+    doc.text(regimeLabel, margin + 4, ly);
+  }
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.text(`OBLIGADO A LLEVAR CONTABILIDAD: ${obligado}`, margin + 4, emitterBoxY + emitterBoxH - 4);
+
+  // Bloque derecho SRI Nota de Crédito
+  doc.roundedRect(rightColX, topY, rightColW, headerH, 2.5, 2.5);
+  let ry = topY + 8;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10.5);
+  doc.text(`R.U.C.: ${ruc}`, rightColX + 5, ry);
+
+  ry += 7.5;
+  doc.setFontSize(13);
+  doc.text('NOTA DE CRÉDITO', rightColX + 5, ry);
+
+  ry += 6.5;
+  doc.setFontSize(10.5);
+  doc.text(`No. ${nc.creditNoteNumber}`, rightColX + 5, ry);
+
+  ry += 7;
+  doc.setFontSize(8.2);
+  doc.text('NÚMERO DE AUTORIZACIÓN:', rightColX + 5, ry);
+  ry += 4.5;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.5);
+  doc.text(nc.authorizationNumber || nc.accessKey || 'PENDIENTE', rightColX + 5, ry);
+
+  ry += 7.5;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  const valColX = rightColX + 43;
+  doc.text('FECHA Y HORA', rightColX + 5, ry);
+  ry += 3.8;
+  doc.text('AUTORIZACIÓN:', rightColX + 5, ry);
+  doc.setFont('helvetica', 'normal');
+  doc.text(
+    nc.authorizationDate ? fmtDateTime(nc.authorizationDate) : fmtDateTime(nc.createdAt),
+    valColX,
+    ry
+  );
+
+  ry += 6.5;
+  doc.setFont('helvetica', 'bold');
+  doc.text('AMBIENTE:', rightColX + 5, ry);
+  doc.setFont('helvetica', 'normal');
+  doc.text(envLabel, valColX, ry);
+
+  ry += 6.5;
+  doc.setFont('helvetica', 'bold');
+  doc.text('EMISIÓN:', rightColX + 5, ry);
+  doc.setFont('helvetica', 'normal');
+  doc.text('NORMAL', valColX, ry);
+
+  ry += 5;
+  if (nc.accessKey) {
+    drawCode128InPdf(doc, nc.accessKey, rightColX + 5, ry, rightColW - 10, 14);
+    ry += 17;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.2);
+    doc.text(nc.accessKey, rightColX + rightColW / 2, ry, { align: 'center' });
+  }
+
+  // Bloque Comprador + Documento que modifica
+  let y = topY + headerH + 3.5;
+  const buyerH = 34;
+  doc.roundedRect(margin, y, contentW, buyerH, 2.2, 2.2);
+
+  const bValX = margin + 58;
+  doc.setFontSize(8);
+  doc.setFont('helvetica', 'normal');
+  doc.text('Razón Social / Nombres:', margin + 4, y + 6);
+  doc.setFont('helvetica', 'bold');
+  doc.text(doc.splitTextToSize(nc.customerName || 'CLIENTE', 78)[0] || '', bValX, y + 6);
+
+  doc.setFont('helvetica', 'normal');
+  doc.text('Identificación:', margin + 4, y + 11.5);
+  doc.setFont('helvetica', 'bold');
+  doc.text(nc.customerIdentification, bValX, y + 11.5);
+
+  doc.setFont('helvetica', 'normal');
+  doc.text('Fecha Emisión:', margin + 125, y + 11.5);
+  doc.setFont('helvetica', 'bold');
+  doc.text(fmtDate(nc.createdAt), margin + 154, y + 11.5);
+
+  doc.line(margin + 3, y + 14.5, margin + contentW - 3, y + 14.5);
+
+  doc.setFont('helvetica', 'normal');
+  doc.text('Comprobante que se modifica:', margin + 4, y + 20);
+  doc.setFont('helvetica', 'bold');
+  doc.text(`FACTURA ${nc.affectedInvoiceNumber}`, bValX, y + 20);
+
+  doc.setFont('helvetica', 'normal');
+  doc.text('Fecha Doc. Sustento:', margin + 125, y + 20);
+  doc.text(fmtDate(nc.affectedInvoiceDate), margin + 162, y + 20);
+
+  doc.text('Razón de Modificación:', margin + 4, y + 27);
+  doc.setFont('helvetica', 'bold');
+  doc.text(doc.splitTextToSize(nc.reason, contentW - 64)[0] || nc.reason, bValX, y + 27);
+
+  // Tabla de detalles
+  y += buyerH + 3.5;
+  const cols = [
+    { h: 'Cod. Principal', w: 22, align: 'left' as const },
+    { h: 'Cantidad', w: 20, align: 'right' as const },
+    { h: 'Descripción', w: 86, align: 'left' as const },
+    { h: 'Precio Unitario', w: 32, align: 'right' as const },
+    { h: 'Precio Total', w: 34, align: 'right' as const },
+  ];
+
+  const hdrH = 8.5;
+  let cx = margin;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.6);
+  for (const c of cols) {
+    doc.rect(cx, y, c.w, hdrH);
+    doc.text(c.h, cx + c.w / 2, y + 5.5, { align: 'center' });
+    cx += c.w;
+  }
+  y += hdrH;
+
+  const divisor =
+    config?.admin?.pricesIncludeTax !== false && nc.taxRate > 0 ? 1 + nc.taxRate / 100 : 1;
+  const bottomBlockH = 58;
+  const targetY = pageH - margin - bottomBlockH;
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.8);
+  for (const item of nc.items) {
+    const unitSinIva = item.unitPrice / divisor;
+    const lineTot = roundMoney(unitSinIva * item.quantity);
+    const label = item.variant ? `${item.name} (${item.variant})` : item.name;
+    const rowH = 7;
+    let rx = margin;
+    const vals = [
+      item.productId.slice(0, 12),
+      String(item.quantity),
+      doc.splitTextToSize(label, cols[2].w - 4)[0] || label,
+      num2(unitSinIva),
+      num2(lineTot),
+    ];
+    cols.forEach((c, idx) => {
+      doc.rect(rx, y, c.w, rowH);
+      if (c.align === 'right') {
+        doc.text(vals[idx], rx + c.w - 2.5, y + 4.8, { align: 'right' });
+      } else {
+        doc.text(vals[idx], rx + 2.5, y + 4.8);
+      }
+      rx += c.w;
+    });
+    y += rowH;
+  }
+
+  if (y < targetY) {
+    let rx = margin;
+    const fillH = targetY - y;
+    for (const c of cols) {
+      doc.rect(rx, y, c.w, fillH);
+      rx += c.w;
+    }
+    y = targetY;
+  } else {
+    y += 4;
+  }
+
+  // Totales abajo derecha + Info adicional izquierda
+  const infoW = 104;
+  const totX = margin + infoW + 4;
+  const totW = contentW - infoW - 4;
+  const totLabelW = 54;
+  const totValW = totW - totLabelW;
+
+  doc.rect(margin, y, infoW, 7);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.text('Información Adicional', margin + 3, y + 4.8);
+
+  doc.rect(margin, y + 7, infoW, 24);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.6);
+  doc.text(`Email: ${nc.customerEmail || '—'}`, margin + 3, y + 13);
+  doc.text(`Estado SRI: ${(nc.sriStatus || 'pendiente').toUpperCase()}`, margin + 3, y + 19);
+
+  const summaryRows: [string, string, boolean?][] = [
+    [`SUBTOTAL ${nc.taxRate > 0 ? `${nc.taxRate}%` : 'IVA'}`, num2(nc.taxRate > 0 ? nc.subtotalBeforeTax : 0)],
+    ['SUBTOTAL 0%', num2(nc.taxRate === 0 ? nc.subtotalBeforeTax : 0)],
+    ['SUBTOTAL SIN IMPUESTOS', num2(nc.subtotalBeforeTax)],
+    [`IVA ${nc.taxRate}%`, num2(nc.taxAmount)],
+    ['VALOR MODIFICACIÓN', num2(nc.total), true],
+  ];
+
+  let ty = y;
+  const rowTotH = 6.2;
+  for (const [label, val, isTotal] of summaryRows) {
+    doc.rect(totX, ty, totLabelW, rowTotH);
+    doc.rect(totX + totLabelW, ty, totValW, rowTotH);
+    doc.setFont('helvetica', isTotal ? 'bold' : 'normal');
+    doc.setFontSize(isTotal ? 8.2 : 7.6);
+    doc.text(label, totX + 2, ty + 4.3);
+    doc.text(val, totX + totW - 2, ty + 4.3, { align: 'right' });
+    ty += rowTotH;
+  }
+
+  return doc;
+}
+
+export function downloadCreditNoteRidePdf(
+  nc: CreditNote,
+  config?: SystemConfig
+): void {
+  const doc = buildCreditNoteRidePdfDoc(nc, config);
+  doc.save(`RIDE_NC_${nc.creditNoteNumber}.pdf`);
 }

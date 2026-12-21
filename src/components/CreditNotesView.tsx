@@ -2,22 +2,21 @@ import {
   AlertCircle,
   CheckCircle2,
   Clock,
+  Download,
   FileCode2,
   FileMinus2,
   Plus,
+  Printer,
   RefreshCw,
   Search,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { CartItem, CreditNote, Order, SystemConfig } from '../types/pos';
-import {
-  calculateInvoiceTax,
-  formatCurrency,
-  isConsumidorFinalIdentification,
-  roundMoney,
-} from '../utils/posLogic';
+import { calculateInvoiceTax, formatCurrency, isConsumidorFinalIdentification, roundMoney } from '../utils/posLogic';
 import { creditNoteHasXml, downloadCreditNoteXml } from '../api/sriXml';
+import { downloadCreditNoteRidePdf } from '../utils/ridePdfGenerator';
 import { formatSriDocumentNumber, getNextSequential } from '../utils/sriConfigLogic';
+import { CreditNotePrintModal } from './CreditNotePrintModal';
 import { CustomSelect } from './ui/CustomSelect';
 import { TablePagination, usePagination } from './ui/TablePagination';
 
@@ -57,7 +56,9 @@ export function CreditNotesView({
         .filter(
           (o) =>
             (o.documentType ?? '01') === '01' &&
+            o.sriStatus === 'autorizada' &&
             o.status !== 'cancelado' &&
+            !o.creditNoteId &&
             !isConsumidorFinalIdentification(o.customerIdentification)
         )
         .sort((a, b) => b.folio - a.folio),
@@ -80,6 +81,7 @@ export function CreditNotesView({
   const [submitting, setSubmitting] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [printingNc, setPrintingNc] = useState<CreditNote | null>(null);
 
   useEffect(() => {
     if (initialOrderId && eligibleOrders.some((o) => o.id === initialOrderId)) {
@@ -255,7 +257,7 @@ export function CreditNotesView({
 
         {eligibleOrders.length === 0 && (
           <div className="rounded-xl bg-[#FFFBEB] border border-[#FDE68A] px-4 py-3 text-xs text-[#92400E]">
-            No existen facturas elegibles emitidas a clientes con Cédula, RUC o Pasaporte (el SRI prohíbe emitir Notas de Crédito sobre facturas a Consumidor Final).
+            No existen Facturas SRI autorizadas emitidas a clientes con Cédula, RUC o Pasaporte disponibles para Nota de Crédito (el SRI prohíbe emitir Notas de Crédito o anular Facturas autorizadas a Consumidor Final).
           </div>
         )}
 
@@ -501,6 +503,22 @@ export function CreditNotesView({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setPrintingNc(nc)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#18181B] bg-[#F1EFEA] hover:bg-[#E7E4DC] rounded-lg cursor-pointer"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      <span>Imprimir</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => downloadCreditNoteRidePdf(nc, config)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#C2410C] bg-[#FFF7ED] border border-[#FED7AA] hover:bg-[#FFEDD5] rounded-lg cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>RIDE PDF</span>
+                    </button>
                     {xmlAvailable && (
                       <button
                         type="button"
@@ -564,6 +582,16 @@ export function CreditNotesView({
           </>
         )}
       </div>
+
+      <CreditNotePrintModal
+        creditNote={
+          printingNc
+            ? creditNotes.find((c) => c.id === printingNc.id) ?? printingNc
+            : null
+        }
+        config={config}
+        onClose={() => setPrintingNc(null)}
+      />
     </main>
   );
 }

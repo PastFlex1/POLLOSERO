@@ -98,11 +98,15 @@ export function SalesHistory({
       }`}
     >
       {order.sriStatus === 'autorizada'
-        ? 'SRI Autorizada'
+        ? order.creditNoteNumber
+          ? `SRI Autorizada · NC ${order.creditNoteNumber}`
+          : 'SRI Autorizada'
         : order.sriStatus === 'devuelta'
         ? 'Devuelta SRI'
         : order.sriStatus === 'anulada'
-        ? 'Anulada'
+        ? order.creditNoteNumber
+          ? `Anulada (${order.creditNoteNumber})`
+          : 'Anulada'
         : 'Pendiente SRI'}
     </span>
   );
@@ -172,14 +176,17 @@ export function SalesHistory({
           (() => {
             const isInvoice = (order.documentType ?? '01') === '01';
             const isCf = isConsumidorFinalIdentification(order.customerIdentification);
-            const canCreditNote = isInvoice && !isCf && order.sriStatus !== 'devuelta';
 
-            if (canCreditNote) {
+            // Factura SRI autorizada:
+            // - A Consumidor Final no se puede anular ni emitir Nota de Crédito.
+            // - A cliente identificado solo se anula mediante Nota de Crédito enviada al SRI.
+            if (isInvoice && order.sriStatus === 'autorizada') {
+              if (isCf) return null;
               return (
                 <button
                   type="button"
                   onClick={() => onCreateCreditNote(order)}
-                  title="Emitir Nota de Crédito SRI (04)"
+                  title="Anular con Nota de Crédito SRI (04)"
                   aria-label={`Emitir Nota de Crédito #${order.folio}`}
                   className="inline-flex items-center justify-center p-2 text-[#C2410C] bg-[#FFF7ED] hover:bg-[#FFEDD5] rounded-md transition-colors cursor-pointer"
                 >

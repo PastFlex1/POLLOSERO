@@ -40,37 +40,45 @@
   }
 }
 
+#print-root {
+  display: none;
+}
+
 @media print {
-  body * {
+  html,
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    height: auto !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body.has-print-root #root,
+  body:has(#print-root:not(:empty)) #root {
+    display: none !important;
+  }
+
+  body.has-print-root #print-root,
+  body:has(#print-root:not(:empty)) #print-root {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  body:not(.has-print-root) * {
     visibility: hidden;
   }
-  #printable-receipt,
-  #printable-receipt *,
-  #printable-purchase-ride,
-  #printable-purchase-ride * {
+  body:not(.has-print-root) #printable-receipt,
+  body:not(.has-print-root) #printable-receipt *,
+  body:not(.has-print-root) #printable-purchase-ride,
+  body:not(.has-print-root) #printable-purchase-ride * {
     visibility: visible;
-  }
-  #printable-receipt {
-    position: fixed;
-    left: 0;
-    top: 0;
-    width: 80mm;
-    padding: 8px;
-    background: #ffffff !important;
-    color: #000000 !important;
-    box-shadow: none !important;
-    border: none !important;
-  }
-  #printable-purchase-ride {
-    position: fixed;
-    left: 0;
-    top: 0;
-    width: 100%;
-    max-width: 210mm;
-    padding: 8mm;
-    background: #ffffff !important;
-    color: #000000 !important;
-    box-shadow: none !important;
-    border: none !important;
   }
 }

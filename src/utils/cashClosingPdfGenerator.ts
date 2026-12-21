@@ -115,7 +115,7 @@ export function downloadCashClosingPdf({
   const studioTitle = (
     config.company.commercialName ||
     config.company.legalName ||
-    'BRASA REAL'
+    'LORA BROSTER'
   ).toUpperCase();
   const fmtDiff = (v: number) => `${v > 0 ? '+' : ''}${money(v)}`;
 

@@ -1,4 +1,5 @@
-import { Flame, KeyRound, LogIn, User } from 'lucide-react';
+import { KeyRound, LogIn, User } from 'lucide-react';
+import { APP_LOGO_URL, APP_NAME, APP_TAGLINE } from '../brand';
 import { useState } from 'react';
 import { ApiError, login, type Session } from '../api/client';
 
@@ -46,8 +47,10 @@ export function LoginScreen({ onLoggedIn }: LoginScreenProps) {
     <div className="min-h-dvh bg-[#F4F5F7] text-[#18181B] flex flex-col">
       <header className="bg-[#F26B21] text-white shadow-xs">
         <div className="w-full px-5 h-14 flex items-center gap-2">
-          <Flame className="w-5 h-5" aria-hidden="true" />
-          <span className="font-display text-sm sm:text-base font-bold tracking-tight">PUNTO DE VENTA</span>
+          <img src={APP_LOGO_URL} alt="" className="w-9 h-9 rounded-full ring-2 ring-white/70 bg-white" />
+          <span className="font-display text-sm sm:text-base font-bold tracking-tight">
+            {APP_NAME} <span className="font-semibold">· {APP_TAGLINE}</span>
+          </span>
         </div>
       </header>
 
@@ -57,6 +60,11 @@ export function LoginScreen({ onLoggedIn }: LoginScreenProps) {
           className="w-full max-w-sm bg-white border border-[#E5E7EB] rounded-2xl shadow-sm p-6 space-y-5"
           aria-labelledby="login-title"
         >
+          <img
+            src={APP_LOGO_URL}
+            alt={`${APP_NAME} – Sabor Único`}
+            className="w-28 h-28 mx-auto rounded-full shadow-md"
+          />
           <div className="space-y-1">
             <h1 id="login-title" className="font-display text-xl font-bold tracking-tight">
               Iniciar sesión

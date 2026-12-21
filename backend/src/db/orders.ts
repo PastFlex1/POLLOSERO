@@ -663,6 +663,25 @@ export function patchOrder(db: DatabaseSync, id: string, raw: unknown, onlyStatu
     if (BUYER_FIELDS.some((k) => k in changes) && current.sriStatus === 'autorizada') {
       throw new OrderError(409, 'La factura ya está autorizada por el SRI: no se pueden cambiar los datos del comprador');
     }
+    if (
+      changes.status === 'cancelado' &&
+      current.status !== 'cancelado' &&
+      (current.documentType ?? '01') === '01' &&
+      current.sriStatus === 'autorizada'
+    ) {
+      if (isConsumidorFinalIdentification(current.customerIdentification)) {
+        throw new OrderError(
+          409,
+          'Por normativa del SRI, una Factura autorizada a Consumidor Final no se puede anular.',
+        );
+      }
+      if (!current.creditNoteId) {
+        throw new OrderError(
+          409,
+          'Una Factura autorizada por el SRI solo se puede anular emitiendo una Nota de Crédito electrónica (04).',
+        );
+      }
+    }
     const order = { ...current, ...changes } as Order;
     if (changes.status === 'cancelado' && current.status !== 'cancelado') {
       order.sriStatus = 'anulada';
@@ -683,13 +702,36 @@ export function patchCreditNote(db: DatabaseSync, id: string, raw: unknown): Cre
   return inImmediateTx(db, () => {
     const row = db.prepare('SELECT json FROM credit_notes WHERE id = ?').get(id) as { json: string } | undefined;
     if (!row) throw new OrderError(404, 'Nota de crédito no encontrada');
-    const nc = { ...(JSON.parse(row.json) as CreditNote), ...changes } as CreditNote;
+    const prevNc = JSON.parse(row.json) as CreditNote;
+    const nc = { ...prevNc, ...changes } as CreditNote;
     db.prepare('UPDATE credit_notes SET json = ?, status = ?, change_seq = ? WHERE id = ?').run(
       JSON.stringify(nc),
       nc.sriStatus,
       nextCounter(db, 'change_seq'),
       id,
     );
+    if (nc.sriStatus === 'autorizada' && prevNc.sriStatus !== 'autorizada') {
+      const ordRow = db
+        .prepare('SELECT json FROM orders WHERE id = ?')
+        .get(nc.affectedOrderId) as { json: string } | undefined;
+      if (ordRow) {
+        const order = JSON.parse(ordRow.json) as Order;
+        if (order.status !== 'cancelado' && nc.total >= order.total - 0.01) {
+          const updatedOrder: Order = {
+            ...order,
+            status: 'cancelado',
+            sriStatus: 'anulada',
+          };
+          restoreForCancel(db, order, new Date().toISOString());
+          db.prepare('UPDATE orders SET json = ?, status = ?, change_seq = ? WHERE id = ?').run(
+            JSON.stringify(updatedOrder),
+            updatedOrder.status,
+            nextCounter(db, 'change_seq'),
+            order.id,
+          );
+        }
+      }
+    }
     return nc;
   });
 }

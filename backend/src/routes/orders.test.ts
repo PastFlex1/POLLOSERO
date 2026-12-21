@@ -798,3 +798,28 @@ test('PUT /api/docs/config actualiza el secuencial de comanda (arriba y reinicio
     assert.equal(third.comandaNumber, 1);
   });
 });
+
+test('SRI anulación: factura autorizada a Consumidor Final 409; factura autorizada con cliente 409 sin NC; NC autorizada total anula factura y devuelve stock', async () => {
+  await withServer(async ({ base, caja, db }) => {
+    const cfInv = ((await (await post(base, caja, '/api/orders', baseInput())).json()) as any).order;
+    assert.equal((await patch(base, caja, `/api/orders/${cfInv.id}`, { sriStatus: 'autorizada' })).status, 200);
+    const cfCancel = await patch(base, caja, `/api/orders/${cfInv.id}`, { status: 'cancelado' });
+    assert.equal(cfCancel.status, 409);
+
+    const idInv = ((await (await post(base, caja, '/api/orders', baseInput({ customerId: 'c-1' }))).json()) as any).order;
+    assert.equal((await patch(base, caja, `/api/orders/${idInv.id}`, { sriStatus: 'autorizada' })).status, 200);
+    const directCancel = await patch(base, caja, `/api/orders/${idInv.id}`, { status: 'cancelado' });
+    assert.equal(directCancel.status, 409);
+
+    const stockBeforeNc = (getDoc(db, 'products').value as any[]).find((p) => p.id === 'p1').stock;
+    const nc = ((await (await post(base, caja, '/api/credit-notes', { orderId: idInv.id, reason: 'ANULACIÓN' })).json()) as any).creditNote;
+    const authRes = await patch(base, caja, `/api/credit-notes/${nc.id}`, { sriStatus: 'autorizada', authorizationNumber: nc.accessKey });
+    assert.equal(authRes.status, 200);
+
+    const updatedOrd = JSON.parse((db.prepare('SELECT json FROM orders WHERE id = ?').get(idInv.id) as any).json);
+    assert.equal(updatedOrd.status, 'cancelado');
+    assert.equal(updatedOrd.sriStatus, 'anulada');
+    const stockAfterNc = (getDoc(db, 'products').value as any[]).find((p) => p.id === 'p1').stock;
+    assert.equal(stockAfterNc, stockBeforeNc + 2);
+  });
+});

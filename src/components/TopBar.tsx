@@ -27,6 +27,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { APP_LOGO_URL, APP_NAME, APP_TAGLINE } from '../brand';
 import { useEffect, useState } from 'react';
 import { ActiveTab } from '../types/pos';
 import { formatChickenCount } from '../utils/posLogic';
@@ -163,14 +164,22 @@ export function TopBar({
             <button
               type="button"
               onClick={() => handleSelectTab('caja')}
-              className="text-left min-w-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-white rounded"
+              className="flex items-center gap-2 text-left min-w-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-white rounded"
             >
-              <span className="block font-display text-xs sm:text-sm md:text-base font-bold tracking-tight leading-tight whitespace-nowrap truncate">
-                {companyName}
-                <span className="hidden sm:inline"> - PUNTO DE VENTA</span>
-              </span>
-              <span className="block text-[10px] sm:text-[11px] text-white/85 leading-tight whitespace-nowrap truncate">
-                {branchName} · {registerName}
+              <img
+                src={APP_LOGO_URL}
+                alt=""
+                className="w-9 h-9 rounded-full shrink-0 ring-2 ring-white/70 bg-white"
+              />
+              <span className="min-w-0">
+                <span className="block font-display text-xs sm:text-sm md:text-base font-bold tracking-tight leading-tight whitespace-nowrap truncate">
+                  {APP_NAME}
+                  <span className="hidden sm:inline font-semibold"> · {APP_TAGLINE}</span>
+                </span>
+                <span className="block text-[10px] sm:text-[11px] text-white/85 leading-tight whitespace-nowrap truncate">
+                  {companyName ? `${companyName} · ` : ''}
+                  {branchName} · {registerName}
+                </span>
               </span>
             </button>
           </div>
@@ -233,13 +242,16 @@ export function TopBar({
           />
           <aside className="relative z-10 w-80 max-w-[88vw] bg-white h-full shadow-2xl flex flex-col">
             <div className="bg-[#F26B21] text-white px-5 py-4 flex items-center justify-between shrink-0">
-              <div className="min-w-0">
+              <div className="min-w-0 flex items-center gap-2.5">
+                <img src={APP_LOGO_URL} alt="" className="w-10 h-10 rounded-full shrink-0 ring-2 ring-white/70 bg-white" />
+                <div className="min-w-0">
                 <p className="font-display text-sm font-bold leading-tight truncate">
-                  {companyName}
+                  {APP_NAME} · {APP_TAGLINE}
                 </p>
                 <p className="text-[11px] text-white/85 truncate">
                   {branchName} · {registerName}
                 </p>
+                </div>
               </div>
               <button
                 type="button"
