@@ -803,6 +803,132 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
     showToast(`Compra ${purchase.invoiceNumber} registrada y sumada al inventario.`);
   };
 
+  const handleUpdatePurchase = (
+    purchaseId: string,
+    input: {
+      supplierId: string;
+      invoiceNumber: string;
+      paymentMethod: PaymentMethod;
+      taxRate: number;
+      items: PurchaseItem[];
+      notes: string;
+    }
+  ) => {
+    const supplier = posState.suppliers.find((s) => s.id === input.supplierId);
+    const totals = calculatePurchaseTotals(input.items, input.taxRate);
+    const nowIso = new Date().toISOString();
+
+    setPosState((prev) => {
+      const target = prev.purchases.find((p) => p.id === purchaseId);
+      if (!target) return prev;
+
+      const newKardex: KardexEntry[] = [];
+      const updatedProducts =
+        target.status !== 'registrada'
+          ? prev.products
+          : prev.products.map((prod) => {
+              const oldQty = target.items
+                .filter((i) => i.productId === prod.id)
+                .reduce((s, i) => s + i.quantity, 0);
+              const matchedNew = input.items.filter((i) => i.productId === prod.id);
+              const newQty = matchedNew.reduce((s, i) => s + i.quantity, 0);
+              const delta = roundMoney(newQty - oldQty);
+              const latestCost =
+                matchedNew.length > 0
+                  ? matchedNew[matchedNew.length - 1].unitCost
+                  : prod.cost;
+              if (delta === 0 && latestCost === prod.cost) return prod;
+
+              const nextStock = roundMoney(Math.max(0, prod.stock + delta));
+              if (delta !== 0) {
+                newKardex.push({
+                  id: `kdx-ep-${Date.now()}-${prod.sku}`,
+                  createdAt: nowIso,
+                  productId: prod.id,
+                  productSku: prod.sku,
+                  productName: prod.name,
+                  type: delta > 0 ? 'ajuste_entrada' : 'ajuste_salida',
+                  reference: `EDIT COMP ${input.invoiceNumber}`,
+                  qtyIn: delta > 0 ? delta : 0,
+                  qtyOut: delta < 0 ? Math.abs(delta) : 0,
+                  previousStock: prod.stock,
+                  newStock: nextStock,
+                  unitCost: latestCost,
+                  note: 'Edición de compra a proveedor',
+                });
+              }
+              return { ...prod, stock: nextStock, cost: latestCost };
+            });
+
+      return {
+        ...prev,
+        products: updatedProducts,
+        kardex: [...newKardex, ...prev.kardex],
+        purchases: prev.purchases.map((p) =>
+          p.id === purchaseId
+            ? {
+                ...p,
+                supplierId: input.supplierId,
+                supplierName: supplier?.name ?? p.supplierName,
+                invoiceNumber: input.invoiceNumber,
+                paymentMethod: input.paymentMethod,
+                items: input.items,
+                subtotal: totals.subtotal,
+                taxAmount: totals.taxAmount,
+                total: totals.total,
+                notes: input.notes,
+              }
+            : p
+        ),
+      };
+    });
+
+    showToast(`Compra ${input.invoiceNumber} actualizada.`);
+  };
+
+  const handleDeletePurchase = (purchaseId: string) => {
+    setPosState((prev) => {
+      const target = prev.purchases.find((p) => p.id === purchaseId);
+      if (!target) return prev;
+      const nowIso = new Date().toISOString();
+      const newKardex: KardexEntry[] = [];
+      const updatedProducts =
+        target.status !== 'registrada'
+          ? prev.products
+          : prev.products.map((prod) => {
+              const qty = target.items
+                .filter((i) => i.productId === prod.id)
+                .reduce((s, i) => s + i.quantity, 0);
+              if (qty <= 0) return prod;
+              const nextStock = roundMoney(Math.max(0, prod.stock - qty));
+              newKardex.push({
+                id: `kdx-dp-${Date.now()}-${prod.sku}`,
+                createdAt: nowIso,
+                productId: prod.id,
+                productSku: prod.sku,
+                productName: prod.name,
+                type: 'ajuste_salida',
+                reference: `ELIM COMP ${target.invoiceNumber}`,
+                qtyIn: 0,
+                qtyOut: qty,
+                previousStock: prod.stock,
+                newStock: nextStock,
+                unitCost: prod.cost,
+                note: 'Eliminación de compra a proveedor',
+              });
+              return { ...prod, stock: nextStock };
+            });
+
+      return {
+        ...prev,
+        products: updatedProducts,
+        kardex: [...newKardex, ...prev.kardex],
+        purchases: prev.purchases.filter((p) => p.id !== purchaseId),
+      };
+    });
+    showToast('Registro de compra eliminado.');
+  };
+
   const handleVoidPurchase = (purchaseId: string) => {
     setPosState((prev) => {
       const target = prev.purchases.find((p) => p.id === purchaseId);
@@ -845,10 +971,11 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
     showToast('Compra anulada y stock ajustado.');
   };
 
-  const handleAddSupplier = (s: Omit<Supplier, 'id'>) => {
+  const handleAddSupplier = (s: Omit<Supplier, 'id'>): Supplier => {
     const created: Supplier = { ...s, id: `sup-${Date.now()}` };
     setPosState((prev) => ({ ...prev, suppliers: [created, ...prev.suppliers] }));
     showToast(`Proveedor "${created.name}" registrado.`);
+    return created;
   };
 
   const handleDeleteSupplier = (id: string) => {
@@ -1297,13 +1424,18 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
             suppliers={posState.suppliers}
             products={posState.products}
             onRegisterPurchase={handleRegisterPurchase}
+            onAddSupplier={handleAddSupplier}
           />
         )}
 
         {activeTab === 'compras_historial' && (
           <HistorialComprasView
             purchases={posState.purchases}
+            suppliers={posState.suppliers}
+            products={posState.products}
             onVoidPurchase={handleVoidPurchase}
+            onUpdatePurchase={handleUpdatePurchase}
+            onDeletePurchase={handleDeletePurchase}
           />
         )}
 

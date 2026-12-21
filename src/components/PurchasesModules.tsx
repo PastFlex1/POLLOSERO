@@ -1,5 +1,5 @@
-import { Plus, Search, ShoppingBag, Trash2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Pencil, Plus, Search, ShoppingBag, Trash2, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { PaymentMethod, Product, Purchase, PurchaseItem, Supplier } from '../types/pos';
 import {
   calculatePurchaseTotals,
@@ -10,6 +10,215 @@ import {
 import { CustomSelect } from './ui/CustomSelect';
 import { SriIdLookupButton } from './SriIdLookupButton';
 import { TablePagination, usePagination } from './ui/TablePagination';
+
+interface NewSupplierFormProps {
+  idPrefix: string;
+  onAddSupplier: (s: Omit<Supplier, 'id'>) => Supplier | void;
+  onSaved?: (created?: Supplier) => void;
+  onCancel?: () => void;
+}
+
+function NewSupplierForm({
+  idPrefix,
+  onAddSupplier,
+  onSaved,
+  onCancel,
+}: NewSupplierFormProps) {
+  const [ruc, setRuc] = useState('');
+  const [name, setName] = useState('');
+  const [contactName, setContactName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
+  const [category, setCategory] = useState('Pollos y Cárnicos');
+  const [address, setAddress] = useState('');
+  const [lookupHint, setLookupHint] = useState('');
+  const [error, setError] = useState('');
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!ruc.trim() || !name.trim()) {
+      setError('Ingresa el RUC y la razón social del proveedor.');
+      return;
+    }
+    setError('');
+    const created = onAddSupplier({
+      ruc: ruc.trim(),
+      name: name.trim(),
+      contactName: contactName.trim(),
+      phone: phone.trim(),
+      email: email.trim(),
+      category: category.trim(),
+      address: address.trim(),
+    });
+    setRuc('');
+    setName('');
+    setContactName('');
+    setPhone('');
+    setEmail('');
+    setAddress('');
+    setLookupHint('');
+    onSaved?.(created ?? undefined);
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-3.5">
+      <div>
+        <label htmlFor={`${idPrefix}-ruc`} className="block text-xs font-semibold text-[#4B5563] mb-1">
+          RUC *
+        </label>
+        <div className="flex items-center gap-1.5">
+          <input
+            id={`${idPrefix}-ruc`}
+            type="text"
+            value={ruc}
+            onChange={(e) => {
+              setRuc(e.target.value.replace(/\D/g, ''));
+              setLookupHint('');
+              setError('');
+            }}
+            placeholder="1790016919001"
+            className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#D1D5DB] rounded-lg focus:outline-none focus:border-[#F26B21]"
+          />
+          <SriIdLookupButton
+            identificacion={ruc}
+            mode="ruc"
+            label="SRI"
+            onSuccess={(res) => {
+              setError('');
+              setRuc(res.identificacion || ruc);
+              setName(res.razonSocial || res.nombreCompleto || '');
+              if (res.actividadEconomicaPrincipal) {
+                setCategory(res.actividadEconomicaPrincipal.slice(0, 60));
+              }
+              setLookupHint(`Consultado en ${res.source || 'SRI'} (${res.estado || 'ACTIVO'})`);
+            }}
+            onError={(msg) => {
+              setLookupHint('');
+              setError(msg);
+            }}
+          />
+        </div>
+        {lookupHint && (
+          <p className="text-[11px] font-medium text-[#15803D] mt-1">{lookupHint}</p>
+        )}
+      </div>
+
+      <div>
+        <label htmlFor={`${idPrefix}-name`} className="block text-xs font-semibold text-[#4B5563] mb-1">
+          Razón social *
+        </label>
+        <input
+          id={`${idPrefix}-name`}
+          type="text"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Ej. Avícola Santa Clara S.A."
+          className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg focus:outline-none focus:border-[#F26B21]"
+        />
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label htmlFor={`${idPrefix}-contact`} className="block text-xs font-semibold text-[#4B5563] mb-1">
+            Contacto
+          </label>
+          <input
+            id={`${idPrefix}-contact`}
+            type="text"
+            value={contactName}
+            onChange={(e) => setContactName(e.target.value)}
+            className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg focus:outline-none focus:border-[#F26B21]"
+          />
+        </div>
+        <div>
+          <label htmlFor={`${idPrefix}-phone`} className="block text-xs font-semibold text-[#4B5563] mb-1">
+            Teléfono
+          </label>
+          <input
+            id={`${idPrefix}-phone`}
+            type="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg focus:outline-none focus:border-[#F26B21]"
+          />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label htmlFor={`${idPrefix}-email`} className="block text-xs font-semibold text-[#4B5563] mb-1">
+            Correo
+          </label>
+          <input
+            id={`${idPrefix}-email`}
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg focus:outline-none focus:border-[#F26B21]"
+          />
+        </div>
+        <div>
+          <label htmlFor={`${idPrefix}-cat`} className="block text-xs font-semibold text-[#4B5563] mb-1">
+            Rubro
+          </label>
+          <input
+            id={`${idPrefix}-cat`}
+            type="text"
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg focus:outline-none focus:border-[#F26B21]"
+          />
+        </div>
+      </div>
+
+      <div>
+        <label htmlFor={`${idPrefix}-addr`} className="block text-xs font-semibold text-[#4B5563] mb-1">
+          Dirección
+        </label>
+        <input
+          id={`${idPrefix}-addr`}
+          type="text"
+          value={address}
+          onChange={(e) => setAddress(e.target.value)}
+          className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg focus:outline-none focus:border-[#F26B21]"
+        />
+      </div>
+
+      {error && (
+        <p role="alert" className="text-xs font-medium text-[#B91C1C]">
+          {error}
+        </p>
+      )}
+
+      {onCancel ? (
+        <div className="pt-2 flex items-center justify-end gap-2.5 border-t border-[#F1EFEA]">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="px-4 py-2 text-xs sm:text-sm font-semibold text-[#57534E] bg-[#F1EFEA] hover:bg-[#E7E4DC] rounded-xl cursor-pointer"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            className="inline-flex items-center justify-center gap-1.5 py-2 px-5 text-xs sm:text-sm font-semibold text-white bg-[#F26B21] hover:bg-[#EA580C] rounded-xl cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Guardar proveedor</span>
+          </button>
+        </div>
+      ) : (
+        <button
+          type="submit"
+          className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-4 text-sm font-semibold text-white bg-[#F26B21] hover:bg-[#EA580C] rounded-xl cursor-pointer"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Guardar proveedor</span>
+        </button>
+      )}
+    </form>
+  );
+}
 
 /* ==================== 1. REGISTRAR COMPRAS ==================== */
 interface RegistrarComprasViewProps {
@@ -23,18 +232,30 @@ interface RegistrarComprasViewProps {
     items: PurchaseItem[];
     notes: string;
   }) => void;
+  onAddSupplier?: (s: Omit<Supplier, 'id'>) => Supplier | void;
 }
 
 export function RegistrarComprasView({
   suppliers,
   products,
   onRegisterPurchase,
+  onAddSupplier,
 }: RegistrarComprasViewProps) {
   const [supplierId, setSupplierId] = useState(suppliers[0]?.id ?? '');
   const [invoiceNumber, setInvoiceNumber] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('transferencia');
   const [taxRate, setTaxRate] = useState<number>(15);
   const [notes, setNotes] = useState('');
+  const [supplierModalOpen, setSupplierModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!supplierModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSupplierModalOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [supplierModalOpen]);
 
   // Line entry
   const [selectedProductId, setSelectedProductId] = useState(products[0]?.id ?? '');
@@ -120,19 +341,35 @@ export function RegistrarComprasView({
               <label htmlFor="pur-supplier" className="block text-xs font-semibold text-[#4B5563] mb-1">
                 Proveedor *
               </label>
-              <CustomSelect
-                id="pur-supplier"
-                searchable
-                searchPlaceholder="Buscar proveedor o RUC..."
-                value={supplierId}
-                onChange={setSupplierId}
-                options={suppliers.map((s) => ({
-                  value: s.id,
-                  label: s.name,
-                  badge: s.ruc,
-                  sublabel: s.category,
-                }))}
-              />
+              <div className="flex items-center gap-1.5">
+                <div className="flex-1 min-w-0">
+                  <CustomSelect
+                    id="pur-supplier"
+                    searchable
+                    searchPlaceholder="Buscar proveedor o RUC..."
+                    value={supplierId}
+                    onChange={setSupplierId}
+                    options={suppliers.map((s) => ({
+                      value: s.id,
+                      label: s.name,
+                      badge: s.ruc,
+                      sublabel: s.category,
+                    }))}
+                  />
+                </div>
+                {onAddSupplier && (
+                  <button
+                    type="button"
+                    onClick={() => setSupplierModalOpen(true)}
+                    title="Crear nuevo proveedor"
+                    aria-label="Crear nuevo proveedor"
+                    className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-[#C2410C] bg-[#FFF3EC] hover:bg-[#FFEDD5] border border-[#FED7AA] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Nuevo</span>
+                  </button>
+                )}
+              </div>
             </div>
             <div>
               <label htmlFor="pur-invoice" className="block text-xs font-semibold text-[#4B5563] mb-1">
@@ -337,21 +574,106 @@ export function RegistrarComprasView({
           </button>
         </aside>
       </form>
+
+      {supplierModalOpen && onAddSupplier && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="purchase-supplier-modal-title"
+          className="fixed inset-0 z-50 bg-[#18181B]/50 flex items-center justify-center p-3 sm:p-4"
+        >
+          <div className="bg-white border border-[#E5E2DC] rounded-2xl w-full max-w-lg max-h-[92dvh] flex flex-col overflow-hidden shadow-xl">
+            <div className="px-5 py-4 border-b border-[#E5E2DC] flex items-center justify-between gap-3 shrink-0">
+              <div>
+                <h2
+                  id="purchase-supplier-modal-title"
+                  className="text-base font-bold text-[#18181B]"
+                >
+                  Nuevo proveedor
+                </h2>
+                <p className="text-xs text-[#6B7280]">
+                  Regístralo con consulta SRI o manualmente para usarlo en esta compra.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSupplierModalOpen(false)}
+                aria-label="Cerrar ventana"
+                className="p-1.5 text-[#57534E] hover:text-[#18181B] rounded-lg hover:bg-[#F1EFEA] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto">
+              <NewSupplierForm
+                idPrefix="pur-sup-modal"
+                onAddSupplier={onAddSupplier}
+                onSaved={(created) => {
+                  if (created?.id) setSupplierId(created.id);
+                  setSupplierModalOpen(false);
+                }}
+                onCancel={() => setSupplierModalOpen(false)}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
 
 /* ==================== 2. HISTORIAL DE COMPRAS ==================== */
+export interface UpdatePurchaseInput {
+  supplierId: string;
+  invoiceNumber: string;
+  paymentMethod: PaymentMethod;
+  taxRate: number;
+  items: PurchaseItem[];
+  notes: string;
+}
+
 interface HistorialComprasViewProps {
   purchases: Purchase[];
+  suppliers: Supplier[];
+  products: Product[];
   onVoidPurchase: (purchaseId: string) => void;
+  onUpdatePurchase: (purchaseId: string, input: UpdatePurchaseInput) => void;
+  onDeletePurchase: (purchaseId: string) => void;
 }
 
 export function HistorialComprasView({
   purchases,
+  suppliers,
+  products,
   onVoidPurchase,
+  onUpdatePurchase,
+  onDeletePurchase,
 }: HistorialComprasViewProps) {
   const [search, setSearch] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  // Edit modal state
+  const [editingPurchase, setEditingPurchase] = useState<Purchase | null>(null);
+  const [editSupplierId, setEditSupplierId] = useState('');
+  const [editInvoiceNumber, setEditInvoiceNumber] = useState('');
+  const [editPaymentMethod, setEditPaymentMethod] = useState<PaymentMethod>('transferencia');
+  const [editTaxRate, setEditTaxRate] = useState<number>(15);
+  const [editNotes, setEditNotes] = useState('');
+  const [editItems, setEditItems] = useState<PurchaseItem[]>([]);
+  const [editSelectedProductId, setEditSelectedProductId] = useState(products[0]?.id ?? '');
+  const [editLineQty, setEditLineQty] = useState('1');
+  const [editLineCost, setEditLineCost] = useState('0');
+  const [editError, setEditError] = useState('');
+
+  useEffect(() => {
+    if (!editingPurchase) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setEditingPurchase(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [editingPurchase]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -369,6 +691,102 @@ export function HistorialComprasView({
     .reduce((sum, p) => sum + p.total, 0);
 
   const purchasesPagination = usePagination(filtered, 10, search);
+
+  const openEditModal = (purchase: Purchase) => {
+    setEditingPurchase(purchase);
+    setEditSupplierId(purchase.supplierId || suppliers[0]?.id || '');
+    setEditInvoiceNumber(purchase.invoiceNumber);
+    setEditPaymentMethod(purchase.paymentMethod);
+    const inferredRate =
+      purchase.subtotal > 0
+        ? Math.round((purchase.taxAmount / purchase.subtotal) * 100)
+        : 15;
+    setEditTaxRate([0, 5, 15].includes(inferredRate) ? inferredRate : 15);
+    setEditNotes(purchase.notes || '');
+    setEditItems(purchase.items.map((i) => ({ ...i })));
+    const firstProd = products[0];
+    setEditSelectedProductId(firstProd?.id ?? '');
+    setEditLineQty('1');
+    setEditLineCost(String(firstProd?.cost ?? 0));
+    setEditError('');
+  };
+
+  const handleEditProductChange = (prodId: string) => {
+    setEditSelectedProductId(prodId);
+    const p = products.find((x) => x.id === prodId);
+    if (p) setEditLineCost(String(p.cost));
+  };
+
+  const handleEditAddLine = () => {
+    const product = products.find((p) => p.id === editSelectedProductId);
+    const qty = parseFloat(editLineQty);
+    const cost = parseFloat(editLineCost);
+    if (!product || !Number.isFinite(qty) || qty <= 0 || !Number.isFinite(cost) || cost < 0) {
+      setEditError('Verifica el producto, cantidad (> 0) y costo unitario.');
+      return;
+    }
+    setEditError('');
+    setEditItems((prev) => [
+      ...prev,
+      {
+        productId: product.id,
+        productName: product.name,
+        sku: product.sku,
+        quantity: qty,
+        unitCost: roundMoney(cost),
+        subtotal: roundMoney(qty * cost),
+      },
+    ]);
+  };
+
+  const handleEditLineChange = (idx: number, field: 'quantity' | 'unitCost', raw: string) => {
+    const val = parseFloat(raw);
+    const safe = Number.isFinite(val) && val >= 0 ? val : 0;
+    setEditItems((prev) =>
+      prev.map((item, i) => {
+        if (i !== idx) return item;
+        const nextQty = field === 'quantity' ? safe : item.quantity;
+        const nextCost = field === 'unitCost' ? safe : item.unitCost;
+        return {
+          ...item,
+          quantity: nextQty,
+          unitCost: nextCost,
+          subtotal: roundMoney(nextQty * nextCost),
+        };
+      })
+    );
+  };
+
+  const editTotals = useMemo(
+    () => calculatePurchaseTotals(editItems, editTaxRate),
+    [editItems, editTaxRate]
+  );
+
+  const handleEditSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingPurchase) return;
+    if (!editSupplierId) {
+      setEditError('Selecciona un proveedor.');
+      return;
+    }
+    if (!editInvoiceNumber.trim()) {
+      setEditError('Ingresa el número de factura del proveedor.');
+      return;
+    }
+    if (editItems.length === 0 || editItems.some((i) => i.quantity <= 0)) {
+      setEditError('La compra debe tener al menos un artículo con cantidad mayor a 0.');
+      return;
+    }
+    onUpdatePurchase(editingPurchase.id, {
+      supplierId: editSupplierId,
+      invoiceNumber: editInvoiceNumber.trim(),
+      paymentMethod: editPaymentMethod,
+      taxRate: editTaxRate,
+      items: editItems,
+      notes: editNotes.trim(),
+    });
+    setEditingPurchase(null);
+  };
 
   return (
     <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-6">
@@ -412,7 +830,9 @@ export function HistorialComprasView({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F3F4F6]">
-              {purchasesPagination.pageItems.map((p) => (
+              {purchasesPagination.pageItems.map((p) => {
+                const isConfirmingDelete = confirmDeleteId === p.id;
+                return (
                 <tr key={p.id} className="hover:bg-[#F9FAFB]">
                   <td className="py-3 px-4 font-mono text-xs font-bold text-[#18181B]">
                     {p.invoiceNumber}
@@ -442,19 +862,60 @@ export function HistorialComprasView({
                   <td className="py-3 px-4 text-right font-mono font-bold text-[#18181B]">
                     {formatCurrency(p.total)}
                   </td>
-                  <td className="py-3 px-4 text-right">
+                  <td className="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(p)}
+                      aria-label={`Editar compra ${p.invoiceNumber}`}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#18181B] bg-[#F1EFEA] hover:bg-[#E7E4DC] rounded-lg cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Editar</span>
+                    </button>
                     {p.status === 'registrada' && (
                       <button
                         type="button"
                         onClick={() => onVoidPurchase(p.id)}
-                        className="px-2.5 py-1.5 text-xs font-semibold text-[#B91C1C] bg-[#FEF2F2] hover:bg-[#FEE2E2] rounded-lg cursor-pointer"
+                        className="px-2.5 py-1.5 text-xs font-semibold text-[#B45309] bg-[#FEF3C7] hover:bg-[#FDE68A] rounded-lg cursor-pointer"
                       >
                         Anular
                       </button>
                     )}
+                    {isConfirmingDelete ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onDeletePurchase(p.id);
+                            setConfirmDeleteId(null);
+                          }}
+                          className="px-2.5 py-1.5 text-xs font-semibold text-white bg-[#B91C1C] hover:bg-[#991B1B] rounded-lg cursor-pointer"
+                        >
+                          Confirmar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="px-2 py-1.5 text-xs font-semibold text-[#57534E] bg-[#F3F4F6] hover:bg-[#E5E7EB] rounded-lg cursor-pointer"
+                        >
+                          No
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(p.id)}
+                        aria-label={`Eliminar compra ${p.invoiceNumber}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#B91C1C] bg-[#FEF2F2] hover:bg-[#FEE2E2] rounded-lg cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Eliminar</span>
+                      </button>
+                    )}
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -468,6 +929,280 @@ export function HistorialComprasView({
           itemLabel="compras"
         />
       </section>
+
+      {/* Edit Purchase Modal */}
+      {editingPurchase && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-purchase-modal-title"
+          className="fixed inset-0 z-50 bg-[#18181B]/50 flex items-center justify-center p-3 sm:p-4"
+        >
+          <div className="bg-white border border-[#E5E2DC] rounded-2xl w-full max-w-2xl max-h-[94dvh] flex flex-col overflow-hidden shadow-xl">
+            <div className="px-5 py-4 border-b border-[#E5E2DC] flex items-center justify-between gap-3 shrink-0">
+              <div>
+                <h2
+                  id="edit-purchase-modal-title"
+                  className="text-base font-bold text-[#18181B]"
+                >
+                  Editar compra {editingPurchase.invoiceNumber}
+                </h2>
+                <p className="text-xs text-[#6B7280]">
+                  Los cambios en cantidades actualizan automáticamente el stock y Kardex.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingPurchase(null)}
+                aria-label="Cerrar edición de compra"
+                className="p-1.5 text-[#57534E] hover:text-[#18181B] rounded-lg hover:bg-[#F1EFEA] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleEditSubmit} className="p-5 space-y-4 overflow-y-auto">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="edit-pur-sup" className="block text-xs font-semibold text-[#4B5563] mb-1">
+                    Proveedor *
+                  </label>
+                  <CustomSelect
+                    id="edit-pur-sup"
+                    searchable
+                    value={editSupplierId}
+                    onChange={setEditSupplierId}
+                    options={suppliers.map((s) => ({
+                      value: s.id,
+                      label: s.name,
+                      badge: s.ruc,
+                    }))}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="edit-pur-inv" className="block text-xs font-semibold text-[#4B5563] mb-1">
+                    N° Factura proveedor *
+                  </label>
+                  <input
+                    id="edit-pur-inv"
+                    type="text"
+                    value={editInvoiceNumber}
+                    onChange={(e) => setEditInvoiceNumber(e.target.value)}
+                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#D1D5DB] rounded-xl focus:outline-none focus:border-[#F26B21]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="edit-pur-pay" className="block text-xs font-semibold text-[#4B5563] mb-1">
+                    Forma de pago
+                  </label>
+                  <CustomSelect
+                    id="edit-pur-pay"
+                    value={editPaymentMethod}
+                    onChange={(val) => setEditPaymentMethod(val as PaymentMethod)}
+                    options={[
+                      { value: 'transferencia', label: 'Transferencia bancaria' },
+                      { value: 'efectivo', label: 'Efectivo' },
+                      { value: 'tarjeta', label: 'Tarjeta' },
+                    ]}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="edit-pur-tax" className="block text-xs font-semibold text-[#4B5563] mb-1">
+                    Tarifa IVA compra
+                  </label>
+                  <CustomSelect
+                    id="edit-pur-tax"
+                    value={String(editTaxRate)}
+                    onChange={(val) => setEditTaxRate(Number(val))}
+                    options={[
+                      { value: '15', label: 'IVA 15%', badge: '15%' },
+                      { value: '0', label: 'IVA 0% (Alimentos básicos)', badge: '0%' },
+                      { value: '5', label: 'IVA 5%', badge: '5%' },
+                    ]}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2.5 border border-[#E5E7EB] rounded-xl p-3.5 bg-[#FAF9F7]">
+                <p className="text-xs font-bold text-[#18181B]">Artículos de la compra</p>
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                  <div className="sm:col-span-5">
+                    <label htmlFor="edit-pur-prod" className="block text-[11px] font-semibold text-[#4B5563] mb-1">
+                      Agregar producto
+                    </label>
+                    <CustomSelect
+                      id="edit-pur-prod"
+                      size="sm"
+                      searchable
+                      value={editSelectedProductId}
+                      onChange={handleEditProductChange}
+                      options={products.map((p) => ({
+                        value: p.id,
+                        label: p.name,
+                        badge: `#${p.sku}`,
+                      }))}
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label htmlFor="edit-pur-qty" className="block text-[11px] font-semibold text-[#4B5563] mb-1">
+                      Cant.
+                    </label>
+                    <input
+                      id="edit-pur-qty"
+                      type="number"
+                      step="1"
+                      min="1"
+                      value={editLineQty}
+                      onChange={(e) => setEditLineQty(e.target.value)}
+                      className="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-[#D1D5DB] rounded-lg"
+                    />
+                  </div>
+                  <div className="sm:col-span-3">
+                    <label htmlFor="edit-pur-cost" className="block text-[11px] font-semibold text-[#4B5563] mb-1">
+                      Costo unit. ($)
+                    </label>
+                    <input
+                      id="edit-pur-cost"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={editLineCost}
+                      onChange={(e) => setEditLineCost(e.target.value)}
+                      className="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-[#D1D5DB] rounded-lg"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <button
+                      type="button"
+                      onClick={handleEditAddLine}
+                      className="w-full py-1.5 px-2.5 text-xs font-semibold text-white bg-[#1C1917] hover:bg-[#292524] rounded-lg cursor-pointer"
+                    >
+                      + Añadir
+                    </button>
+                  </div>
+                </div>
+
+                {editItems.length > 0 && (
+                  <div className="overflow-x-auto bg-white border border-[#E5E7EB] rounded-lg">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-[#E5E7EB] text-[#6B7280] bg-[#F9FAFB]">
+                          <th className="py-2 px-3">Producto</th>
+                          <th className="py-2 px-2 text-right w-20">Cant.</th>
+                          <th className="py-2 px-2 text-right w-24">Costo unit.</th>
+                          <th className="py-2 px-3 text-right">Subtotal</th>
+                          <th className="py-2 px-2"></th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#F3F4F6]">
+                        {editItems.map((item, idx) => (
+                          <tr key={`${item.productId}-${idx}`}>
+                            <td className="py-2 px-3 font-semibold text-[#18181B]">
+                              #{item.sku} · {item.productName}
+                            </td>
+                            <td className="py-1.5 px-2 text-right">
+                              <input
+                                type="number"
+                                min="0.01"
+                                step="any"
+                                aria-label={`Cantidad de ${item.productName}`}
+                                value={item.quantity}
+                                onChange={(e) =>
+                                  handleEditLineChange(idx, 'quantity', e.target.value)
+                                }
+                                className="w-16 px-1.5 py-1 text-right font-mono border border-[#D1D5DB] rounded bg-white"
+                              />
+                            </td>
+                            <td className="py-1.5 px-2 text-right">
+                              <input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                aria-label={`Costo de ${item.productName}`}
+                                value={item.unitCost}
+                                onChange={(e) =>
+                                  handleEditLineChange(idx, 'unitCost', e.target.value)
+                                }
+                                className="w-20 px-1.5 py-1 text-right font-mono border border-[#D1D5DB] rounded bg-white"
+                              />
+                            </td>
+                            <td className="py-2 px-3 text-right font-mono font-bold">
+                              {formatCurrency(item.subtotal)}
+                            </td>
+                            <td className="py-2 px-2 text-right">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditItems((prev) => prev.filter((_, i) => i !== idx))
+                                }
+                                aria-label={`Quitar ${item.productName}`}
+                                className="p-1 text-[#9CA3AF] hover:text-[#B91C1C] cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
+                <div>
+                  <label htmlFor="edit-pur-notes" className="block text-xs font-semibold text-[#4B5563] mb-1">
+                    Notas / Observaciones
+                  </label>
+                  <input
+                    id="edit-pur-notes"
+                    type="text"
+                    value={editNotes}
+                    onChange={(e) => setEditNotes(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-white border border-[#D1D5DB] rounded-lg"
+                  />
+                </div>
+                <div className="bg-[#FAF9F7] border border-[#E5E7EB] rounded-xl p-3 space-y-1 text-xs">
+                  <div className="flex justify-between text-[#6B7280]">
+                    <span>Subtotal</span>
+                    <span className="font-mono">{formatCurrency(editTotals.subtotal)}</span>
+                  </div>
+                  <div className="flex justify-between text-[#6B7280]">
+                    <span>IVA ({editTaxRate}%)</span>
+                    <span className="font-mono">{formatCurrency(editTotals.taxAmount)}</span>
+                  </div>
+                  <div className="flex justify-between text-sm font-bold text-[#18181B] pt-1 border-t border-[#E5E7EB]">
+                    <span>Total compra</span>
+                    <span className="font-mono">{formatCurrency(editTotals.total)}</span>
+                  </div>
+                </div>
+              </div>
+
+              {editError && (
+                <p role="alert" className="text-xs font-medium text-[#B91C1C]">
+                  {editError}
+                </p>
+              )}
+
+              <div className="pt-2 flex items-center justify-end gap-2.5 border-t border-[#F1EFEA]">
+                <button
+                  type="button"
+                  onClick={() => setEditingPurchase(null)}
+                  className="px-4 py-2 text-xs sm:text-sm font-semibold text-[#57534E] bg-[#F1EFEA] hover:bg-[#E7E4DC] rounded-xl cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 text-xs sm:text-sm font-semibold text-white bg-[#F26B21] hover:bg-[#EA580C] rounded-xl cursor-pointer"
+                >
+                  Guardar cambios
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
@@ -484,40 +1219,7 @@ export function ProveedoresView({
   onAddSupplier,
   onDeleteSupplier,
 }: ProveedoresViewProps) {
-  const [ruc, setRuc] = useState('');
-  const [name, setName] = useState('');
-  const [contactName, setContactName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [category, setCategory] = useState('Pollos y Cárnicos');
-  const [address, setAddress] = useState('');
-  const [lookupHint, setLookupHint] = useState('');
-  const [error, setError] = useState('');
   const suppliersPagination = usePagination(suppliers, 10);
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!ruc.trim() || !name.trim()) {
-      setError('Ingresa el RUC y la razón social del proveedor.');
-      return;
-    }
-    setError('');
-    onAddSupplier({
-      ruc: ruc.trim(),
-      name: name.trim(),
-      contactName: contactName.trim(),
-      phone: phone.trim(),
-      email: email.trim(),
-      category: category.trim(),
-      address: address.trim(),
-    });
-    setRuc('');
-    setName('');
-    setContactName('');
-    setPhone('');
-    setEmail('');
-    setAddress('');
-  };
 
   return (
     <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-6">
@@ -531,139 +1233,10 @@ export function ProveedoresView({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <form
-          onSubmit={handleSubmit}
-          className="lg:col-span-4 bg-white border border-[#E5E7EB] rounded-2xl p-5 space-y-3.5"
-        >
+        <div className="lg:col-span-4 bg-white border border-[#E5E7EB] rounded-2xl p-5 space-y-3.5">
           <h2 className="text-base font-bold text-[#18181B]">Nuevo proveedor</h2>
-          <div>
-            <label htmlFor="sup-ruc" className="block text-xs font-semibold text-[#4B5563] mb-1">
-              RUC *
-            </label>
-            <div className="flex items-center gap-1.5">
-              <input
-                id="sup-ruc"
-                type="text"
-                value={ruc}
-                onChange={(e) => {
-                  setRuc(e.target.value.replace(/\D/g, ''));
-                  setLookupHint('');
-                  setError('');
-                }}
-                placeholder="1790016919001"
-                className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#D1D5DB] rounded-lg"
-              />
-              <SriIdLookupButton
-                identificacion={ruc}
-                mode="ruc"
-                label="SRI"
-                onSuccess={(res) => {
-                  setError('');
-                  setRuc(res.identificacion || ruc);
-                  setName(res.razonSocial || res.nombreCompleto || '');
-                  if (res.actividadEconomicaPrincipal) {
-                    setCategory(res.actividadEconomicaPrincipal.slice(0, 60));
-                  }
-                  setLookupHint(`Consultado en ${res.source || 'SRI'} (${res.estado || 'ACTIVO'})`);
-                }}
-                onError={(msg) => {
-                  setLookupHint('');
-                  setError(msg);
-                }}
-              />
-            </div>
-            {lookupHint && (
-              <p className="text-[11px] font-medium text-[#15803D] mt-1">{lookupHint}</p>
-            )}
-          </div>
-          <div>
-            <label htmlFor="sup-name" className="block text-xs font-semibold text-[#4B5563] mb-1">
-              Razón social *
-            </label>
-            <input
-              id="sup-name"
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Ej. Avícola Santa Clara S.A."
-              className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="sup-contact" className="block text-xs font-semibold text-[#4B5563] mb-1">
-                Contacto
-              </label>
-              <input
-                id="sup-contact"
-                type="text"
-                value={contactName}
-                onChange={(e) => setContactName(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg"
-              />
-            </div>
-            <div>
-              <label htmlFor="sup-phone" className="block text-xs font-semibold text-[#4B5563] mb-1">
-                Teléfono
-              </label>
-              <input
-                id="sup-phone"
-                type="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg"
-              />
-            </div>
-          </div>
-          <div>
-            <label htmlFor="sup-email" className="block text-xs font-semibold text-[#4B5563] mb-1">
-              Correo
-            </label>
-            <input
-              id="sup-email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg"
-            />
-          </div>
-          <div>
-            <label htmlFor="sup-cat" className="block text-xs font-semibold text-[#4B5563] mb-1">
-              Rubro
-            </label>
-            <input
-              id="sup-cat"
-              type="text"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg"
-            />
-          </div>
-          <div>
-            <label htmlFor="sup-addr" className="block text-xs font-semibold text-[#4B5563] mb-1">
-              Dirección
-            </label>
-            <input
-              id="sup-addr"
-              type="text"
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg"
-            />
-          </div>
-          {error && (
-            <p role="alert" className="text-xs font-medium text-[#B91C1C]">
-              {error}
-            </p>
-          )}
-          <button
-            type="submit"
-            className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-4 text-sm font-semibold text-white bg-[#F26B21] hover:bg-[#EA580C] rounded-xl cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Guardar proveedor</span>
-          </button>
-        </form>
+          <NewSupplierForm idPrefix="sup" onAddSupplier={onAddSupplier} />
+        </div>
 
         <section className="lg:col-span-8 bg-white border border-[#E5E7EB] rounded-2xl overflow-hidden">
           <div className="px-5 py-4 border-b border-[#E5E7EB]">
