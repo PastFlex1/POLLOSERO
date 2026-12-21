@@ -58,6 +58,15 @@ export function buildState(db: DatabaseSync): PosState {
   const currentShift = shiftRow ? (JSON.parse(shiftRow.json) as PosState['currentShift']) : undefined;
   const maxFolio = (db.prepare('SELECT MAX(folio) AS m FROM orders').get() as { m: number | null }).m ?? 0;
   const shiftCount = (db.prepare('SELECT COUNT(*) AS n FROM shifts').get() as { n: number }).n;
+  const nextFolio = Math.max(counter(db, 'folio'), maxFolio) + 1;
+  const hasComandaCounter = db.prepare("SELECT 1 FROM counters WHERE key = 'comanda'").get() !== undefined;
+  const cfgComandaNext =
+    typeof config?.admin?.nextComandaSeq === 'number' && Number.isInteger(config.admin.nextComandaSeq) && config.admin.nextComandaSeq >= 1
+      ? config.admin.nextComandaSeq
+      : 1;
+  const nextComandaSeq = hasComandaCounter
+    ? counter(db, 'comanda') + 1
+    : Math.max(nextFolio, cfgComandaNext);
 
   return {
     version: 3,
@@ -73,7 +82,8 @@ export function buildState(db: DatabaseSync): PosState {
     purchases: arr('purchases'),
     promotions: arr('promotions'),
     kardex: rows(db, 'SELECT json FROM kardex ORDER BY id DESC') as PosState['kardex'],
-    nextFolio: Math.max(counter(db, 'folio'), maxFolio) + 1,
+    nextFolio,
+    nextComandaSeq,
     ovenAvailable: typeof oven.ovenAvailable === 'number' ? oven.ovenAvailable : 0,
     ovenCookedToday: typeof oven.ovenCookedToday === 'number' ? oven.ovenCookedToday : 0,
     ovenBatches: Array.isArray(oven.ovenBatches) ? oven.ovenBatches : [],

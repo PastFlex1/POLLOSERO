@@ -1,4 +1,4 @@
-import { CheckCircle2, Hash, Save } from 'lucide-react';
+import { Check, CheckCircle2, ChefHat, Hash, Pencil, Save, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { CreditNote, EmissionPoint, Order, SriDocumentCode, SystemConfig } from '../types/pos';
 import {
@@ -18,6 +18,8 @@ interface SriSecuencialesSectionProps {
   /** Ventas y notas del servidor: el próximo número mostrado es el que asignará el servidor. */
   orders?: Order[];
   creditNotes?: CreditNote[];
+  /** Próximo número de comanda del servidor (contador 'comanda' + 1). */
+  nextComandaSeq?: number;
 }
 
 export function SriSecuencialesSection({
@@ -25,6 +27,7 @@ export function SriSecuencialesSection({
   onUpdateConfig,
   orders = [],
   creditNotes = [],
+  nextComandaSeq = 1,
 }: SriSecuencialesSectionProps) {
   const nextFor = (ep: EmissionPoint, code: SriDocumentCode) =>
     getServerNextSequential(ep, code, orders, creditNotes);
@@ -32,6 +35,18 @@ export function SriSecuencialesSection({
   const [newEst, setNewEst] = useState('001');
   const [newPto, setNewPto] = useState('003');
   const [newEpDesc, setNewEpDesc] = useState('');
+
+  const [editingEpId, setEditingEpId] = useState<string | null>(null);
+  const [editEst, setEditEst] = useState('001');
+  const [editPto, setEditPto] = useState('001');
+  const [editDesc, setEditDesc] = useState('');
+  const [confirmDeleteEpId, setConfirmDeleteEpId] = useState<string | null>(null);
+
+  const [comandaNextInput, setComandaNextInput] = useState<number>(Math.max(1, nextComandaSeq));
+
+  useEffect(() => {
+    setComandaNextInput(Math.max(1, nextComandaSeq));
+  }, [nextComandaSeq]);
 
   const activeEp =
     config.emissionPoints.find((ep) => ep.active) ?? config.emissionPoints[0];
@@ -116,6 +131,67 @@ export function SriSecuencialesSection({
     );
   };
 
+  const handleSaveComandaSeq = () => {
+    const safeNext = Math.max(1, Math.min(999999999, Math.floor(comandaNextInput || 1)));
+    const prefix = config.admin.kitchenPrefix || 'CMD';
+    const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    onUpdateConfig(
+      (prev) => ({
+        ...prev,
+        admin: {
+          ...prev.admin,
+          nextComandaSeq: safeNext,
+          comandaSeqUpdatedAt: stamp,
+        },
+      }),
+      `Próxima comanda establecida en ${prefix}-${safeNext}.`
+    );
+    setComandaNextInput(safeNext);
+  };
+
+  const handleSaveEditPoint = (ep: EmissionPoint) => {
+    const cleanEst = normalizeSeriesPart(editEst, ep.establishment);
+    const cleanPto = normalizeSeriesPart(editPto, ep.emissionPoint);
+    const cleanDesc = editDesc.trim() || ep.description;
+    onUpdateConfig(
+      (prev) => ({
+        ...prev,
+        emissionPoints: prev.emissionPoints.map((x) =>
+          x.id === ep.id
+            ? {
+                ...x,
+                establishment: cleanEst,
+                emissionPoint: cleanPto,
+                description: cleanDesc,
+              }
+            : x
+        ),
+      }),
+      `Punto de emisión actualizado a ${cleanEst}-${cleanPto}.`
+    );
+    setEditingEpId(null);
+  };
+
+  const handleDeletePoint = (ep: EmissionPoint) => {
+    if (config.emissionPoints.length <= 1) return;
+    onUpdateConfig((prev) => {
+      const remaining = prev.emissionPoints.filter((x) => x.id !== ep.id);
+      if (remaining.length === 0) return prev;
+      const hasActive = remaining.some((x) => x.active);
+      const nextPoints = hasActive
+        ? remaining
+        : remaining.map((x, idx) => ({ ...x, active: idx === 0 }));
+      const nextActive = nextPoints.find((x) => x.active) ?? nextPoints[0];
+      return {
+        ...prev,
+        emissionPoints: nextPoints,
+        register: { ...prev.register, emissionPointId: nextActive.id },
+      };
+    }, `Punto de emisión ${ep.establishment}-${ep.emissionPoint} eliminado.`);
+    setConfirmDeleteEpId(null);
+    if (editingEpId === ep.id) setEditingEpId(null);
+  };
+
   return (
     <div className="space-y-6">
       {/* Puntos de emisión */}
@@ -192,48 +268,185 @@ export function SriSecuencialesSection({
         )}
 
         <div className="space-y-2.5">
-          {config.emissionPoints.map((ep) => (
-            <div
-              key={ep.id}
-              className="border border-[#E5E7EB] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-            >
-              <div className="min-w-0">
-                <p className="font-mono text-sm font-bold text-[#18181B]">
-                  {ep.establishment}-{ep.emissionPoint}{' '}
-                  <span className="font-sans font-semibold text-[#4B5563]">
-                    · {ep.description}
-                  </span>
-                </p>
-                <p className="text-xs text-[#6B7280] font-mono mt-0.5">
-                  Próxima Factura (01): #{String(nextFor(ep, '01')).padStart(9, '0')} · Nota Crédito (04): #
-                  {String(nextFor(ep, '04')).padStart(9, '0')}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() =>
-                  onUpdateConfig(
-                    (prev) => ({
-                      ...prev,
-                      emissionPoints: prev.emissionPoints.map((x) => ({
-                        ...x,
-                        active: x.id === ep.id,
-                      })),
-                      register: { ...prev.register, emissionPointId: ep.id },
-                    }),
-                    `Punto de emisión ${ep.establishment}-${ep.emissionPoint} activado.`
-                  )
-                }
-                className={`px-3 py-1.5 text-xs font-semibold rounded-lg cursor-pointer self-start sm:self-auto shrink-0 ${
-                  ep.active
-                    ? 'bg-[#DCFCE7] text-[#15803D]'
-                    : 'bg-[#F3F4F6] text-[#4B5563] hover:bg-[#E5E7EB]'
-                }`}
+          {config.emissionPoints.map((ep) => {
+            const isEditing = editingEpId === ep.id;
+            const isConfirmingDelete = confirmDeleteEpId === ep.id;
+            const canDelete = config.emissionPoints.length > 1;
+
+            if (isEditing) {
+              return (
+                <div
+                  key={ep.id}
+                  className="border border-[#FDBA74] bg-[#FFF7ED]/60 rounded-xl p-4 space-y-3"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] font-semibold text-[#4B5563] mb-1">
+                        Estab.
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={3}
+                        aria-label={`Editar establecimiento ${ep.establishment}-${ep.emissionPoint}`}
+                        value={editEst}
+                        onChange={(e) => setEditEst(e.target.value.replace(/\D/g, ''))}
+                        className="w-full px-3 py-1.5 text-sm font-mono font-bold text-center bg-white border border-[#D1D5DB] rounded-lg"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] font-semibold text-[#4B5563] mb-1">
+                        Pto. Emis.
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={3}
+                        aria-label={`Editar punto de emisión ${ep.establishment}-${ep.emissionPoint}`}
+                        value={editPto}
+                        onChange={(e) => setEditPto(e.target.value.replace(/\D/g, ''))}
+                        className="w-full px-3 py-1.5 text-sm font-mono font-bold text-center bg-white border border-[#D1D5DB] rounded-lg"
+                      />
+                    </div>
+                    <div className="sm:col-span-5">
+                      <label className="block text-[11px] font-semibold text-[#4B5563] mb-1">
+                        Descripción
+                      </label>
+                      <input
+                        type="text"
+                        aria-label={`Editar descripción ${ep.establishment}-${ep.emissionPoint}`}
+                        value={editDesc}
+                        onChange={(e) => setEditDesc(e.target.value)}
+                        className="w-full px-3 py-1.5 text-sm bg-white border border-[#D1D5DB] rounded-lg"
+                      />
+                    </div>
+                    <div className="sm:col-span-3 flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleSaveEditPoint(ep)}
+                        className="flex-1 inline-flex items-center justify-center gap-1 py-1.5 px-3 text-xs font-semibold text-white bg-[#F26B21] hover:bg-[#EA580C] rounded-lg cursor-pointer"
+                      >
+                        <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Guardar</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingEpId(null)}
+                        aria-label="Cancelar edición"
+                        className="p-1.5 text-[#57534E] bg-white border border-[#D1D5DB] hover:bg-[#F3F4F6] rounded-lg cursor-pointer"
+                      >
+                        <X className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            }
+
+            return (
+              <div
+                key={ep.id}
+                className="border border-[#E5E7EB] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
-                {ep.active ? 'Activo en caja' : 'Activar'}
-              </button>
-            </div>
-          ))}
+                <div className="min-w-0">
+                  <p className="font-mono text-sm font-bold text-[#18181B]">
+                    {ep.establishment}-{ep.emissionPoint}{' '}
+                    <span className="font-sans font-semibold text-[#4B5563]">
+                      · {ep.description}
+                    </span>
+                  </p>
+                  <p className="text-xs text-[#6B7280] font-mono mt-0.5">
+                    Próxima Factura (01): #{String(nextFor(ep, '01')).padStart(9, '0')} · Nota Crédito (04): #
+                    {String(nextFor(ep, '04')).padStart(9, '0')}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateConfig(
+                        (prev) => ({
+                          ...prev,
+                          emissionPoints: prev.emissionPoints.map((x) => ({
+                            ...x,
+                            active: x.id === ep.id,
+                          })),
+                          register: { ...prev.register, emissionPointId: ep.id },
+                        }),
+                        `Punto de emisión ${ep.establishment}-${ep.emissionPoint} activado.`
+                      )
+                    }
+                    className={`px-3 py-1.5 text-xs font-semibold rounded-lg cursor-pointer ${
+                      ep.active
+                        ? 'bg-[#DCFCE7] text-[#15803D]'
+                        : 'bg-[#F3F4F6] text-[#4B5563] hover:bg-[#E5E7EB]'
+                    }`}
+                  >
+                    {ep.active ? 'Activo en caja' : 'Activar'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmDeleteEpId(null);
+                      setEditingEpId(ep.id);
+                      setEditEst(ep.establishment);
+                      setEditPto(ep.emissionPoint);
+                      setEditDesc(ep.description);
+                    }}
+                    title="Editar punto de emisión"
+                    aria-label={`Editar punto ${ep.establishment}-${ep.emissionPoint}`}
+                    className="p-2 text-[#4B5563] bg-[#F3F4F6] hover:bg-[#E5E7EB] hover:text-[#18181B] rounded-lg transition-colors cursor-pointer"
+                  >
+                    <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+
+                  {isConfirmingDelete ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleDeletePoint(ep)}
+                        title="Confirmar eliminación"
+                        aria-label={`Confirmar eliminar punto ${ep.establishment}-${ep.emissionPoint}`}
+                        className="px-2.5 py-1.5 text-xs font-semibold text-white bg-[#B91C1C] hover:bg-[#991B1B] rounded-lg cursor-pointer"
+                      >
+                        Eliminar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteEpId(null)}
+                        aria-label="Cancelar eliminación"
+                        className="p-2 text-[#57534E] bg-[#F3F4F6] hover:bg-[#E5E7EB] rounded-lg cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!canDelete}
+                      onClick={() => {
+                        setEditingEpId(null);
+                        setConfirmDeleteEpId(ep.id);
+                      }}
+                      title={
+                        canDelete
+                          ? 'Eliminar punto de emisión'
+                          : 'Debe existir al menos un punto de emisión'
+                      }
+                      aria-label={`Eliminar punto ${ep.establishment}-${ep.emissionPoint}`}
+                      className={`p-2 rounded-lg transition-colors ${
+                        canDelete
+                          ? 'text-[#B91C1C] bg-[#FEF2F2] hover:bg-[#FEE2E2] cursor-pointer'
+                          : 'text-[#9CA3AF] bg-[#F3F4F6] opacity-60 cursor-not-allowed'
+                      }`}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
         </div>
 
         <form
@@ -482,6 +695,60 @@ export function SriSecuencialesSection({
           <p className="text-[11px] text-[#6B7280]">
             Al emitir una factura en Caja, el sistema reserva el mayor entre el contador configurado y el último comprobante registrado en esa serie para evitar duplicados ante el SRI.
           </p>
+
+          {/* Secuencial de Comanda de Cocina */}
+          <div className="pt-4 border-t border-[#E5E7EB]">
+            <div className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-4 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-white border border-[#E5E7EB] text-[#F26B21] flex items-center justify-center shrink-0">
+                  <ChefHat className="w-4 h-4" aria-hidden="true" />
+                </div>
+                <div>
+                  <h4 className="font-bold text-xs text-[#18181B]">
+                    Secuencial de Comanda de Cocina
+                  </h4>
+                  <p className="text-[11px] text-[#6B7280]">
+                    Puedes reiniciar o ajustar el próximo número de comanda (vista previa:{' '}
+                    <strong className="font-mono text-[#15803D]">
+                      {config.admin.kitchenPrefix || 'CMD'}-{comandaNextInput}
+                    </strong>
+                    ).
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-end gap-2 shrink-0">
+                <div>
+                  <label
+                    htmlFor="comanda-next-seq"
+                    className="block text-[11px] font-semibold text-[#4B5563] mb-1"
+                  >
+                    Próxima comanda
+                  </label>
+                  <input
+                    id="comanda-next-seq"
+                    type="number"
+                    min={1}
+                    max={999999999}
+                    value={comandaNextInput}
+                    onChange={(e) => {
+                      const val = parseInt(e.target.value || '1', 10);
+                      setComandaNextInput(Number.isFinite(val) && val >= 1 ? val : 1);
+                    }}
+                    className="w-32 px-3 py-1.5 rounded-lg border border-[#D1D5DB] bg-white font-mono font-bold text-right text-sm text-[#18181B] focus:outline-none focus:border-[#F26B21]"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSaveComandaSeq}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-[#F26B21] hover:bg-[#EA580C] rounded-lg cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Guardar Comanda</span>
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -115,6 +115,49 @@ test('validateCheckout enforces delivery info, stock availability, and sufficien
     discountPercent: 0,
   });
   assert.equal(validTransfer.valid, true);
+
+  const highAmountItems: CartItem[] = [
+    { ...sampleCart[0], quantity: 4 },
+  ];
+  const cfOver50Invoice = validateCheckout({
+    items: highAmountItems,
+    serviceType: 'para_llevar',
+    customerName: 'CONSUMIDOR FINAL',
+    customerIdentification: '9999999999999',
+    documentType: '01',
+    deliveryAddress: '',
+    paymentMethod: 'efectivo',
+    cashReceived: 70,
+    discountPercent: 0,
+  });
+  assert.equal(cfOver50Invoice.valid, false);
+  assert.match(cfOver50Invoice.errors[0], /50/);
+
+  const cfOver50NotaVenta = validateCheckout({
+    items: highAmountItems,
+    serviceType: 'para_llevar',
+    customerName: 'CONSUMIDOR FINAL',
+    customerIdentification: '9999999999999',
+    documentType: '02',
+    deliveryAddress: '',
+    paymentMethod: 'efectivo',
+    cashReceived: 70,
+    discountPercent: 0,
+  });
+  assert.equal(cfOver50NotaVenta.valid, true);
+
+  const identifiedOver50Invoice = validateCheckout({
+    items: highAmountItems,
+    serviceType: 'para_llevar',
+    customerName: 'Ana Pérez',
+    customerIdentification: '0912345678',
+    documentType: '01',
+    deliveryAddress: '',
+    paymentMethod: 'efectivo',
+    cashReceived: 70,
+    discountPercent: 0,
+  });
+  assert.equal(identifiedOver50Invoice.valid, true);
 });
 
 test('validateNewProduct rejects empty names and invalid prices', () => {

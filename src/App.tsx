@@ -1224,10 +1224,18 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
     updater: (prev: SystemConfig) => SystemConfig,
     toast?: string
   ) => {
-    setPosState((prev) => ({
-      ...prev,
-      config: updater(prev.config),
-    }));
+    setPosState((prev) => {
+      const nextConfig = updater(prev.config);
+      const comandaChanged =
+        nextConfig.admin.comandaSeqUpdatedAt !== prev.config.admin.comandaSeqUpdatedAt &&
+        typeof nextConfig.admin.nextComandaSeq === 'number' &&
+        nextConfig.admin.nextComandaSeq >= 1;
+      return {
+        ...prev,
+        config: nextConfig,
+        ...(comandaChanged ? { nextComandaSeq: nextConfig.admin.nextComandaSeq } : {}),
+      };
+    });
     if (toast) showToast(toast);
   };
 
@@ -1352,6 +1360,10 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
               handleUpdateOrderStatus(orderId, 'cancelado')
             }
             onCreateCreditNote={(order) => {
+              if ((order.customerIdentification || '9999999999999').trim() === '9999999999999') {
+                showToast('El SRI no permite emitir Notas de Crédito a Consumidor Final (9999999999999).');
+                return;
+              }
               setCreditNoteTargetOrderId(order.id);
               setActiveTab('notas_credito');
             }}
@@ -1509,6 +1521,10 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
         serviceType={serviceType}
         tableNumber={tableNumber}
         customerName={customerName}
+        customerIdentification={
+          posState.customers.find((c) => c.id === selectedCustomerId)
+            ?.identification ?? '9999999999999'
+        }
         deliveryAddress={deliveryAddress}
         discountPercent={discountPercent}
         taxRate={activeTaxRate}

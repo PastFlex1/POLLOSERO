@@ -86,6 +86,7 @@ export type SriStatus = 'autorizada' | 'devuelta' | 'pendiente' | 'anulada';
 export interface Order {
   id: string;
   folio: number;
+  comandaNumber?: number;
   documentType?: '01' | '02';
   invoiceNumber: string;
   accessKey: string;
@@ -469,6 +470,8 @@ export interface SmtpConfig {
 
 export interface AdminConfig {
   kitchenPrefix: string;
+  nextComandaSeq?: number;
+  comandaSeqUpdatedAt?: string;
   globalMinStockAlert: number;
   autoSendSri: boolean;
   pricesIncludeTax: boolean;
@@ -560,6 +563,7 @@ export interface PosState {
   promotions: Promotion[];
   kardex: KardexEntry[];
   nextFolio: number;
+  nextComandaSeq?: number;
   ovenAvailable: number;
   ovenCookedToday: number;
   ovenBatches: OvenBatch[];

@@ -22,8 +22,12 @@ import {
   calculateChange,
   calculateInvoiceTax,
   computeStockMovements,
+  CONSUMIDOR_FINAL_IDENTIFICATION,
+  CONSUMIDOR_FINAL_INVOICE_LIMIT,
+  formatCurrency,
   formatSriInvoiceNumber,
   generateSriAccessKey,
+  isConsumidorFinalIdentification,
   roundChickens,
   roundMoney,
 } from '../../../src/utils/posLogic';
@@ -318,21 +322,42 @@ export function createOrder(db: DatabaseSync, rawInput: unknown, _user: SessionU
       }
     }
 
+    const customersDoc = getDoc(db, 'customers').value;
+    const customers: Customer[] = Array.isArray(customersDoc) ? (customersDoc as Customer[]) : [];
+    const matched = input.customerId ? customers.find((c) => c.id === input.customerId) : undefined;
+    const customerIdentification = matched?.identification ?? CONSUMIDOR_FINAL_IDENTIFICATION;
+
+    if (
+      input.documentType === '01' &&
+      isConsumidorFinalIdentification(customerIdentification) &&
+      tax.grandTotal > CONSUMIDOR_FINAL_INVOICE_LIMIT
+    ) {
+      throw new OrderError(
+        400,
+        `El SRI no permite emitir Facturas mayores a ${formatCurrency(CONSUMIDOR_FINAL_INVOICE_LIMIT)} a Consumidor Final. Selecciona un cliente con Cédula/RUC o emite Nota de Venta.`,
+      );
+    }
+
     const maxFolio = (db.prepare('SELECT MAX(folio) AS m FROM orders').get() as { m: number | null }).m ?? 0;
     const folio = nextCounter(db, 'folio', maxFolio);
+    const hasComandaCounter = db.prepare("SELECT 1 FROM counters WHERE key = 'comanda'").get() !== undefined;
+    const cfgComandaLast =
+      typeof config?.admin?.nextComandaSeq === 'number' && Number.isInteger(config.admin.nextComandaSeq) && config.admin.nextComandaSeq >= 1
+        ? config.admin.nextComandaSeq - 1
+        : 0;
+    const comandaFloor = hasComandaCounter ? 0 : Math.max(maxFolio, cfgComandaLast);
+    const comandaNumber = nextCounter(db, 'comanda', comandaFloor);
     const { est, pto, seq } = reserveSequential(db, config, input.documentType);
     const invoiceNumber =
       input.documentType === '02' ? formatSriDocumentNumber(est, pto, seq, '02') : formatSriInvoiceNumber(est, pto, seq);
     const accessKey = input.documentType === '01' ? accessKeyFor(config, nowIso, invoiceNumber, '01') : '';
 
-    const customersDoc = getDoc(db, 'customers').value;
-    const customers: Customer[] = Array.isArray(customersDoc) ? (customersDoc as Customer[]) : [];
-    const matched = input.customerId ? customers.find((c) => c.id === input.customerId) : undefined;
     const tableNumber = input.serviceType === 'mesa' ? input.tableNumber : undefined;
 
     const order: Order = withoutUndefined({
       id: `ord-${folio}-${Date.now()}`,
       folio,
+      comandaNumber,
       documentType: input.documentType,
       invoiceNumber,
       accessKey,
@@ -341,7 +366,7 @@ export function createOrder(db: DatabaseSync, rawInput: unknown, _user: SessionU
       serviceType: input.serviceType,
       tableNumber,
       customerId: matched?.id,
-      customerIdentification: matched?.identification ?? '9999999999999',
+      customerIdentification,
       customerName:
         input.customerName?.trim() ||
         (input.serviceType === 'mesa' ? `Mesa ${tableNumber}` : matched?.name ?? 'CONSUMIDOR FINAL'),
@@ -424,6 +449,12 @@ export function createCreditNote(db: DatabaseSync, rawInput: unknown, _user: Ses
     if (!row) throw new OrderError(404, 'Venta no encontrada');
     const order = JSON.parse(row.json) as Order;
     if ((order.documentType ?? '01') !== '01') throw new OrderError(409, 'Sólo se emiten notas de crédito sobre facturas');
+    if (isConsumidorFinalIdentification(order.customerIdentification)) {
+      throw new OrderError(
+        409,
+        'El SRI no permite emitir Notas de Crédito a Consumidor Final (9999999999999).',
+      );
+    }
     if (order.status === 'cancelado') throw new OrderError(409, 'La venta está cancelada');
     const existing = db.prepare('SELECT 1 FROM credit_notes WHERE order_id = ? LIMIT 1').get(order.id);
     if (order.creditNoteId || existing) throw new OrderError(409, 'La venta ya tiene una nota de crédito');

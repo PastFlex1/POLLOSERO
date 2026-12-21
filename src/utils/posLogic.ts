@@ -263,11 +263,21 @@ export function calculateChange(total: number, cashReceived: number): ChangeResu
   };
 }
 
+export const CONSUMIDOR_FINAL_IDENTIFICATION = '9999999999999';
+export const CONSUMIDOR_FINAL_INVOICE_LIMIT = 50;
+
+export function isConsumidorFinalIdentification(identification?: string): boolean {
+  const clean = (identification ?? '').trim();
+  return clean === '' || clean === CONSUMIDOR_FINAL_IDENTIFICATION;
+}
+
 export interface CheckoutInput {
   items: CartItem[];
   serviceType: ServiceType;
   tableNumber?: number;
   customerName: string;
+  customerIdentification?: string;
+  documentType?: '01' | '02';
   deliveryAddress: string;
   paymentMethod: PaymentMethod;
   paymentBank?: string;
@@ -300,6 +310,16 @@ export function validateCheckout(input: CheckoutInput): ValidationResult {
     input.expectedTotal !== undefined && Number.isFinite(input.expectedTotal)
       ? Math.max(0, input.expectedTotal)
       : totals.total;
+
+  if (
+    (input.documentType ?? '01') === '01' &&
+    isConsumidorFinalIdentification(input.customerIdentification) &&
+    amountDue > CONSUMIDOR_FINAL_INVOICE_LIMIT
+  ) {
+    errors.push(
+      `El SRI no permite Facturas mayores a ${formatCurrency(CONSUMIDOR_FINAL_INVOICE_LIMIT)} a Consumidor Final. Selecciona un cliente con Cédula/RUC o emite Nota de Venta.`
+    );
+  }
 
   if (input.serviceType === 'mesa') {
     if (!input.tableNumber || input.tableNumber < 1) {

@@ -33,6 +33,7 @@ import {
   getProductPromotionDisplay,
   getProductPromotionPrice,
   formatCurrency,
+  CONSUMIDOR_FINAL_INVOICE_LIMIT,
 } from '../utils/posLogic';
 import { ProductVisual } from './ProductVisual';
 import { SriIdLookupButton } from './SriIdLookupButton';
@@ -979,6 +980,28 @@ export function PosTerminal({
               .
             </p>
           )}
+
+          {documentType === '01' &&
+            isConsumidorFinal &&
+            taxBreakdown.grandTotal > CONSUMIDOR_FINAL_INVOICE_LIMIT && (
+              <div
+                role="alert"
+                className="text-[11px] font-medium text-[#9A3412] bg-[#FFF7ED] border border-[#FDBA74] rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2"
+              >
+                <span>
+                  Factura a Consumidor Final supera {formatCurrency(CONSUMIDOR_FINAL_INVOICE_LIMIT)}. Selecciona cliente o cambia a Nota de Venta.
+                </span>
+                {onDocumentTypeChange && (
+                  <button
+                    type="button"
+                    onClick={() => onDocumentTypeChange('02')}
+                    className="shrink-0 px-2 py-0.5 rounded bg-[#C2410C] hover:bg-[#9A3412] text-white font-bold text-[10px] cursor-pointer"
+                  >
+                    Nota de Venta
+                  </button>
+                )}
+              </div>
+            )}
 
           {promoResult.appliedPromotions.length > 0 && (
             <div className="rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] px-2.5 py-1.5 space-y-0.5">

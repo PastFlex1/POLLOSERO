@@ -352,7 +352,12 @@ export class ServerStore {
         method: 'POST',
         body: JSON.stringify(input),
       });
-      this.replaceLocal((s) => ({ ...s, orders: upsertById(s.orders, [order], byFolioDesc) }));
+      this.replaceLocal((s) => ({
+        ...s,
+        orders: upsertById(s.orders, [order], byFolioDesc),
+        nextFolio: Math.max(s.nextFolio, order.folio + 1),
+        nextComandaSeq: (order.comandaNumber ?? order.folio) + 1,
+      }));
       return order;
     });
 

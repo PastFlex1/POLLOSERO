@@ -152,7 +152,7 @@ const PORTION_PRODUCTS = () => [
 
 test('porciones descuentan su fracción del pollo principal, no su propio stock', () => {
   const db = memDb({ products: PORTION_PRODUCTS() });
-  const o = createOrder(db, baseInput({ items: [
+  const o = createOrder(db, baseInput({ customerId: 'c-1', items: [
     { productId: 'medio', quantity: 2 },
     { productId: 'presa', quantity: 3 },
     { productId: 'pollo', quantity: 1 },
@@ -412,7 +412,7 @@ test('createOrder guarda variantes de producto (Ala y Pechuga / Pierna y Cadera)
 
 test('nota de crédito parcial recalcula con descuento y tarifa de la venta', () => {
   const db = memDb();
-  const o = createOrder(db, baseInput({ discountPercent: 10, items: [{ productId: 'p1', quantity: 2 }, { productId: 'p2', quantity: 4 }] }), ADMIN);
+  const o = createOrder(db, baseInput({ customerId: 'c-1', discountPercent: 10, items: [{ productId: 'p1', quantity: 2 }, { productId: 'p2', quantity: 4 }] }), ADMIN);
   const p2Item = o.items.find((i) => i.productId === 'p2')!;
   const nc = createCreditNote(db, { orderId: o.id, reason: 'parcial', items: [{ cartItemId: p2Item.cartItemId, quantity: 2 }] }, ADMIN);
   assert.equal(nc.items.length, 1);
@@ -423,17 +423,20 @@ test('nota de crédito parcial recalcula con descuento y tarifa de la venta', ()
   assert.equal(nc.taxAmount, 0.59);
 });
 
-test('nota de crédito: segunda para la misma venta 409; venta 02 409; venta inexistente 404; entrada inválida 400', () => {
+test('nota de crédito: segunda para la misma venta 409; venta 02 409; consumidor final 409; venta inexistente 404; entrada inválida 400', () => {
   const db = memDb();
-  const o = createOrder(db, baseInput(), ADMIN);
+  const o = createOrder(db, baseInput({ customerId: 'c-1' }), ADMIN);
   createCreditNote(db, { orderId: o.id, reason: 'x' }, ADMIN);
   const before = counter(db, 'seq:001:002:04');
   assert.throws(() => createCreditNote(db, { orderId: o.id, reason: 'x' }, ADMIN), (e: any) => e instanceof OrderError && e.status === 409);
   assert.equal(counter(db, 'seq:001:002:04'), before);
-  const nv = createOrder(db, baseInput({ documentType: '02' }), ADMIN);
+  const cfOrder = createOrder(db, baseInput(), ADMIN);
+  assert.throws(() => createCreditNote(db, { orderId: cfOrder.id, reason: 'x' }, ADMIN), (e: any) => e instanceof OrderError && e.status === 409);
+  assert.equal(counter(db, 'seq:001:002:04'), before);
+  const nv = createOrder(db, baseInput({ customerId: 'c-1', documentType: '02' }), ADMIN);
   assert.throws(() => createCreditNote(db, { orderId: nv.id, reason: 'x' }, ADMIN), (e: any) => e.status === 409);
   assert.throws(() => createCreditNote(db, { orderId: 'nada', reason: 'x' }, ADMIN), (e: any) => e.status === 404);
-  const o2 = createOrder(db, baseInput(), ADMIN);
+  const o2 = createOrder(db, baseInput({ customerId: 'c-1' }), ADMIN);
   assert.throws(() => createCreditNote(db, { orderId: o2.id, reason: '  ' }, ADMIN), (e: any) => e.status === 400);
   assert.throws(() => createCreditNote(db, { orderId: o2.id, reason: 'x', items: [{ cartItemId: 'zz', quantity: 1 }] }, ADMIN), (e: any) => e.status === 400);
   assert.throws(() => createCreditNote(db, { orderId: o2.id, reason: 'x', items: [] }, ADMIN), (e: any) => e.status === 400);
@@ -442,7 +445,7 @@ test('nota de crédito: segunda para la misma venta 409; venta 02 409; venta ine
 
 test('nota de crédito: cartItemId repetido 400 y nada escrito', () => {
   const db = memDb();
-  const o = createOrder(db, baseInput(), ADMIN);
+  const o = createOrder(db, baseInput({ customerId: 'c-1' }), ADMIN);
   const id = o.items[0].cartItemId;
   assert.throws(
     () => createCreditNote(db, { orderId: o.id, reason: 'x', items: [{ cartItemId: id, quantity: 2 }, { cartItemId: id, quantity: 2 }] }, ADMIN),
@@ -454,7 +457,7 @@ test('nota de crédito: cartItemId repetido 400 y nada escrito', () => {
 
 test('nota de crédito: cambiar pricesIncludeTax tras la venta no altera el total', () => {
   const db = memDb();
-  const o = createOrder(db, baseInput({ items: [{ productId: 'p1', quantity: 2 }, { productId: 'p2', quantity: 4 }] }), ADMIN);
+  const o = createOrder(db, baseInput({ customerId: 'c-1', items: [{ productId: 'p1', quantity: 2 }, { productId: 'p2', quantity: 4 }] }), ADMIN);
   const cfg = getDoc(db, 'config');
   putDoc(db, 'config', { ...(cfg.value as any), admin: { pricesIncludeTax: false } }, cfg.rev);
   // Parcial que cubre todas las líneas completas: igual a la venta, sin deriva.
@@ -467,14 +470,14 @@ test('nota de crédito: cambiar pricesIncludeTax tras la venta no altera el tota
   assert.equal(nc.subtotalBeforeTax, o.subtotalBeforeTax);
   assert.equal(nc.taxAmount, o.taxAmount);
   assert.deepEqual(nc.items, o.items);
-  const o2 = createOrder(db, baseInput(), ADMIN);
+  const o2 = createOrder(db, baseInput({ customerId: 'c-1' }), ADMIN);
   const full = createCreditNote(db, { orderId: o2.id, reason: 'x' }, ADMIN);
   assert.equal(full.total, o2.total);
 });
 
 test('nota de crédito parcial: total proporcional y nunca mayor que la venta', () => {
   const db = memDb();
-  const o = createOrder(db, baseInput({ discountPercent: 7, items: [{ productId: 'p1', quantity: 3 }, { productId: 'p2', quantity: 3 }] }), ADMIN);
+  const o = createOrder(db, baseInput({ customerId: 'c-1', discountPercent: 7, items: [{ productId: 'p1', quantity: 3 }, { productId: 'p2', quantity: 3 }] }), ADMIN);
   const cfg = getDoc(db, 'config');
   putDoc(db, 'config', { ...(cfg.value as any), admin: { pricesIncludeTax: false } }, cfg.rev);
   const p1 = o.items.find((i) => i.productId === 'p1')!;
@@ -584,7 +587,7 @@ test('GET /api/orders?from&to filtra por createdAt; sync incluye ventas y notas'
     db.prepare("INSERT INTO orders (id, folio, created_at, status, json) VALUES ('old', 50, '2020-01-01T10:00:00.000Z', 'entregado', ?)").run(
       JSON.stringify({ id: 'old', createdAt: '2020-01-01T10:00:00.000Z' }),
     );
-    const created = ((await (await post(base, caja, '/api/orders', baseInput())).json()) as any).order;
+    const created = ((await (await post(base, caja, '/api/orders', baseInput({ customerId: 'c-1' }))).json()) as any).order;
     const all = (await (await fetch(`${base}/api/orders`, { headers: bearer(caja) })).json()) as any;
     assert.equal(all.orders.length, 2);
     const ranged = (await (await fetch(`${base}/api/orders?from=2020-01-01T00:00:00.000Z&to=2020-01-02T00:00:00.000Z`, { headers: bearer(caja) })).json()) as any;
@@ -643,7 +646,7 @@ test('PATCH /api/orders/:id: estado y SRI; Cocina sólo estado; campos ajenos 40
 
 test('PATCH /api/credit-notes/:id: campos SRI; Cocina 403; ajenos 400', async () => {
   await withServer(async ({ base, caja, cocina, db }) => {
-    const o = ((await (await post(base, caja, '/api/orders', baseInput())).json()) as any).order;
+    const o = ((await (await post(base, caja, '/api/orders', baseInput({ customerId: 'c-1' }))).json()) as any).order;
     const nc = ((await (await post(base, caja, '/api/credit-notes', { orderId: o.id, reason: 'x' })).json()) as any).creditNote;
     const r = await patch(base, caja, `/api/credit-notes/${nc.id}`, { sriStatus: 'autorizada', authorizationNumber: '9', signedXml: '<x/>' });
     assert.equal(r.status, 200);
@@ -711,4 +714,87 @@ test('combo: la venta descuenta cada componente y la anulación los devuelve', a
   patchOrder(db, o.id, { status: 'cancelado' }, true);
   assert.equal(stock('pollo'), 3);
   assert.equal(stock('papas'), 10);
+});
+
+test('SRI Consumidor Final: prohíbe Factura > $50 sin consumir folio/secuencial, permite <= $50, Nota de Venta o cliente identificado', () => {
+  const db = memDb();
+  assert.throws(
+    () =>
+      createOrder(
+        db,
+        baseInput({ items: [{ productId: 'p1', quantity: 6 }], paymentMethod: 'efectivo', cashReceived: 60 }),
+        ADMIN,
+      ),
+    (e: any) => e instanceof OrderError && e.status === 400,
+  );
+  assert.equal(counter(db, 'folio'), undefined);
+  assert.equal(counter(db, 'seq:001:002:01'), undefined);
+
+  // Exactamente $50.00 con Consumidor Final sí se permite
+  const exact50 = createOrder(
+    db,
+    baseInput({ items: [{ productId: 'p1', quantity: 5 }], paymentMethod: 'efectivo', cashReceived: 50 }),
+    ADMIN,
+  );
+  assert.equal(exact50.total, 50);
+
+  // > $50 con Nota de Venta (02) a Consumidor Final sí se permite
+  const nv = createOrder(
+    db,
+    baseInput({ documentType: '02', items: [{ productId: 'p1', quantity: 6 }], paymentMethod: 'efectivo', cashReceived: 60 }),
+    ADMIN,
+  );
+  assert.equal(nv.total, 60);
+
+  // > $50 con Factura (01) a cliente identificado sí se permite
+  const factIdentified = createOrder(
+    db,
+    baseInput({ customerId: 'c-1', items: [{ productId: 'p1', quantity: 6 }], paymentMethod: 'efectivo', cashReceived: 60 }),
+    ADMIN,
+  );
+  assert.equal(factIdentified.total, 60);
+});
+
+test('PUT /api/docs/config actualiza el secuencial de comanda (arriba y reinicio a 1) sin chocar con folio', async () => {
+  await withServer(async ({ base, admin, caja }) => {
+    const first = ((await (await post(base, caja, '/api/orders', baseInput())).json()) as any).order;
+    assert.equal(first.folio, 1);
+    assert.equal(first.comandaNumber, 1);
+
+    const cfgDoc = (await (await fetch(`${base}/api/docs/config`, { headers: bearer(admin) })).json()) as {
+      rev: number;
+      value: any;
+    };
+    const putConfig = (rev: number, nextComandaSeq: number, stamp: string) =>
+      fetch(`${base}/api/docs/config`, {
+        method: 'PUT',
+        headers: bearer(admin),
+        body: JSON.stringify({
+          rev,
+          value: {
+            ...cfgDoc.value,
+            users: [{ id: 'u-admin', username: 'admin', name: 'Administrador', role: 'Administrador', active: true }],
+            admin: { ...cfgDoc.value.admin, nextComandaSeq, comandaSeqUpdatedAt: stamp },
+          },
+        }),
+      });
+
+    const rUp = await putConfig(cfgDoc.rev, 500, 't-1');
+    assert.equal(rUp.status, 200);
+    const rev1 = ((await rUp.json()) as any).rev;
+
+    const second = ((await (await post(base, caja, '/api/orders', baseInput())).json()) as any).order;
+    assert.equal(second.folio, 2);
+    assert.equal(second.comandaNumber, 500);
+
+    // Reiniciar secuencial de comanda a 1 aunque ya exista folio 1 en orders
+    const rReset = await putConfig(rev1, 1, 't-2');
+    assert.equal(rReset.status, 200);
+    const stateRes = (await (await fetch(`${base}/api/state`, { headers: bearer(caja) })).json()) as any;
+    assert.equal(stateRes.state.nextComandaSeq, 1);
+
+    const third = ((await (await post(base, caja, '/api/orders', baseInput())).json()) as any).order;
+    assert.equal(third.folio, 3);
+    assert.equal(third.comandaNumber, 1);
+  });
 });

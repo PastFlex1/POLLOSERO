@@ -41,6 +41,7 @@ export function ReceiptModal({
   }).format(new Date(order.createdAt));
 
   const kitchenPrefix = config?.admin.kitchenPrefix || 'CMD';
+  const comandaNumber = order.comandaNumber ?? order.folio;
   const docLabel = order.documentType === '02' ? 'Nota de Venta' : 'Factura';
   const commercialName = config?.company.commercialName || 'MI EMPRESA';
   const legalName = config?.company.legalName;
@@ -75,7 +76,7 @@ export function ReceiptModal({
                 className="text-base font-bold text-[#18181B] truncate"
               >
                 {step === 'comanda'
-                  ? `Comanda ${kitchenPrefix}-${order.folio}`
+                  ? `Comanda ${kitchenPrefix}-${comandaNumber}`
                   : `${docLabel} ${order.invoiceNumber}`}
               </h2>
             </div>
@@ -133,7 +134,7 @@ export function ReceiptModal({
                 COMANDA DE COCINA
               </p>
               <p className="text-base font-bold tabular-nums">
-                {kitchenPrefix}-{order.folio}
+                {kitchenPrefix}-{comandaNumber}
               </p>
               <p className="text-[11px] text-[#57534E] tabular-nums">{formattedDate}</p>
             </div>
@@ -238,7 +239,7 @@ export function ReceiptModal({
             </div>
             <div className="flex justify-between">
               <span className="text-[#57534E]">Comanda:</span>
-              <span className="font-semibold tabular-nums">#{order.folio}</span>
+              <span className="font-semibold tabular-nums">#{comandaNumber}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-[#57534E]">Servicio:</span>
@@ -366,14 +367,19 @@ export function ReceiptModal({
                   {order.sriStatus}
                 </span>
               </div>
-              <p className="font-semibold text-[#18181B]">CLAVE DE ACCESO SRI:</p>
+              <p className="font-semibold text-[#18181B]">
+                {order.sriAuthorizationNumber === order.accessKey
+                  ? 'CLAVE DE ACCESO / AUTORIZACIÓN SRI:'
+                  : 'CLAVE DE ACCESO SRI:'}
+              </p>
               <SriAccessKeyBarcode accessKey={order.accessKey} />
-              {order.sriAuthorizationNumber && (
-                <>
-                  <p className="font-semibold text-[#18181B]">AUTORIZACIÓN SRI:</p>
-                  <p>{order.sriAuthorizationNumber}</p>
-                </>
-              )}
+              {order.sriAuthorizationNumber &&
+                order.sriAuthorizationNumber !== order.accessKey && (
+                  <>
+                    <p className="font-semibold text-[#18181B]">AUTORIZACIÓN SRI:</p>
+                    <p>{order.sriAuthorizationNumber}</p>
+                  </>
+                )}
               {order.sriErrorMessage && order.sriStatus !== 'autorizada' && (
                 <p className="text-[#B91C1C] font-sans">{order.sriErrorMessage}</p>
               )}

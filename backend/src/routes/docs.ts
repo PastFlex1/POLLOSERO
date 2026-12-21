@@ -65,9 +65,10 @@ export function createDocsRouter(db: DatabaseSync): Router {
           res.json({ ok: true, ...putDoc(db, name, value, rev) });
           return;
         }
-        // config + usuarios en la misma transacción
+        // config + usuarios + contador de comanda en la misma transacción
         db.exec('BEGIN IMMEDIATE');
         try {
+          const prevConfig = getDoc(db, name).value as Record<string, any> | null;
           const out = putDoc(db, name, value, rev);
           syncConfigUsers(db, value);
           const admins = (db.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'Administrador' AND active = 1").get() as { n: number }).n;
@@ -75,6 +76,26 @@ export function createDocsRouter(db: DatabaseSync): Router {
             db.exec('ROLLBACK');
             res.status(409).json({ ok: false, error: 'La configuración dejaría al sistema sin ningún Administrador activo' });
             return;
+          }
+          const incomingAdmin =
+            value && typeof value === 'object' && !Array.isArray(value)
+              ? (value as Record<string, any>).admin
+              : undefined;
+          const prevAdmin =
+            prevConfig && typeof prevConfig === 'object' ? prevConfig.admin : undefined;
+          if (
+            incomingAdmin &&
+            typeof incomingAdmin === 'object' &&
+            typeof incomingAdmin.nextComandaSeq === 'number' &&
+            Number.isInteger(incomingAdmin.nextComandaSeq) &&
+            incomingAdmin.nextComandaSeq >= 1 &&
+            typeof incomingAdmin.comandaSeqUpdatedAt === 'string' &&
+            incomingAdmin.comandaSeqUpdatedAt !== prevAdmin?.comandaSeqUpdatedAt
+          ) {
+            db.prepare(
+              `INSERT INTO counters(key, value) VALUES ('comanda', ?)
+               ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+            ).run(incomingAdmin.nextComandaSeq - 1);
           }
           db.exec('COMMIT');
           res.json({ ok: true, ...out });

@@ -15,6 +15,7 @@ import {
   formatCurrency,
   formatPaymentLabel,
   formatServiceLabel,
+  isConsumidorFinalIdentification,
   ordersToCsv,
 } from '../utils/posLogic';
 import { downloadOrderXml, orderHasXml } from '../api/sriXml';
@@ -61,6 +62,7 @@ export function SalesHistory({
         const matchDate = !dateFilter || order.createdAt.slice(0, 10) === dateFilter;
         const matchQuery =
           !q ||
+          String(order.comandaNumber ?? order.folio).includes(q) ||
           String(order.folio).includes(q) ||
           order.customerName.toLowerCase().includes(q) ||
           order.items.some((i) => i.name.toLowerCase().includes(q));
@@ -165,54 +167,67 @@ export function SalesHistory({
               />
             </button>
           )}
-        {(order.documentType ?? '01') === '01' &&
-          order.status !== 'cancelado' && (
-            <button
-              type="button"
-              onClick={() => onCreateCreditNote(order)}
-              title="Emitir Nota de Crédito SRI (04)"
-              aria-label={`Emitir Nota de Crédito #${order.folio}`}
-              className="inline-flex items-center justify-center p-2 text-[#C2410C] bg-[#FFF7ED] hover:bg-[#FFEDD5] rounded-md transition-colors cursor-pointer"
-            >
-              <FileMinus2 className="w-4 h-4" aria-hidden="true" />
-            </button>
-          )}
         {order.status !== 'cancelado' &&
-          (isConfirming ? (
-            <>
+          !order.creditNoteId &&
+          (() => {
+            const isInvoice = (order.documentType ?? '01') === '01';
+            const isCf = isConsumidorFinalIdentification(order.customerIdentification);
+            const canCreditNote = isInvoice && !isCf && order.sriStatus !== 'devuelta';
+
+            if (canCreditNote) {
+              return (
+                <button
+                  type="button"
+                  onClick={() => onCreateCreditNote(order)}
+                  title="Emitir Nota de Crédito SRI (04)"
+                  aria-label={`Emitir Nota de Crédito #${order.folio}`}
+                  className="inline-flex items-center justify-center p-2 text-[#C2410C] bg-[#FFF7ED] hover:bg-[#FFEDD5] rounded-md transition-colors cursor-pointer"
+                >
+                  <FileMinus2 className="w-4 h-4" aria-hidden="true" />
+                </button>
+              );
+            }
+
+            if (isConfirming) {
+              return (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onCancelOrder(order.id);
+                      setConfirmCancelId(null);
+                    }}
+                    title="Confirmar anulación"
+                    aria-label={`Confirmar anulación #${order.folio}`}
+                    className="inline-flex items-center justify-center p-2 text-white bg-[#B91C1C] hover:bg-[#991B1B] rounded-md transition-colors cursor-pointer"
+                  >
+                    <Check className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmCancelId(null)}
+                    title="Cancelar anulación"
+                    aria-label="Cancelar anulación"
+                    className="inline-flex items-center justify-center p-2 text-[#57534E] bg-[#F1EFEA] hover:bg-[#E7E4DC] rounded-md transition-colors cursor-pointer"
+                  >
+                    <X className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                </>
+              );
+            }
+
+            return (
               <button
                 type="button"
-                onClick={() => {
-                  onCancelOrder(order.id);
-                  setConfirmCancelId(null);
-                }}
-                title="Confirmar anulación"
-                aria-label={`Confirmar anulación #${order.folio}`}
-                className="inline-flex items-center justify-center p-2 text-white bg-[#B91C1C] hover:bg-[#991B1B] rounded-md transition-colors cursor-pointer"
+                onClick={() => setConfirmCancelId(order.id)}
+                title="Anular comprobante"
+                aria-label={`Anular venta #${order.folio}`}
+                className="inline-flex items-center justify-center p-2 text-[#B91C1C] bg-[#FEF2F2] hover:bg-[#FEE2E2] rounded-md transition-colors cursor-pointer"
               >
-                <Check className="w-4 h-4" aria-hidden="true" />
+                <Ban className="w-4 h-4" aria-hidden="true" />
               </button>
-              <button
-                type="button"
-                onClick={() => setConfirmCancelId(null)}
-                title="Cancelar anulación"
-                aria-label="Cancelar anulación"
-                className="inline-flex items-center justify-center p-2 text-[#57534E] bg-[#F1EFEA] hover:bg-[#E7E4DC] rounded-md transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setConfirmCancelId(order.id)}
-              title="Anular comprobante"
-              aria-label={`Anular venta #${order.folio}`}
-              className="inline-flex items-center justify-center p-2 text-[#B91C1C] bg-[#FEF2F2] hover:bg-[#FEE2E2] rounded-md transition-colors cursor-pointer"
-            >
-              <Ban className="w-4 h-4" aria-hidden="true" />
-            </button>
-          ))}
+            );
+          })()}
       </div>
     );
   };
@@ -379,7 +394,7 @@ export function SalesHistory({
                           {order.invoiceNumber || `#${order.folio}`}
                         </p>
                         <p className="text-[11px] text-[#78716C] tabular-nums">
-                          Comanda #{order.folio} · {timeStr} · {formatPaymentLabel(order.paymentMethod)}
+                          Comanda #{order.comandaNumber ?? order.folio} · {timeStr} · {formatPaymentLabel(order.paymentMethod)}
                           {order.paymentBank ? ` (${order.paymentBank})` : ''}
                           {order.paymentReference ? ` · #${order.paymentReference}` : ''}
                         </p>
@@ -448,7 +463,7 @@ export function SalesHistory({
                           <span className="font-bold text-[#18181B] block">
                             {order.invoiceNumber || `#${order.folio}`}
                           </span>
-                          <span className="text-[11px] text-[#78716C]">Comanda #{order.folio}</span>
+                          <span className="text-[11px] text-[#78716C]">Comanda #{order.comandaNumber ?? order.folio}</span>
                         </td>
                         <td className="py-3 px-4 font-mono tabular-nums text-xs text-[#57534E] whitespace-nowrap">
                           {timeStr}

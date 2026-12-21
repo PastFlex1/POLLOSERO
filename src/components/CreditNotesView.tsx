@@ -10,7 +10,12 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { CartItem, CreditNote, Order, SystemConfig } from '../types/pos';
-import { calculateInvoiceTax, formatCurrency, roundMoney } from '../utils/posLogic';
+import {
+  calculateInvoiceTax,
+  formatCurrency,
+  isConsumidorFinalIdentification,
+  roundMoney,
+} from '../utils/posLogic';
 import { creditNoteHasXml, downloadCreditNoteXml } from '../api/sriXml';
 import { formatSriDocumentNumber, getNextSequential } from '../utils/sriConfigLogic';
 import { CustomSelect } from './ui/CustomSelect';
@@ -49,10 +54,24 @@ export function CreditNotesView({
   const eligibleOrders = useMemo(
     () =>
       orders
-        .filter((o) => (o.documentType ?? '01') === '01' && o.status !== 'cancelado')
+        .filter(
+          (o) =>
+            (o.documentType ?? '01') === '01' &&
+            o.status !== 'cancelado' &&
+            !isConsumidorFinalIdentification(o.customerIdentification)
+        )
         .sort((a, b) => b.folio - a.folio),
     [orders]
   );
+
+  const blockedCfOrder = useMemo(() => {
+    if (!initialOrderId) return null;
+    const match = orders.find((o) => o.id === initialOrderId);
+    if (match && isConsumidorFinalIdentification(match.customerIdentification)) {
+      return match;
+    }
+    return null;
+  }, [initialOrderId, orders]);
 
   const [selectedOrderId, setSelectedOrderId] = useState<string>('');
   const [reason, setReason] = useState('DEVOLUCIÓN / ANULACIÓN DE FACTURA');
@@ -63,10 +82,12 @@ export function CreditNotesView({
   const [search, setSearch] = useState('');
 
   useEffect(() => {
-    if (initialOrderId) {
+    if (initialOrderId && eligibleOrders.some((o) => o.id === initialOrderId)) {
       setSelectedOrderId(initialOrderId);
-    } else if (!selectedOrderId && eligibleOrders[0]) {
+    } else if ((!selectedOrderId || !eligibleOrders.some((o) => o.id === selectedOrderId)) && eligibleOrders[0]) {
       setSelectedOrderId(eligibleOrders[0].id);
+    } else if (eligibleOrders.length === 0) {
+      setSelectedOrderId('');
     }
   }, [initialOrderId, eligibleOrders, selectedOrderId]);
 
@@ -150,7 +171,14 @@ export function CreditNotesView({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedOrder || ncCalculation.items.length === 0 || !reason.trim()) return;
+    if (
+      !selectedOrder ||
+      isConsumidorFinalIdentification(selectedOrder.customerIdentification) ||
+      ncCalculation.items.length === 0 ||
+      !reason.trim()
+    ) {
+      return;
+    }
     setSubmitting(true);
     try {
       await onEmitCreditNote({
@@ -214,6 +242,22 @@ export function CreditNotesView({
             Emitir nueva Nota de Crédito SRI
           </h2>
         </div>
+
+        {blockedCfOrder && (
+          <div
+            role="alert"
+            className="rounded-xl bg-[#FEF2F2] border border-[#FECACA] px-4 py-3 text-xs text-[#B91C1C]"
+          >
+            La factura <strong>{blockedCfOrder.invoiceNumber}</strong> fue emitida a{' '}
+            <strong>CONSUMIDOR FINAL (9999999999999)</strong>. Por normativa del SRI, no se pueden emitir Notas de Crédito a Consumidor Final.
+          </div>
+        )}
+
+        {eligibleOrders.length === 0 && (
+          <div className="rounded-xl bg-[#FFFBEB] border border-[#FDE68A] px-4 py-3 text-xs text-[#92400E]">
+            No existen facturas elegibles emitidas a clientes con Cédula, RUC o Pasaporte (el SRI prohíbe emitir Notas de Crédito sobre facturas a Consumidor Final).
+          </div>
+        )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>

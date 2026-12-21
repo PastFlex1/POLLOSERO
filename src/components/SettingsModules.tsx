@@ -16,7 +16,7 @@ import {
   Upload,
   Users,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { apiFetch } from '../api/client';
 import {
   ActiveTab,
@@ -236,6 +236,13 @@ export function SettingsModules({
     { name: 'users', label: 'Usuarios', rows: state.config.users.length },
   ];
 
+  const [comandaSeqDraft, setComandaSeqDraft] = useState<string>(() =>
+    String(Math.max(1, state.nextComandaSeq ?? state.nextFolio))
+  );
+  useEffect(() => {
+    setComandaSeqDraft(String(Math.max(1, state.nextComandaSeq ?? state.nextFolio)));
+  }, [state.nextComandaSeq, state.nextFolio]);
+
   return (
     <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6">
       <div className="mb-6">
@@ -293,6 +300,7 @@ export function SettingsModules({
               onUpdateConfig={onUpdateConfig}
               orders={state.orders}
               creditNotes={state.creditNotes}
+              nextComandaSeq={state.nextComandaSeq ?? state.nextFolio}
             />
           )}
 
@@ -518,7 +526,11 @@ export function SettingsModules({
               <div className="divide-y divide-[#F3F4F6] border border-[#E5E7EB] rounded-xl overflow-hidden">
                 {config.users.map((u) => {
                   const isCurrent = config.admin.activeUserId === u.id;
-                  return (
+                  const [comandaSeqDraft, setComandaSeqDraft] = useState<string>(() =>
+    String(Math.max(1, state.nextComandaSeq ?? state.nextFolio))
+  );
+
+  return (
                     <div
                       key={u.id}
                       className="px-4 py-3 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 bg-white"
@@ -777,6 +789,45 @@ export function SettingsModules({
                     }
                     className="w-full px-3 py-2 text-sm font-mono border border-[#D1D5DB] rounded-lg"
                   />
+                </div>
+                <div>
+                  <label htmlFor="admin-comanda-seq" className="block text-xs font-semibold text-[#4B5563] mb-1">
+                    Próximo secuencial de comanda ({config.admin.kitchenPrefix || 'CMD'}-
+                    {Math.max(1, state.nextComandaSeq ?? state.nextFolio)})
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="admin-comanda-seq"
+                      type="number"
+                      min={1}
+                      max={999999999}
+                      value={comandaSeqDraft}
+                      onChange={(e) => setComandaSeqDraft(e.target.value)}
+                      className="w-full px-3 py-2 text-sm font-mono font-bold border border-[#D1D5DB] rounded-lg"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextNum = Math.max(1, Math.floor(Number(comandaSeqDraft) || 1));
+                        const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+                        setComandaSeqDraft(String(nextNum));
+                        onUpdateConfig(
+                          (prev) => ({
+                            ...prev,
+                            admin: {
+                              ...prev.admin,
+                              nextComandaSeq: nextNum,
+                              comandaSeqUpdatedAt: stamp,
+                            },
+                          }),
+                          `Próxima comanda actualizada a ${config.admin.kitchenPrefix || 'CMD'}-${nextNum}.`
+                        );
+                      }}
+                      className="shrink-0 px-3.5 py-2 text-xs font-bold text-white bg-[#F26B21] hover:bg-[#EA580C] rounded-lg cursor-pointer"
+                    >
+                      Guardar
+                    </button>
+                  </div>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-[#4B5563] mb-1">

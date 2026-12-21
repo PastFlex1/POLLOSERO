@@ -10,7 +10,10 @@ import {
   calculateCartTotals,
   calculateChange,
   calculateInvoiceTax,
+  CONSUMIDOR_FINAL_IDENTIFICATION,
+  CONSUMIDOR_FINAL_INVOICE_LIMIT,
   formatCurrency,
+  isConsumidorFinalIdentification,
   validateCheckout,
 } from '../utils/posLogic';
 import { CustomSelect } from './ui/CustomSelect';
@@ -22,6 +25,7 @@ interface CheckoutModalProps {
   serviceType: ServiceType;
   tableNumber: number;
   customerName: string;
+  customerIdentification?: string;
   deliveryAddress: string;
   discountPercent: number;
   taxRate?: number;
@@ -56,6 +60,7 @@ export function CheckoutModal({
   serviceType,
   tableNumber,
   customerName,
+  customerIdentification = CONSUMIDOR_FINAL_IDENTIFICATION,
   deliveryAddress,
   discountPercent,
   taxRate = 15,
@@ -70,6 +75,10 @@ export function CheckoutModal({
   const [documentType, setDocumentType] = useState<'01' | '02'>(defaultDocumentType);
   const effectiveTaxRate = documentType === '02' ? 0 : taxRate;
   const taxBreakdown = calculateInvoiceTax(totals.total, effectiveTaxRate, pricesIncludeTax);
+  const isCfLimitExceeded =
+    documentType === '01' &&
+    isConsumidorFinalIdentification(customerIdentification) &&
+    taxBreakdown.grandTotal > CONSUMIDOR_FINAL_INVOICE_LIMIT;
   const { institutions, addCustomInstitution } = useFinancialInstitutions();
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('efectivo');
   const [cashInput, setCashInput] = useState<string>('');
@@ -120,6 +129,8 @@ export function CheckoutModal({
       serviceType,
       tableNumber,
       customerName,
+      customerIdentification,
+      documentType,
       deliveryAddress,
       paymentMethod,
       paymentBank: paymentMethod === 'transferencia' ? paymentBank : paymentBank || undefined,
@@ -241,6 +252,7 @@ export function CheckoutModal({
                     onClick={() => {
                       setDocumentType(doc.id);
                       onDocumentTypeChange?.(doc.id);
+                      setErrors([]);
                     }}
                     className={`py-2 px-3 rounded-lg border text-center text-xs font-bold transition-colors cursor-pointer ${
                       active
@@ -253,6 +265,27 @@ export function CheckoutModal({
                 );
               })}
             </div>
+            {isCfLimitExceeded && (
+              <div
+                role="alert"
+                className="mt-1.5 rounded-lg bg-[#FEF2F2] border border-[#FECACA] px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#B91C1C]"
+              >
+                <span>
+                  El SRI prohíbe emitir Facturas mayores a {formatCurrency(CONSUMIDOR_FINAL_INVOICE_LIMIT)} a Consumidor Final. Selecciona un cliente con Cédula/RUC o usa Nota de Venta.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDocumentType('02');
+                    onDocumentTypeChange?.('02');
+                    setErrors([]);
+                  }}
+                  className="shrink-0 px-2.5 py-1 rounded-md bg-[#B91C1C] hover:bg-[#991B1B] text-white font-bold text-[11px] cursor-pointer"
+                >
+                  Usar Nota de Venta
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Payment Method */}
