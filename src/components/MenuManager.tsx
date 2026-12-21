@@ -21,7 +21,7 @@ import { TablePagination, usePagination } from './ui/TablePagination';
 interface MenuManagerProps {
   products: Product[];
   categories: CategoryItem[];
-  onAddProduct: (product: Omit<Product, 'id' | 'available' | 'sku'>) => void;
+  onAddProduct: (product: Omit<Product, 'id' | 'sku' | 'available'> & { available?: boolean }) => void;
   onUpdateProduct: (productId: string, updates: Omit<Product, 'id' | 'sku'>) => void;
   onDeleteProduct: (productId: string) => void;
 }
@@ -155,31 +155,21 @@ export function MenuManager({
   onUpdateProduct,
   onDeleteProduct,
 }: MenuManagerProps) {
-  // Create Modal & Form State
-  const [createModalOpen, setCreateModalOpen] = useState(false);
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [category, setCategory] = useState<CategoryId>('pollos');
-  const [price, setPrice] = useState('');
-  const [chickenUnits, setChickenUnits] = useState('0');
-  const [portionOfId, setPortionOfId] = useState('');
-  const [variants, setVariants] = useState<string[]>([]);
-  const [productErrors, setProductErrors] = useState<string[]>([]);
-
-  // Edit Modal State
+  // Shared Create / Edit Product Modal State
+  const [modalOpen, setModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
-  const [editName, setEditName] = useState('');
-  const [editDescription, setEditDescription] = useState('');
-  const [editCategory, setEditCategory] = useState<CategoryId>('pollos');
-  const [editPrice, setEditPrice] = useState('');
-  const [editCost, setEditCost] = useState('');
-  const [editStock, setEditStock] = useState('');
-  const [editMinStock, setEditMinStock] = useState('');
-  const [editChickenUnits, setEditChickenUnits] = useState('0');
-  const [editPortionOfId, setEditPortionOfId] = useState('');
-  const [editAvailable, setEditAvailable] = useState(true);
-  const [editVariants, setEditVariants] = useState<string[]>([]);
-  const [editErrors, setEditErrors] = useState<string[]>([]);
+  const [formName, setFormName] = useState('');
+  const [formDescription, setFormDescription] = useState('');
+  const [formCategory, setFormCategory] = useState<CategoryId>('pollos');
+  const [formPrice, setFormPrice] = useState('');
+  const [formCost, setFormCost] = useState('');
+  const [formStock, setFormStock] = useState('20');
+  const [formMinStock, setFormMinStock] = useState('6');
+  const [formChickenUnits, setFormChickenUnits] = useState('0');
+  const [formPortionOfId, setFormPortionOfId] = useState('');
+  const [formAvailable, setFormAvailable] = useState(true);
+  const [formVariants, setFormVariants] = useState<string[]>([]);
+  const [formErrors, setFormErrors] = useState<string[]>([]);
 
   // Delete confirm State
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -187,114 +177,69 @@ export function MenuManager({
   const catalogPagination = usePagination(products, 10);
 
   useEffect(() => {
-    if (!createModalOpen && !editingProduct) return;
+    if (!modalOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (createModalOpen) setCreateModalOpen(false);
-        if (editingProduct) setEditingProduct(null);
+        setModalOpen(false);
+        setEditingProduct(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [createModalOpen, editingProduct]);
+  }, [modalOpen]);
 
-  const openCreateModal = () => {
-    setName('');
-    setDescription('');
-    setCategory('pollos');
-    setPrice('');
-    setChickenUnits('0');
-    setPortionOfId('');
-    setVariants([]);
-    setProductErrors([]);
-    setCreateModalOpen(true);
+  const closeModal = () => {
+    setModalOpen(false);
+    setEditingProduct(null);
+    setFormErrors([]);
   };
 
-  const handleProductSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const parsedPrice = parseFloat(price);
-    const parsedUnits = parseFloat(chickenUnits);
-
-    const validation = validateNewProduct({
-      name,
-      description,
-      category,
-      price: parsedPrice,
-      chickenUnits: parsedUnits,
-    });
-
-    const createErrors = [...validation.errors];
-    if (portionOfId && !(parsedUnits > 0)) {
-      createErrors.push('Elige cuánto del producto principal consume esta porción.');
-    }
-    if (createErrors.length > 0) {
-      setProductErrors(createErrors);
-      return;
-    }
-
-    setProductErrors([]);
-    onAddProduct({
-      name: name.trim(),
-      description:
-        description.trim() || 'Preparado al momento en asadero.',
-      category,
-      price: parsedPrice,
-      cost: Math.round(parsedPrice * 0.45 * 100) / 100,
-      stock: 20,
-      minStock: 6,
-      chickenUnits: parsedUnits,
-      portionOfId: portionOfId || undefined,
-      supportsCutNotes: category === 'pollos' || category === 'combos',
-      variants: variants.length > 0 ? variants : undefined,
-      visualVariant:
-        category === 'bebidas'
-          ? 'horchata'
-          : category === 'guarniciones'
-          ? 'rice'
-          : category === 'extras'
-          ? 'salsa'
-          : 'quarter_chicken',
-    });
-
-    setName('');
-    setDescription('');
-    setPrice('');
-    setChickenUnits('0');
-    setPortionOfId('');
-    setVariants([]);
-    setCreateModalOpen(false);
+  const openCreateModal = () => {
+    setEditingProduct(null);
+    setFormName('');
+    setFormDescription('');
+    setFormCategory('pollos');
+    setFormPrice('');
+    setFormCost('');
+    setFormStock('20');
+    setFormMinStock('6');
+    setFormChickenUnits('0');
+    setFormPortionOfId('');
+    setFormAvailable(true);
+    setFormVariants([]);
+    setFormErrors([]);
+    setModalOpen(true);
   };
 
   const openEditModal = (product: Product) => {
     setEditingProduct(product);
-    setEditName(product.name);
-    setEditDescription(product.description);
-    setEditCategory(product.category);
-    setEditPrice(String(product.price));
-    setEditCost(String(product.cost));
-    setEditStock(String(product.stock));
-    setEditMinStock(String(product.minStock));
-    setEditChickenUnits(String(product.chickenUnits));
-    setEditPortionOfId(product.portionOfId ?? '');
-    setEditAvailable(product.available);
-    setEditVariants(product.variants ? [...product.variants] : []);
-    setEditErrors([]);
+    setFormName(product.name);
+    setFormDescription(product.description);
+    setFormCategory(product.category);
+    setFormPrice(String(product.price));
+    setFormCost(String(product.cost));
+    setFormStock(String(product.stock));
+    setFormMinStock(String(product.minStock));
+    setFormChickenUnits(String(product.chickenUnits));
+    setFormPortionOfId(product.portionOfId ?? '');
+    setFormAvailable(product.available);
+    setFormVariants(product.variants ? [...product.variants] : []);
+    setFormErrors([]);
+    setModalOpen(true);
   };
 
-  const handleEditSubmit = (e: React.FormEvent) => {
+  const handleProductSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingProduct) return;
-
-    const parsedPrice = parseFloat(editPrice);
-    const parsedCost = parseFloat(editCost);
-    const parsedStock = parseFloat(editStock);
-    const parsedMinStock = parseFloat(editMinStock);
-    const parsedUnits = parseFloat(editChickenUnits);
+    const parsedPrice = parseFloat(formPrice);
+    const parsedCost = parseFloat(formCost);
+    const parsedStock = parseFloat(formStock);
+    const parsedMinStock = parseFloat(formMinStock);
+    const parsedUnits = parseFloat(formChickenUnits);
 
     const validation = validateNewProduct({
-      name: editName,
-      description: editDescription,
-      category: editCategory,
+      name: formName,
+      description: formDescription,
+      category: formCategory,
       price: parsedPrice,
       chickenUnits: parsedUnits,
     });
@@ -306,35 +251,58 @@ export function MenuManager({
     if (!Number.isFinite(parsedMinStock) || parsedMinStock < 0) {
       extraErrors.push('El stock mínimo debe ser 0 o mayor.');
     }
-    if (editPortionOfId && !(parsedUnits > 0)) {
+    if (formPortionOfId && !(parsedUnits > 0)) {
       extraErrors.push('Elige cuánto del producto principal consume esta porción.');
     }
 
     if (extraErrors.length > 0) {
-      setEditErrors(extraErrors);
+      setFormErrors(extraErrors);
       return;
     }
 
-    onUpdateProduct(editingProduct.id, {
-      name: editName.trim(),
-      description: editDescription.trim() || 'Preparado al momento en asadero.',
-      category: editCategory,
-      price: Math.round(parsedPrice * 100) / 100,
-      cost:
-        Number.isFinite(parsedCost) && parsedCost >= 0
-          ? Math.round(parsedCost * 100) / 100
-          : Math.round(parsedPrice * 0.45 * 100) / 100,
-      stock: Math.round(parsedStock * 1000) / 1000,
-      minStock: Math.round(parsedMinStock * 1000) / 1000,
+    const cleanPrice = Math.round(parsedPrice * 100) / 100;
+    const cleanCost =
+      Number.isFinite(parsedCost) && parsedCost >= 0
+        ? Math.round(parsedCost * 100) / 100
+        : Math.round(cleanPrice * 0.45 * 100) / 100;
+    const cleanStock = Math.round(parsedStock * 1000) / 1000;
+    const cleanMinStock = Math.round(parsedMinStock * 1000) / 1000;
+    const commonData = {
+      name: formName.trim(),
+      description: formDescription.trim() || 'Preparado al momento en asadero.',
+      category: formCategory,
+      price: cleanPrice,
+      cost: cleanCost,
+      stock: cleanStock,
+      minStock: cleanMinStock,
       chickenUnits: parsedUnits,
-      portionOfId: editPortionOfId || undefined,
-      available: editAvailable,
-      imageUrl: editingProduct.imageUrl,
-      visualVariant: editingProduct.visualVariant,
-      supportsCutNotes: editCategory === 'pollos' || editCategory === 'combos',
-      variants: editVariants.length > 0 ? editVariants : undefined,
-    });
-    setEditingProduct(null);
+      portionOfId: formPortionOfId || undefined,
+      available: formAvailable,
+      supportsCutNotes: formCategory === 'pollos' || formCategory === 'combos',
+      variants: formVariants.length > 0 ? formVariants : undefined,
+    };
+
+    if (editingProduct) {
+      onUpdateProduct(editingProduct.id, {
+        ...commonData,
+        imageUrl: editingProduct.imageUrl,
+        visualVariant: editingProduct.visualVariant,
+      });
+    } else {
+      onAddProduct({
+        ...commonData,
+        visualVariant:
+          formCategory === 'bebidas'
+            ? 'horchata'
+            : formCategory === 'guarniciones'
+            ? 'rice'
+            : formCategory === 'extras'
+            ? 'salsa'
+            : 'quarter_chicken',
+      });
+    }
+
+    closeModal();
   };
 
   return (
@@ -628,31 +596,33 @@ export function MenuManager({
         />
       </section>
 
-      {/* Create Product Modal */}
-      {createModalOpen && (
+      {/* Create / Edit Product Modal */}
+      {modalOpen && (
         <div
           role="dialog"
           aria-modal="true"
-          aria-labelledby="create-product-modal-title"
+          aria-labelledby="product-modal-title"
           className="fixed inset-0 z-50 bg-[#18181B]/50 flex items-center justify-center p-3 sm:p-4"
         >
           <div className="bg-white border border-[#E5E2DC] rounded-2xl w-full max-w-xl max-h-[94dvh] flex flex-col overflow-hidden shadow-xl">
             <div className="px-5 py-3.5 border-b border-[#E5E2DC] flex items-center justify-between gap-3 shrink-0">
               <div>
                 <h2
-                  id="create-product-modal-title"
+                  id="product-modal-title"
                   className="text-base font-bold text-[#18181B]"
                 >
-                  Agregar producto al menú
+                  {editingProduct ? `Editar producto #${editingProduct.sku}` : 'Nuevo producto'}
                 </h2>
                 <p className="text-xs text-[#57534E]">
-                  Los nuevos productos aparecen de inmediato en la terminal de Caja.
+                  {editingProduct
+                    ? 'Actualiza precio, existencias, disponibilidad y variantes.'
+                    : 'Registra precio, costo, existencias, disponibilidad y variantes.'}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setCreateModalOpen(false)}
-                aria-label="Cerrar creación de producto"
+                onClick={closeModal}
+                aria-label="Cerrar formulario de producto"
                 className="p-1.5 text-[#57534E] hover:text-[#18181B] rounded-lg hover:bg-[#F1EFEA] cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -662,19 +632,16 @@ export function MenuManager({
             <form onSubmit={handleProductSubmit} className="p-4 sm:p-5 space-y-3.5 overflow-y-auto" noValidate>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label
-                    htmlFor="new-prod-name"
-                    className="block text-xs font-semibold text-[#57534E] mb-1"
-                  >
-                    Nombre del producto *
+                  <label htmlFor="modal-prod-name" className="block text-xs font-semibold text-[#57534E] mb-1">
+                    Nombre *
                   </label>
                   <input
-                    id="new-prod-name"
+                    id="modal-prod-name"
                     type="text"
-                    value={name}
+                    value={formName}
                     onChange={(e) => {
-                      setName(e.target.value);
-                      setProductErrors([]);
+                      setFormName(e.target.value);
+                      setFormErrors([]);
                     }}
                     placeholder="Ej. Maduros Fritos con Queso"
                     className="w-full px-3 py-2 text-sm bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] placeholder:text-[#78716C] focus:outline-none focus:border-[#C2410C]"
@@ -682,16 +649,13 @@ export function MenuManager({
                 </div>
 
                 <div>
-                  <label
-                    htmlFor="new-prod-category"
-                    className="block text-xs font-semibold text-[#57534E] mb-1"
-                  >
+                  <label htmlFor="modal-prod-cat" className="block text-xs font-semibold text-[#57534E] mb-1">
                     Categoría
                   </label>
                   <CustomSelect
-                    id="new-prod-category"
-                    value={category}
-                    onChange={(val) => setCategory(val as CategoryId)}
+                    id="modal-prod-cat"
+                    value={formCategory}
+                    onChange={(val) => setFormCategory(val as CategoryId)}
                     options={categories.map((c) => ({
                       value: c.id,
                       label: c.label,
@@ -701,236 +665,84 @@ export function MenuManager({
               </div>
 
               <div>
-                <label
-                  htmlFor="new-prod-desc"
-                  className="block text-xs font-semibold text-[#57534E] mb-1"
-                >
-                  Descripción breve
+                <label htmlFor="modal-prod-desc" className="block text-xs font-semibold text-[#57534E] mb-1">
+                  Descripción
                 </label>
                 <input
-                  id="new-prod-desc"
+                  id="modal-prod-desc"
                   type="text"
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
+                  value={formDescription}
+                  onChange={(e) => setFormDescription(e.target.value)}
                   placeholder="Ej. Porción de plátano maduro frito con queso criollo"
                   className="w-full px-3 py-2 text-sm bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] placeholder:text-[#78716C] focus:outline-none focus:border-[#C2410C]"
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>
-                  <label
-                    htmlFor="new-prod-price"
-                    className="block text-xs font-semibold text-[#57534E] mb-1"
-                  >
+                  <label htmlFor="modal-prod-price" className="block text-xs font-semibold text-[#57534E] mb-1">
                     Precio (USD) *
                   </label>
                   <input
-                    id="new-prod-price"
+                    id="modal-prod-price"
                     type="number"
                     step="0.01"
                     min="0"
-                    value={price}
+                    value={formPrice}
                     onChange={(e) => {
-                      setPrice(e.target.value);
-                      setProductErrors([]);
+                      setFormPrice(e.target.value);
+                      setFormErrors([]);
                     }}
                     placeholder="4.50"
                     className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] placeholder:text-[#78716C] focus:outline-none focus:border-[#C2410C]"
                   />
                 </div>
 
-                <PortionFields
-                  idPrefix="new-prod"
-                  products={products}
-                  portionOfId={portionOfId}
-                  onPortionOfIdChange={setPortionOfId}
-                  units={chickenUnits}
-                  onUnitsChange={setChickenUnits}
-                />
-              </div>
-
-              <VariantToggleField
-                idPrefix="new-prod"
-                variants={variants}
-                onChange={setVariants}
-              />
-
-              {productErrors.length > 0 && (
-                <div
-                  role="alert"
-                  className="bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-3 space-y-1"
-                >
-                  {productErrors.map((err) => (
-                    <p key={err} className="text-xs font-medium text-[#B91C1C]">
-                      {err}
-                    </p>
-                  ))}
-                </div>
-              )}
-
-              <div className="pt-2 flex items-center justify-end gap-2.5 border-t border-[#F1EFEA]">
-                <button
-                  type="button"
-                  onClick={() => setCreateModalOpen(false)}
-                  className="px-4 py-2 text-xs sm:text-sm font-semibold text-[#57534E] bg-[#F1EFEA] hover:bg-[#E7E4DC] rounded-lg cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="inline-flex items-center gap-1.5 px-5 py-2 text-xs sm:text-sm font-semibold text-white bg-[#C2410C] hover:bg-[#9A3412] rounded-lg transition-colors cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" aria-hidden="true" />
-                  <span>Guardar producto</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Edit Product Modal */}
-      {editingProduct && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="edit-product-modal-title"
-          className="fixed inset-0 z-50 bg-[#18181B]/50 flex items-center justify-center p-3 sm:p-4"
-        >
-          <div className="bg-white border border-[#E5E2DC] rounded-2xl w-full max-w-xl max-h-[94dvh] flex flex-col overflow-hidden shadow-xl">
-            <div className="px-5 py-3.5 border-b border-[#E5E2DC] flex items-center justify-between gap-3 shrink-0">
-              <div>
-                <h2
-                  id="edit-product-modal-title"
-                  className="text-base font-bold text-[#18181B]"
-                >
-                  Editar producto #{editingProduct.sku}
-                </h2>
-                <p className="text-xs text-[#57534E]">
-                  Actualiza precio, existencias, disponibilidad y variantes.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setEditingProduct(null)}
-                aria-label="Cerrar edición de producto"
-                className="p-1.5 text-[#57534E] hover:text-[#18181B] rounded-lg hover:bg-[#F1EFEA] cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleEditSubmit} className="p-4 sm:p-5 space-y-3.5 overflow-y-auto" noValidate>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="edit-prod-name" className="block text-xs font-semibold text-[#57534E] mb-1">
-                    Nombre *
-                  </label>
-                  <input
-                    id="edit-prod-name"
-                    type="text"
-                    value={editName}
-                    onChange={(e) => {
-                      setEditName(e.target.value);
-                      setEditErrors([]);
-                    }}
-                    className="w-full px-3 py-2 text-sm bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] focus:outline-none focus:border-[#C2410C]"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="edit-prod-cat" className="block text-xs font-semibold text-[#57534E] mb-1">
-                    Categoría
-                  </label>
-                  <CustomSelect
-                    id="edit-prod-cat"
-                    value={editCategory}
-                    onChange={(val) => setEditCategory(val as CategoryId)}
-                    options={categories.map((c) => ({
-                      value: c.id,
-                      label: c.label,
-                    }))}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="edit-prod-desc" className="block text-xs font-semibold text-[#57534E] mb-1">
-                  Descripción
-                </label>
-                <input
-                  id="edit-prod-desc"
-                  type="text"
-                  value={editDescription}
-                  onChange={(e) => setEditDescription(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] focus:outline-none focus:border-[#C2410C]"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div>
-                  <label htmlFor="edit-prod-price" className="block text-xs font-semibold text-[#57534E] mb-1">
-                    Precio (USD) *
-                  </label>
-                  <input
-                    id="edit-prod-price"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={editPrice}
-                    onChange={(e) => {
-                      setEditPrice(e.target.value);
-                      setEditErrors([]);
-                    }}
-                    className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] focus:outline-none focus:border-[#C2410C]"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="edit-prod-cost" className="block text-xs font-semibold text-[#57534E] mb-1">
+                  <label htmlFor="modal-prod-cost" className="block text-xs font-semibold text-[#57534E] mb-1">
                     Costo (USD)
                   </label>
                   <input
-                    id="edit-prod-cost"
+                    id="modal-prod-cost"
                     type="number"
                     step="0.01"
                     min="0"
-                    value={editCost}
-                    onChange={(e) => setEditCost(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] focus:outline-none focus:border-[#C2410C]"
+                    value={formCost}
+                    onChange={(e) => setFormCost(e.target.value)}
+                    placeholder="Auto 45%"
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] placeholder:text-[#78716C] focus:outline-none focus:border-[#C2410C]"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="edit-prod-stock" className="block text-xs font-semibold text-[#57534E] mb-1">
+                  <label htmlFor="modal-prod-stock" className="block text-xs font-semibold text-[#57534E] mb-1">
                     Stock
                   </label>
                   <input
-                    id="edit-prod-stock"
+                    id="modal-prod-stock"
                     type="number"
                     step="any"
                     min="0"
-                    disabled={!!editPortionOfId}
-                    title={editPortionOfId ? 'Esta porción descuenta del stock de su producto principal' : undefined}
-                    value={editStock}
-                    onChange={(e) => setEditStock(e.target.value)}
+                    disabled={!!formPortionOfId}
+                    title={formPortionOfId ? 'Esta porción descuenta del stock de su producto principal' : undefined}
+                    value={formStock}
+                    onChange={(e) => setFormStock(e.target.value)}
                     className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] focus:outline-none focus:border-[#C2410C]"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="edit-prod-minstock" className="block text-xs font-semibold text-[#57534E] mb-1">
+                  <label htmlFor="modal-prod-minstock" className="block text-xs font-semibold text-[#57534E] mb-1">
                     Stock mín.
                   </label>
                   <input
-                    id="edit-prod-minstock"
+                    id="modal-prod-minstock"
                     type="number"
                     step="any"
                     min="0"
-                    disabled={!!editPortionOfId}
-                    value={editMinStock}
-                    onChange={(e) => setEditMinStock(e.target.value)}
+                    disabled={!!formPortionOfId}
+                    value={formMinStock}
+                    onChange={(e) => setFormMinStock(e.target.value)}
                     className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] focus:outline-none focus:border-[#C2410C]"
                   />
                 </div>
@@ -938,23 +750,23 @@ export function MenuManager({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <PortionFields
-                  idPrefix="edit-prod"
+                  idPrefix="modal-prod"
                   products={products}
                   selfId={editingProduct?.id}
-                  portionOfId={editPortionOfId}
-                  onPortionOfIdChange={setEditPortionOfId}
-                  units={editChickenUnits}
-                  onUnitsChange={setEditChickenUnits}
+                  portionOfId={formPortionOfId}
+                  onPortionOfIdChange={setFormPortionOfId}
+                  units={formChickenUnits}
+                  onUnitsChange={setFormChickenUnits}
                 />
 
                 <div>
-                  <label htmlFor="edit-prod-status" className="block text-xs font-semibold text-[#57534E] mb-1">
+                  <label htmlFor="modal-prod-status" className="block text-xs font-semibold text-[#57534E] mb-1">
                     Disponibilidad en POS
                   </label>
                   <CustomSelect
-                    id="edit-prod-status"
-                    value={editAvailable ? 'disponible' : 'agotado'}
-                    onChange={(val) => setEditAvailable(val === 'disponible')}
+                    id="modal-prod-status"
+                    value={formAvailable ? 'disponible' : 'agotado'}
+                    onChange={(val) => setFormAvailable(val === 'disponible')}
                     options={[
                       { value: 'disponible', label: 'Disponible' },
                       { value: 'agotado', label: 'Agotado' },
@@ -964,17 +776,17 @@ export function MenuManager({
               </div>
 
               <VariantToggleField
-                idPrefix="edit-prod"
-                variants={editVariants}
-                onChange={setEditVariants}
+                idPrefix="modal-prod"
+                variants={formVariants}
+                onChange={setFormVariants}
               />
 
-              {editErrors.length > 0 && (
+              {formErrors.length > 0 && (
                 <div
                   role="alert"
                   className="bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-3 space-y-1"
                 >
-                  {editErrors.map((err) => (
+                  {formErrors.map((err) => (
                     <p key={err} className="text-xs font-medium text-[#B91C1C]">
                       {err}
                     </p>
@@ -985,7 +797,7 @@ export function MenuManager({
               <div className="pt-2 flex items-center justify-end gap-2.5 border-t border-[#F1EFEA]">
                 <button
                   type="button"
-                  onClick={() => setEditingProduct(null)}
+                  onClick={closeModal}
                   className="px-4 py-2 text-xs sm:text-sm font-semibold text-[#57534E] bg-[#F1EFEA] hover:bg-[#E7E4DC] rounded-lg cursor-pointer"
                 >
                   Cancelar
@@ -994,7 +806,7 @@ export function MenuManager({
                   type="submit"
                   className="px-5 py-2 text-xs sm:text-sm font-semibold text-white bg-[#C2410C] hover:bg-[#9A3412] rounded-lg cursor-pointer"
                 >
-                  Guardar cambios
+                  {editingProduct ? 'Guardar cambios' : 'Guardar producto'}
                 </button>
               </div>
             </form>

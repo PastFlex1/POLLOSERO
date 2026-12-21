@@ -981,7 +981,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
   };
 
   const handleAddNewProduct = (
-    newProd: Omit<Product, 'id' | 'available' | 'sku'>
+    newProd: Omit<Product, 'id' | 'sku' | 'available'> & { available?: boolean }
   ) => {
     setPosState((prev) => {
       const maxSku = prev.products.reduce((max, p) => {
@@ -992,7 +992,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
         ...newProd,
         id: `prod-${Date.now()}`,
         sku: String(maxSku + 1),
-        available: true,
+        available: newProd.available ?? true,
       };
       return {
         ...prev,
