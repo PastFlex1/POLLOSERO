@@ -717,6 +717,19 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
     return created;
   };
 
+  const handleUpdateCustomer = (
+    id: string,
+    updates: Omit<Customer, 'id' | 'createdAt'>
+  ) => {
+    setPosState((prev) => ({
+      ...prev,
+      customers: prev.customers.map((c) =>
+        c.id === id ? { ...c, ...updates } : c
+      ),
+    }));
+    showToast(`Cliente "${updates.name}" actualizado.`);
+  };
+
   const handleDeleteCustomer = (id: string) => {
     setPosState((prev) => ({
       ...prev,
@@ -1258,12 +1271,8 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
           <ClientesView
             customers={posState.customers}
             onAddCustomer={handleAddCustomer}
+            onUpdateCustomer={handleUpdateCustomer}
             onDeleteCustomer={handleDeleteCustomer}
-            onSelectForPos={(c) => {
-              handleSelectCustomerForTicket(c);
-              setActiveTab('caja');
-              showToast(`Cliente "${c.name}" asignado al ticket actual.`);
-            }}
           />
         )}
 
