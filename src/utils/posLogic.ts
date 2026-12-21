@@ -6,6 +6,7 @@ import {
   PaymentMethod,
   PosState,
   Product,
+  Promotion,
   PurchaseItem,
   ServiceType,
   SriDocumentCode,
@@ -757,4 +758,118 @@ export function addProductToCartTop(
     },
     ...cart,
   ];
+}
+
+export type PromotionStatus = 'activa' | 'programada' | 'expirada' | 'inactiva';
+
+/** Estado real de una promoción considerando activación manual y rango de fechas. */
+export function getPromotionStatus(
+  promo: Promotion,
+  now: Date = new Date()
+): PromotionStatus {
+  if (!promo.active) return 'inactiva';
+  const nowMs = now.getTime();
+  if (promo.startAt) {
+    const startMs = new Date(promo.startAt).getTime();
+    if (Number.isFinite(startMs) && nowMs < startMs) return 'programada';
+  }
+  if (promo.endAt) {
+    const endMs = new Date(promo.endAt).getTime();
+    if (Number.isFinite(endMs) && nowMs > endMs) return 'expirada';
+  }
+  return 'activa';
+}
+
+export function isPromotionCurrentlyActive(
+  promo: Promotion,
+  now: Date = new Date()
+): boolean {
+  return getPromotionStatus(promo, now) === 'activa';
+}
+
+export function computeDiscountedPrice(
+  basePrice: number,
+  type: Promotion['type'],
+  value: number
+): number {
+  const safeBase = Math.max(0, basePrice);
+  const safeVal = Math.max(0, Number.isFinite(value) ? value : 0);
+  if (type === 'porcentaje') {
+    const pct = Math.min(100, safeVal);
+    return roundMoney(Math.max(0, safeBase * (1 - pct / 100)));
+  }
+  return roundMoney(Math.max(0, safeBase - safeVal));
+}
+
+/** Mejor precio promocional activo para un producto específico. */
+export function getProductPromotionPrice(
+  product: Pick<Product, 'id' | 'price'>,
+  promotions: Promotion[],
+  now: Date = new Date()
+): { originalPrice: number; finalPrice: number; promotion?: Promotion } {
+  const activeForProduct = promotions.filter(
+    (p) => p.productId === product.id && isPromotionCurrentlyActive(p, now)
+  );
+  if (activeForProduct.length === 0) {
+    return { originalPrice: product.price, finalPrice: product.price };
+  }
+  let bestPromo: Promotion | undefined;
+  let bestPrice = product.price;
+  for (const promo of activeForProduct) {
+    const candidate = computeDiscountedPrice(product.price, promo.type, promo.value);
+    if (!bestPromo || candidate < bestPrice) {
+      bestPromo = promo;
+      bestPrice = candidate;
+    }
+  }
+  return {
+    originalPrice: product.price,
+    finalPrice: bestPrice,
+    promotion: bestPromo,
+  };
+}
+
+export function formatPromotionWindow(promo: Promotion): string {
+  if (!promo.startAt && !promo.endAt) {
+    return promo.schedule || 'Siempre activa';
+  }
+  const fmt = (iso: string) =>
+    new Date(iso).toLocaleString('es-EC', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+  if (promo.startAt && promo.endAt) {
+    return `${fmt(promo.startAt)} → ${fmt(promo.endAt)}`;
+  }
+  if (promo.endAt) return `Hasta ${fmt(promo.endAt)}`;
+  return `Desde ${fmt(promo.startAt!)}`;
+}
+
+export function getPromotionRemainingLabel(
+  promo: Promotion,
+  now: Date = new Date()
+): string | null {
+  const status = getPromotionStatus(promo, now);
+  if (status === 'inactiva') return 'Desactivada';
+  if (status === 'expirada') return 'Tiempo cumplido';
+  if (status === 'programada' && promo.startAt) {
+    const diffMs = new Date(promo.startAt).getTime() - now.getTime();
+    const hours = Math.ceil(diffMs / 3_600_000);
+    return hours >= 24
+      ? `Inicia en ${Math.ceil(hours / 24)} d`
+      : `Inicia en ${Math.max(1, hours)} h`;
+  }
+  if (!promo.endAt) return 'Sin vencimiento';
+  const diffMs = Math.max(0, new Date(promo.endAt).getTime() - now.getTime());
+  const totalMins = Math.floor(diffMs / 60_000);
+  const days = Math.floor(totalMins / (60 * 24));
+  const hours = Math.floor((totalMins % (60 * 24)) / 60);
+  const mins = totalMins % 60;
+  if (days >= 1) return `Quedan ${days}d ${hours}h`;
+  if (hours >= 1) return `Quedan ${hours}h ${mins}m`;
+  return `Quedan ${Math.max(1, mins)}m`;
 }

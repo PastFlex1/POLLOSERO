@@ -1,7 +1,16 @@
-import { Download, Plus, Tag, Trash2 } from 'lucide-react';
+import { Clock, Download, Package, Plus, Tag, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { CategoryItem, KardexEntry, KardexMovementType, Product, Promotion } from '../types/pos';
-import { applyStockAdjustment, formatCurrency, kardexToCsv } from '../utils/posLogic';
+import {
+  applyStockAdjustment,
+  computeDiscountedPrice,
+  formatCurrency,
+  formatPromotionWindow,
+  getPromotionRemainingLabel,
+  getPromotionStatus,
+  kardexToCsv,
+} from '../utils/posLogic';
+import { CustomDatePicker } from './ui/CustomDatePicker';
 import { CustomSelect } from './ui/CustomSelect';
 import { TablePagination, usePagination } from './ui/TablePagination';
 
@@ -143,42 +152,164 @@ export function CategoriasView({
 /* ==================== 2. PROMOCIONES ==================== */
 interface PromocionesViewProps {
   promotions: Promotion[];
-  categories: CategoryItem[];
+  products: Product[];
   onAddPromotion: (p: Omit<Promotion, 'id'>) => void;
   onTogglePromotion: (id: string) => void;
   onDeletePromotion: (id: string) => void;
 }
 
+function toLocalDateStr(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function toLocalTimeStr(d: Date): string {
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function combineDateTimeIso(dateStr: string, timeStr: string): string {
+  const cleanTime = /^\d{2}:\d{2}$/.test(timeStr) ? timeStr : '00:00';
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const [hh, mm] = cleanTime.split(':').map(Number);
+  return new Date(y, m - 1, d, hh, mm, 0, 0).toISOString();
+}
+
 export function PromocionesView({
   promotions,
-  categories,
+  products,
   onAddPromotion,
   onTogglePromotion,
   onDeletePromotion,
 }: PromocionesViewProps) {
+  const nowInit = useMemo(() => new Date(), []);
   const [name, setName] = useState('');
+  const [productId, setProductId] = useState<string>(() => products[0]?.id ?? '');
   const [code, setCode] = useState('');
   const [type, setType] = useState<Promotion['type']>('porcentaje');
-  const [value, setValue] = useState('10');
-  const [scope, setScope] = useState<string>('todo');
-  const [schedule, setSchedule] = useState('Lunes a Viernes');
+  const [value, setValue] = useState('15');
+  const [hasTimeLimit, setHasTimeLimit] = useState(true);
+  const [startDate, setStartDate] = useState(() => toLocalDateStr(nowInit));
+  const [startTime, setStartTime] = useState(() => toLocalTimeStr(nowInit));
+  const [endDate, setEndDate] = useState(() => toLocalDateStr(nowInit));
+  const [endTime, setEndTime] = useState('23:59');
+  const [formError, setFormError] = useState('');
+
+  const effectiveProductId =
+    products.some((p) => p.id === productId) ? productId : products[0]?.id ?? '';
+  const selectedProduct = products.find((p) => p.id === effectiveProductId);
+
+  const parsedValue = parseFloat(value);
+  const previewFinalPrice =
+    selectedProduct && Number.isFinite(parsedValue) && parsedValue > 0
+      ? computeDiscountedPrice(selectedProduct.price, type, parsedValue)
+      : null;
+
+  const promoPagination = usePagination(promotions, 10);
+
+  const applyDurationPreset = (preset: '2h' | '4h' | 'today' | '7d' | '30d') => {
+    const start = new Date();
+    const end = new Date(start);
+    if (preset === '2h') {
+      end.setHours(end.getHours() + 2);
+    } else if (preset === '4h') {
+      end.setHours(end.getHours() + 4);
+    } else if (preset === 'today') {
+      end.setHours(23, 59, 0, 0);
+    } else if (preset === '7d') {
+      end.setDate(end.getDate() + 7);
+    } else if (preset === '30d') {
+      end.setDate(end.getDate() + 30);
+    }
+    setHasTimeLimit(true);
+    setStartDate(toLocalDateStr(start));
+    setStartTime(toLocalTimeStr(start));
+    setEndDate(toLocalDateStr(end));
+    setEndTime(toLocalTimeStr(end));
+    setFormError('');
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const num = parseFloat(value);
-    if (!name.trim() || !code.trim() || !Number.isFinite(num) || num <= 0) return;
-    onAddPromotion({
+    if (!selectedProduct) {
+      setFormError('Selecciona un producto del catálogo para la promoción.');
+      return;
+    }
+    if (!name.trim()) {
+      setFormError('Ingresa un nombre para la promoción.');
+      return;
+    }
+    if (!Number.isFinite(parsedValue) || parsedValue <= 0) {
+      setFormError('Ingresa un descuento mayor a 0.');
+      return;
+    }
+    if (type === 'porcentaje' && parsedValue > 100) {
+      setFormError('El porcentaje de descuento no puede superar el 100%.');
+      return;
+    }
+
+    let startAt: string | undefined;
+    let endAt: string | undefined;
+    if (hasTimeLimit) {
+      if (!startDate || !endDate) {
+        setFormError('Selecciona fecha de inicio y fin para la promoción.');
+        return;
+      }
+      startAt = combineDateTimeIso(startDate, startTime);
+      endAt = combineDateTimeIso(endDate, endTime);
+      if (new Date(endAt).getTime() <= new Date(startAt).getTime()) {
+        setFormError('La fecha y hora de fin debe ser posterior al inicio.');
+        return;
+      }
+    }
+
+    const generatedCode =
+      code.trim().toUpperCase() ||
+      name
+        .trim()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-zA-Z0-9]+/g, '')
+        .toUpperCase()
+        .slice(0, 10) ||
+      `PROMO${Math.round(parsedValue)}`;
+
+    const draftPromo: Promotion = {
+      id: 'preview',
       name: name.trim(),
-      code: code.trim().toUpperCase(),
+      code: generatedCode,
       type,
-      value: num,
-      scope,
+      value: Math.round(parsedValue * 100) / 100,
+      scope: selectedProduct.category,
+      productId: selectedProduct.id,
+      productName: selectedProduct.name,
+      productSku: selectedProduct.sku,
+      startAt,
+      endAt,
       active: true,
-      schedule: schedule.trim() || 'Todos los días',
+      schedule: '',
+    };
+
+    setFormError('');
+    onAddPromotion({
+      name: draftPromo.name,
+      code: draftPromo.code,
+      type: draftPromo.type,
+      value: draftPromo.value,
+      scope: draftPromo.scope,
+      productId: draftPromo.productId,
+      productName: draftPromo.productName,
+      productSku: draftPromo.productSku,
+      startAt,
+      endAt,
+      active: true,
+      schedule: hasTimeLimit ? formatPromotionWindow(draftPromo) : 'Siempre activa',
     });
+
     setName('');
     setCode('');
-    setValue('10');
+    setValue('15');
   };
 
   return (
@@ -188,62 +319,62 @@ export function PromocionesView({
           Promociones
         </h1>
         <p className="text-sm text-[#6B7280] mt-1">
-          Configura descuentos por día, combos especiales y cupones rápidos aplicables en Caja.
+          Elige el producto, nombra la promoción y define el tiempo que permanecerá activa automáticamente en Caja.
         </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <form
           onSubmit={handleSubmit}
-          className="lg:col-span-4 bg-white border border-[#E5E7EB] rounded-2xl p-5 space-y-3.5"
+          noValidate
+          className="lg:col-span-5 bg-white border border-[#E5E7EB] rounded-2xl p-5 space-y-3.5"
         >
           <h2 className="text-base font-bold text-[#18181B]">Nueva promoción</h2>
+
           <div>
             <label htmlFor="promo-name" className="block text-xs font-semibold text-[#4B5563] mb-1">
-              Nombre *
+              Nombre de la promoción *
             </label>
             <input
               id="promo-name"
               type="text"
               value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Ej. Miércoles Broaster 15%"
-              className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg"
+              onChange={(e) => {
+                setName(e.target.value);
+                setFormError('');
+              }}
+              placeholder="Ej. Hora Feliz Pollo Asado"
+              className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg focus:outline-none focus:border-[#F26B21]"
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="promo-code" className="block text-xs font-semibold text-[#4B5563] mb-1">
-                Código *
-              </label>
-              <input
-                id="promo-code"
-                type="text"
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                placeholder="BROASTER15"
-                className="w-full px-3 py-2 text-sm font-mono uppercase bg-white border border-[#D1D5DB] rounded-lg"
-              />
-            </div>
-            <div>
-              <label htmlFor="promo-val" className="block text-xs font-semibold text-[#4B5563] mb-1">
-                Valor *
-              </label>
-              <input
-                id="promo-val"
-                type="number"
-                step="1"
-                min="1"
-                value={value}
-                onChange={(e) => setValue(e.target.value)}
-                className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#D1D5DB] rounded-lg"
-              />
-            </div>
+
+          <div>
+            <label htmlFor="promo-product" className="block text-xs font-semibold text-[#4B5563] mb-1">
+              Producto en promoción *
+            </label>
+            <CustomSelect
+              id="promo-product"
+              searchable
+              searchPlaceholder="Buscar producto por nombre o SKU..."
+              value={effectiveProductId}
+              onChange={(val) => {
+                setProductId(val);
+                setFormError('');
+              }}
+              placeholder="Seleccionar producto..."
+              options={products.map((p) => ({
+                value: p.id,
+                badge: `#${p.sku}`,
+                label: p.name,
+                sublabel: formatCurrency(p.price),
+              }))}
+            />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+
+          <div className="grid grid-cols-3 gap-3">
             <div>
               <label htmlFor="promo-type" className="block text-xs font-semibold text-[#4B5563] mb-1">
-                Tipo
+                Descuento
               </label>
               <CustomSelect
                 id="promo-type"
@@ -256,32 +387,142 @@ export function PromocionesView({
               />
             </div>
             <div>
-              <label htmlFor="promo-scope" className="block text-xs font-semibold text-[#4B5563] mb-1">
-                Aplica a
+              <label htmlFor="promo-val" className="block text-xs font-semibold text-[#4B5563] mb-1">
+                Valor ({type === 'porcentaje' ? '%' : '$'}) *
               </label>
-              <CustomSelect
-                id="promo-scope"
-                value={scope}
-                onChange={setScope}
-                options={[
-                  { value: 'todo', label: 'Todo el ticket' },
-                  ...categories.map((c) => ({ value: c.id, label: c.label })),
-                ]}
+              <input
+                id="promo-val"
+                type="number"
+                step={type === 'porcentaje' ? '1' : '0.01'}
+                min="0.01"
+                value={value}
+                onChange={(e) => {
+                  setValue(e.target.value);
+                  setFormError('');
+                }}
+                className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#D1D5DB] rounded-lg focus:outline-none focus:border-[#F26B21]"
+              />
+            </div>
+            <div>
+              <label htmlFor="promo-code" className="block text-xs font-semibold text-[#4B5563] mb-1">
+                Código (opc.)
+              </label>
+              <input
+                id="promo-code"
+                type="text"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                placeholder="Auto"
+                className="w-full px-3 py-2 text-sm font-mono uppercase bg-white border border-[#D1D5DB] rounded-lg focus:outline-none focus:border-[#F26B21]"
               />
             </div>
           </div>
-          <div>
-            <label htmlFor="promo-sched" className="block text-xs font-semibold text-[#4B5563] mb-1">
-              Vigencia / Horario
-            </label>
-            <input
-              id="promo-sched"
-              type="text"
-              value={schedule}
-              onChange={(e) => setSchedule(e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg"
-            />
+
+          {selectedProduct && previewFinalPrice !== null && (
+            <div className="flex items-center justify-between gap-2 rounded-lg bg-[#FFF7ED] border border-[#FED7AA] px-3 py-2 text-xs">
+              <span className="text-[#9A3412] font-medium truncate">
+                {selectedProduct.name}
+              </span>
+              <span className="font-mono shrink-0">
+                <span className="line-through text-[#9CA3AF] mr-1.5">
+                  {formatCurrency(selectedProduct.price)}
+                </span>
+                <strong className="text-[#C2410C] text-sm">
+                  {formatCurrency(previewFinalPrice)}
+                </strong>
+              </span>
+            </div>
+          )}
+
+          <div className="space-y-2.5 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#374151]">
+                <Clock className="w-3.5 h-3.5 text-[#EA580C]" />
+                Tiempo activa
+              </span>
+              <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#4B5563] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={!hasTimeLimit}
+                  onChange={(e) => {
+                    setHasTimeLimit(!e.target.checked);
+                    setFormError('');
+                  }}
+                  className="rounded border-[#D1D5DB] text-[#F26B21]"
+                />
+                <span>Sin vencimiento</span>
+              </label>
+            </div>
+
+            {hasTimeLimit && (
+              <>
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      ['2h', '2 horas'],
+                      ['4h', '4 horas'],
+                      ['today', 'Solo hoy'],
+                      ['7d', '7 días'],
+                      ['30d', '30 días'],
+                    ] as const
+                  ).map(([preset, label]) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => applyDurationPreset(preset)}
+                      className="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-white border border-[#E5E7EB] text-[#4B5563] hover:border-[#F26B21] hover:text-[#C2410C] cursor-pointer"
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <span className="block text-[11px] font-semibold text-[#6B7280]">
+                      Inicio
+                    </span>
+                    <CustomDatePicker
+                      ariaLabel="Fecha de inicio de promoción"
+                      value={startDate}
+                      onChange={setStartDate}
+                    />
+                    <input
+                      type="time"
+                      aria-label="Hora de inicio de promoción"
+                      value={startTime}
+                      onChange={(e) => setStartTime(e.target.value)}
+                      className="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-[#D1D5DB] rounded-lg"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <span className="block text-[11px] font-semibold text-[#6B7280]">
+                      Fin
+                    </span>
+                    <CustomDatePicker
+                      ariaLabel="Fecha de fin de promoción"
+                      value={endDate}
+                      onChange={setEndDate}
+                    />
+                    <input
+                      type="time"
+                      aria-label="Hora de fin de promoción"
+                      value={endTime}
+                      onChange={(e) => setEndTime(e.target.value)}
+                      className="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-[#D1D5DB] rounded-lg"
+                    />
+                  </div>
+                </div>
+              </>
+            )}
           </div>
+
+          {formError && (
+            <p role="alert" className="text-xs font-medium text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-3 py-2">
+              {formError}
+            </p>
+          )}
+
           <button
             type="submit"
             className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-4 text-sm font-semibold text-white bg-[#F26B21] hover:bg-[#EA580C] rounded-xl cursor-pointer"
@@ -291,50 +532,129 @@ export function PromocionesView({
           </button>
         </form>
 
-        <section className="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-4">
-          {promotions.map((promo) => (
-            <div
-              key={promo.id}
-              className="bg-white border border-[#E5E7EB] rounded-2xl p-5 flex flex-col justify-between gap-4"
-            >
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-[#C2410C] bg-[#FFF3EC] px-2.5 py-1 rounded-md">
-                    <Tag className="w-3 h-3" />
-                    {promo.code}
-                  </span>
-                  <span className="font-mono text-lg font-bold text-[#18181B]">
-                    {promo.type === 'porcentaje' ? `-${promo.value}%` : `-${formatCurrency(promo.value)}`}
-                  </span>
-                </div>
-                <p className="text-base font-bold text-[#18181B]">{promo.name}</p>
-                <p className="text-xs text-[#6B7280]">
-                  Alcance: {promo.scope === 'todo' ? 'Todo el ticket' : promo.scope} · {promo.schedule}
-                </p>
-              </div>
-              <div className="flex items-center justify-between pt-3 border-t border-[#F3F4F6]">
-                <button
-                  type="button"
-                  onClick={() => onTogglePromotion(promo.id)}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-lg cursor-pointer ${
-                    promo.active
-                      ? 'bg-[#DCFCE7] text-[#15803D]'
-                      : 'bg-[#F3F4F6] text-[#6B7280]'
-                  }`}
-                >
-                  {promo.active ? 'Activa' : 'Inactiva'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onDeletePromotion(promo.id)}
-                  aria-label={`Eliminar promoción ${promo.name}`}
-                  className="p-1.5 text-[#9CA3AF] hover:text-[#B91C1C] rounded-lg cursor-pointer"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
+        <section className="lg:col-span-7 space-y-4">
+          {promotions.length === 0 ? (
+            <div className="bg-white border border-[#E5E7EB] rounded-2xl p-10 text-center text-sm text-[#6B7280]">
+              No hay promociones registradas. Crea una seleccionando un producto y su tiempo de vigencia.
             </div>
-          ))}
+          ) : (
+            <>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {promoPagination.pageItems.map((promo) => {
+                  const linkedProduct = promo.productId
+                    ? products.find((p) => p.id === promo.productId)
+                    : undefined;
+                  const status = getPromotionStatus(promo);
+                  const remaining = getPromotionRemainingLabel(promo);
+                  const discountedPrice = linkedProduct
+                    ? computeDiscountedPrice(linkedProduct.price, promo.type, promo.value)
+                    : null;
+                  const statusBadgeClass =
+                    status === 'activa'
+                      ? 'bg-[#DCFCE7] text-[#15803D]'
+                      : status === 'programada'
+                      ? 'bg-[#DBEAFE] text-[#1D4ED8]'
+                      : status === 'expirada'
+                      ? 'bg-[#FEF3C7] text-[#B45309]'
+                      : 'bg-[#F3F4F6] text-[#6B7280]';
+                  const statusLabel =
+                    status === 'activa'
+                      ? 'Activa'
+                      : status === 'programada'
+                      ? 'Programada'
+                      : status === 'expirada'
+                      ? 'Expirada'
+                      : 'Inactiva';
+
+                  return (
+                    <div
+                      key={promo.id}
+                      className="bg-white border border-[#E5E7EB] rounded-2xl p-5 flex flex-col justify-between gap-4"
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-[#C2410C] bg-[#FFF3EC] px-2.5 py-1 rounded-md">
+                            <Tag className="w-3 h-3" />
+                            {promo.code}
+                          </span>
+                          <span className="font-mono text-lg font-bold text-[#18181B]">
+                            {promo.type === 'porcentaje'
+                              ? `-${promo.value}%`
+                              : `-${formatCurrency(promo.value)}`}
+                          </span>
+                        </div>
+
+                        <p className="text-base font-bold text-[#18181B]">{promo.name}</p>
+
+                        {(linkedProduct || promo.productName) && (
+                          <div className="flex items-center justify-between gap-2 rounded-lg bg-[#F9FAFB] border border-[#E5E7EB] px-2.5 py-1.5 text-xs">
+                            <span className="inline-flex items-center gap-1.5 font-semibold text-[#18181B] truncate">
+                              <Package className="w-3.5 h-3.5 text-[#EA580C] shrink-0" />
+                              <span className="truncate">
+                                {linkedProduct?.name ?? promo.productName}
+                              </span>
+                            </span>
+                            {linkedProduct && discountedPrice !== null && (
+                              <span className="font-mono shrink-0">
+                                <span className="line-through text-[#9CA3AF] mr-1">
+                                  {formatCurrency(linkedProduct.price)}
+                                </span>
+                                <strong className="text-[#15803D]">
+                                  {formatCurrency(discountedPrice)}
+                                </strong>
+                              </span>
+                            )}
+                          </div>
+                        )}
+
+                        <p className="text-xs text-[#6B7280] flex items-center gap-1.5">
+                          <Clock className="w-3.5 h-3.5 shrink-0 text-[#9CA3AF]" />
+                          <span>{formatPromotionWindow(promo)}</span>
+                        </p>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-3 border-t border-[#F3F4F6]">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => onTogglePromotion(promo.id)}
+                            className={`px-3 py-1.5 text-xs font-semibold rounded-lg cursor-pointer ${statusBadgeClass}`}
+                          >
+                            {statusLabel}
+                          </button>
+                          {remaining && (
+                            <span className="text-[11px] font-medium text-[#6B7280] truncate">
+                              {remaining}
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onDeletePromotion(promo.id)}
+                          aria-label={`Eliminar promoción ${promo.name}`}
+                          className="p-1.5 text-[#9CA3AF] hover:text-[#B91C1C] rounded-lg cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="bg-white border border-[#E5E7EB] rounded-2xl overflow-hidden">
+                <TablePagination
+                  page={promoPagination.page}
+                  totalPages={promoPagination.totalPages}
+                  totalItems={promoPagination.totalItems}
+                  startIndex={promoPagination.startIndex}
+                  endIndex={promoPagination.endIndex}
+                  onPageChange={promoPagination.setPage}
+                  itemLabel="promociones"
+                />
+              </div>
+            </>
+          )}
         </section>
       </div>
     </main>

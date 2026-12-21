@@ -27,6 +27,7 @@ import {
   formatChickenCount,
   formatPolloStock,
   getPortionParent,
+  getProductPromotionPrice,
   formatCurrency,
 } from '../utils/posLogic';
 import { ProductVisual } from './ProductVisual';
@@ -124,8 +125,14 @@ export function PosTerminal({
   const [manualAddress, setManualAddress] = useState('');
   const [manualError, setManualError] = useState('');
   const [mobileTicketOpen, setMobileTicketOpen] = useState(false);
+  const [promoClock, setPromoClock] = useState(() => new Date());
   const searchInputRef = useRef<HTMLInputElement>(null);
   const lookupBtnRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setPromoClock(new Date()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   useEffect(() => {
     if (!manualCustomerOpen) return;
@@ -449,6 +456,9 @@ export function PosTerminal({
               const catLabel =
                 categories.find((c) => c.id === product.category)?.label ??
                 product.category;
+              const promoInfo = getProductPromotionPrice(product, promotions, promoClock);
+              const activePromo = promoInfo.promotion;
+              const displayPrice = promoInfo.finalPrice;
 
               return (
                 <button
@@ -456,7 +466,9 @@ export function PosTerminal({
                   type="button"
                   disabled={isSoldOut}
                   onClick={() => handleProductSelect(product)}
-                  aria-label={`Agregar ${product.name} — ${formatCurrency(product.price)}${
+                  aria-label={`Agregar ${product.name} — ${formatCurrency(displayPrice)}${
+                    activePromo ? ` (Promoción ${activePromo.name})` : ''
+                  }${
                     isSoldOut ? ' (Agotado)' : ''
                   }`}
                   className={`group relative aspect-[4/3] w-full rounded-2xl overflow-hidden bg-white text-left border transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F26B21] ${
@@ -472,7 +484,7 @@ export function PosTerminal({
                     <ProductVisual product={product} />
                   </div>
 
-                  {/* Top Row: Cart Qty (Left) & Category Chip (Right) matching reference */}
+                  {/* Top Row: Cart Qty (Left) & Category / Promo Chip (Right) matching reference */}
                   <div className="absolute top-1.5 sm:top-2 inset-x-1.5 sm:inset-x-2 flex items-start justify-between gap-1 z-10">
                     {qtyInCart > 0 ? (
                       <span className="font-mono tabular-nums text-[10px] sm:text-[11px] font-bold text-white bg-[#F26B21] px-1.5 sm:px-2 py-0.5 rounded-md shadow-xs">
@@ -483,9 +495,15 @@ export function PosTerminal({
                         #{product.sku}
                       </span>
                     )}
-                    <span className="text-[9px] sm:text-[10px] font-semibold text-[#C2410C] bg-white/92 px-1.5 sm:px-2 py-0.5 rounded-md truncate max-w-[60%]">
-                      {catLabel}
-                    </span>
+                    {activePromo ? (
+                      <span className="text-[9px] sm:text-[10px] font-bold text-white bg-[#15803D] px-1.5 sm:px-2 py-0.5 rounded-md truncate max-w-[65%] shadow-xs">
+                        PROMO {activePromo.type === 'porcentaje' ? `-${activePromo.value}%` : `-${formatCurrency(activePromo.value)}`}
+                      </span>
+                    ) : (
+                      <span className="text-[9px] sm:text-[10px] font-semibold text-[#C2410C] bg-white/92 px-1.5 sm:px-2 py-0.5 rounded-md truncate max-w-[60%]">
+                        {catLabel}
+                      </span>
+                    )}
                   </div>
 
                   {/* Dark Bottom Scrim with Bold White Product Name & Price */}
@@ -495,7 +513,12 @@ export function PosTerminal({
                     </h3>
                     <div className="flex items-baseline justify-between gap-1 mt-0.5">
                       <span className="font-mono tabular-nums text-[12px] sm:text-[13px] font-bold text-white">
-                        {formatCurrency(product.price)}
+                        {activePromo && (
+                          <span className="line-through text-white/60 text-[10px] mr-1">
+                            {formatCurrency(product.price)}
+                          </span>
+                        )}
+                        {formatCurrency(displayPrice)}
                       </span>
                       {product.variants && product.variants.length > 0 ? (
                         <span className="text-[9px] sm:text-[10px] font-semibold text-[#FDBA74] truncate">
@@ -986,7 +1009,9 @@ export function PosTerminal({
                 <p className="text-xs text-[#57534E]">
                   Selecciona la variante de presa ·{' '}
                   <strong className="font-mono text-[#18181B]">
-                    {formatCurrency(variantModalProduct.price)}
+                    {formatCurrency(
+                      getProductPromotionPrice(variantModalProduct, promotions, promoClock).finalPrice
+                    )}
                   </strong>
                 </p>
               </div>

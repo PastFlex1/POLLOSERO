@@ -282,6 +282,13 @@ export interface Promotion {
   type: 'porcentaje' | 'monto_fijo';
   value: number;
   scope: 'todo' | CategoryId;
+  /** Producto específico al que aplica la promoción */
+  productId?: string;
+  productName?: string;
+  productSku?: string;
+  /** Ventana ISO de inicio y fin en la que la promoción permanece activa */
+  startAt?: string;
+  endAt?: string;
   active: boolean;
   schedule: string;
 }
