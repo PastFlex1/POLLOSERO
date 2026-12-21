@@ -81,20 +81,50 @@ function buildCompanyPayload(config: SystemConfig) {
 export function buildSriLineItems(params: {
   items: CartItem[];
   discountPercent: number;
+  discountAmount?: number;
   taxRate: number;
   pricesIncludeTax: boolean;
   taxSriCode?: string;
   targetTotal: number;
 }) {
-  const { items, discountPercent, taxRate, pricesIncludeTax, taxSriCode, targetTotal } = params;
+  const {
+    items,
+    discountPercent,
+    discountAmount = 0,
+    taxRate,
+    pricesIncludeTax,
+    taxSriCode,
+    targetTotal,
+  } = params;
   const divisor = pricesIncludeTax && taxRate > 0 ? 1 + taxRate / 100 : 1;
   const safeDiscountPct = Math.min(100, Math.max(0, discountPercent || 0));
+  const targetDiscTotalExcl = discountAmount > 0 ? roundMoney(discountAmount / divisor) : 0;
+  const grossLinesExcl = items.map((item) => {
+    const qty = Math.max(0.01, Number(item.quantity) || 1);
+    return roundMoney((item.unitPrice / divisor) * qty);
+  });
+  const sumGrossExcl = roundMoney(grossLinesExcl.reduce((a, b) => a + b, 0));
 
-  const built = items.map((item) => {
+  let allocatedDiscExcl = 0;
+  const built = items.map((item, idx) => {
     const qty = Math.max(0.01, Number(item.quantity) || 1);
     const unitExcl = item.unitPrice / divisor;
-    const grossLineExcl = roundMoney(unitExcl * qty);
-    const lineDiscount = roundMoney((grossLineExcl * safeDiscountPct) / 100);
+    const grossLineExcl = grossLinesExcl[idx];
+    let lineDiscount: number;
+    if (targetDiscTotalExcl > 0 && sumGrossExcl > 0) {
+      if (idx === items.length - 1) {
+        lineDiscount = roundMoney(
+          Math.min(grossLineExcl, Math.max(0, targetDiscTotalExcl - allocatedDiscExcl))
+        );
+      } else {
+        lineDiscount = roundMoney(
+          Math.min(grossLineExcl, (targetDiscTotalExcl * grossLineExcl) / sumGrossExcl)
+        );
+      }
+      allocatedDiscExcl = roundMoney(allocatedDiscExcl + lineDiscount);
+    } else {
+      lineDiscount = roundMoney((grossLineExcl * safeDiscountPct) / 100);
+    }
     const base = roundMoney(Math.max(0, grossLineExcl - lineDiscount));
     const unitRounded = Math.round((unitExcl + Number.EPSILON) * 1_000_000) / 1_000_000;
     const recalculatedDiscount = roundMoney(
@@ -231,11 +261,17 @@ export async function emitFacturaToSri(params: {
   const linesResult = buildSriLineItems({
     items: order.items,
     discountPercent: order.discountPercent || 0,
+    discountAmount: order.discountAmount || 0,
     taxRate,
     pricesIncludeTax: config.admin.pricesIncludeTax,
     taxSriCode: matchedTax?.sriCode,
     targetTotal: order.total,
   });
+
+  const extraInfo: { nombre: string; valor: string }[] = [];
+  if (order.promotionName) {
+    extraInfo.push({ nombre: 'Promocion', valor: order.promotionName });
+  }
 
   const res = await apiFetch('/api/sri/emit-invoice', {
     method: 'POST',
@@ -261,6 +297,7 @@ export async function emitFacturaToSri(params: {
       importeTotal: linesResult.importeTotal,
       formaPagoSri: resolveFormaPagoSri(order, config),
       items: linesResult.items,
+      ...(extraInfo.length > 0 ? { infoAdicional: extraInfo } : {}),
     }),
   });
 

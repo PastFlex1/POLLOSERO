@@ -329,6 +329,12 @@ export function buildInvoiceRidePdfDoc(
   const pricesIncludeTax = config?.admin?.pricesIncludeTax !== false;
   const divisor = pricesIncludeTax && taxRate > 0 ? 1 + taxRate / 100 : 1;
   const discPct = Math.min(100, Math.max(0, order.discountPercent || 0));
+  const targetDiscTotalExcl =
+    order.discountAmount > 0 ? roundMoney(order.discountAmount / divisor) : 0;
+  const grossLinesExcl = order.items.map((item) =>
+    roundMoney((item.unitPrice / divisor) * item.quantity)
+  );
+  const sumGrossExcl = roundMoney(grossLinesExcl.reduce((a, b) => a + b, 0));
 
   // Espacio reservado al bloque inferior para ocupar toda la hoja A4
   const bottomBlockReservedH = 88;
@@ -337,11 +343,27 @@ export function buildInvoiceRidePdfDoc(
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.3);
 
-  for (const item of order.items) {
+  let allocatedDiscExcl = 0;
+  for (let idx = 0; idx < order.items.length; idx++) {
+    const item = order.items[idx];
     const unitSinIva = item.unitPrice / divisor;
-    const grossLine = roundMoney(unitSinIva * item.quantity);
-    const discLine = roundMoney((grossLine * discPct) / 100);
-    const netLine = roundMoney(grossLine - discLine);
+    const grossLine = grossLinesExcl[idx];
+    let discLine: number;
+    if (targetDiscTotalExcl > 0 && sumGrossExcl > 0) {
+      if (idx === order.items.length - 1) {
+        discLine = roundMoney(
+          Math.min(grossLine, Math.max(0, targetDiscTotalExcl - allocatedDiscExcl))
+        );
+      } else {
+        discLine = roundMoney(
+          Math.min(grossLine, (targetDiscTotalExcl * grossLine) / sumGrossExcl)
+        );
+      }
+      allocatedDiscExcl = roundMoney(allocatedDiscExcl + discLine);
+    } else {
+      discLine = roundMoney((grossLine * discPct) / 100);
+    }
+    const netLine = roundMoney(Math.max(0, grossLine - discLine));
 
     const codeStr = String(item.productId || 'ITEM').slice(0, 10);
     const descLabel = item.variant ? `${item.name} (${item.variant})` : item.name;
@@ -418,6 +440,7 @@ export function buildInvoiceRidePdfDoc(
   if (order.customerEmail) infoEntries.push(['email:', order.customerEmail]);
   if (order.customerPhone) infoEntries.push(['teléfono:', order.customerPhone]);
   infoEntries.push(['Comanda:', `#${order.folio}`]);
+  if (order.promotionName) infoEntries.push(['Promoción:', order.promotionName]);
   if (order.paymentBank) infoEntries.push(['Banco / Entidad:', order.paymentBank]);
   if (order.paymentReference) infoEntries.push(['Comp. No:', order.paymentReference]);
 

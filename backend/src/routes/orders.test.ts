@@ -655,3 +655,37 @@ test('PATCH /api/credit-notes/:id: campos SRI; Cocina 403; ajenos 400', async ()
     assert.equal((await patch(base, caja, `/api/credit-notes/nada`, { sriStatus: 'anulada' })).status, 404);
   });
 });
+
+test('createOrder aplica promoción 2x1 en precio y descuenta el stock normal por unidades entregadas', () => {
+  const db = memDb();
+  const revPromos = getDoc(db, 'promotions').rev;
+  putDoc(
+    db,
+    'promotions',
+    [
+      {
+        id: 'promo-2x1-test',
+        name: '2x1 Test',
+        code: '2X1TEST',
+        type: 'dos_por_uno',
+        value: 100,
+        scope: 'todo',
+        targets: [{ productId: 'p1' }],
+        active: true,
+        schedule: 'Siempre',
+      },
+    ],
+    revPromos,
+  );
+
+  const o = createOrder(db, baseInput({ items: [{ productId: 'p1', quantity: 2 }], paymentMethod: 'efectivo', cashReceived: 20 }), ADMIN);
+  assert.equal(o.subtotal, 20);
+  assert.equal(o.discountAmount, 10);
+  assert.equal(o.total, 10);
+  assert.equal(o.promotionName, '2x1 Test (2x1)');
+
+  const prods = getDoc(db, 'products').value as any[];
+  assert.equal(prods.find((p) => p.id === 'p1').stock, 18);
+  const kdx = db.prepare('SELECT quantity FROM kardex WHERE product_id = ?').get('p1') as { quantity: number };
+  assert.equal(kdx.quantity, 2);
+});

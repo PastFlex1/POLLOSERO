@@ -133,6 +133,10 @@ export function PosTerminal({
   const lookupBtnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
+    setPromoClock(new Date());
+  }, [promotions]);
+
+  useEffect(() => {
     const id = window.setInterval(() => setPromoClock(new Date()), 30_000);
     return () => window.clearInterval(id);
   }, []);

@@ -180,6 +180,15 @@ export function ReceiptModal({
               ))}
             </div>
 
+            {order.promotionName && (
+              <div className="rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-3 py-2 text-xs font-bold text-[#15803D] flex items-center justify-between gap-2">
+                <span>PROMOCIÓN: {order.promotionName}</span>
+                {order.discountAmount > 0 && (
+                  <span className="tabular-nums shrink-0">-{formatCurrency(order.discountAmount)}</span>
+                )}
+              </div>
+            )}
+
             {order.totalChickenUnits > 0 && (
               <div className="flex justify-between text-xs font-bold pt-1">
                 <span>Total horno:</span>
