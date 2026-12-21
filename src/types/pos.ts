@@ -257,6 +257,7 @@ export interface PurchaseItem {
   quantity: number;
   unitCost: number;
   subtotal: number;
+  taxRate?: number;
 }
 
 export interface Purchase {

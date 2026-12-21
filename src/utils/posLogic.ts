@@ -391,6 +391,8 @@ export function calculateCashDiscrepancy(
 
 export interface PurchaseTotals {
   subtotal: number;
+  subtotal0: number;
+  subtotalTaxed: number;
   taxAmount: number;
   total: number;
 }
@@ -399,13 +401,34 @@ export function calculatePurchaseTotals(
   items: PurchaseItem[],
   taxRatePercent: number
 ): PurchaseTotals {
-  const subtotal = roundMoney(
-    items.reduce((sum, i) => sum + i.quantity * i.unitCost, 0)
+  const fallback = Math.max(
+    0,
+    Number.isFinite(taxRatePercent) ? taxRatePercent : 0
   );
-  const safeRate = Math.max(0, Number.isFinite(taxRatePercent) ? taxRatePercent : 0);
-  const taxAmount = roundMoney((subtotal * safeRate) / 100);
+  let subtotal = 0;
+  let subtotal0 = 0;
+  let subtotalTaxed = 0;
+  let taxAmount = 0;
+
+  for (const i of items) {
+    const lineSub = roundMoney(i.quantity * i.unitCost);
+    const rate =
+      i.taxRate !== undefined && Number.isFinite(i.taxRate)
+        ? Math.max(0, i.taxRate)
+        : fallback;
+    subtotal = roundMoney(subtotal + lineSub);
+    if (rate === 0) {
+      subtotal0 = roundMoney(subtotal0 + lineSub);
+    } else {
+      subtotalTaxed = roundMoney(subtotalTaxed + lineSub);
+      taxAmount = roundMoney(taxAmount + roundMoney((lineSub * rate) / 100));
+    }
+  }
+
   return {
     subtotal,
+    subtotal0,
+    subtotalTaxed,
     taxAmount,
     total: roundMoney(subtotal + taxAmount),
   };

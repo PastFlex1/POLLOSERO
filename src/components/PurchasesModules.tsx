@@ -220,6 +220,63 @@ function NewSupplierForm({
   );
 }
 
+const PURCHASE_TAX_RATES = [0, 5, 15] as const;
+
+function updatePurchaseItemField(
+  items: PurchaseItem[],
+  idx: number,
+  field: 'quantity' | 'unitCost',
+  raw: string
+): PurchaseItem[] {
+  const val = parseFloat(raw);
+  const safe = Number.isFinite(val) && val >= 0 ? val : 0;
+  return items.map((item, i) => {
+    if (i !== idx) return item;
+    const nextQty = field === 'quantity' ? safe : item.quantity;
+    const nextCost = field === 'unitCost' ? safe : item.unitCost;
+    return {
+      ...item,
+      quantity: nextQty,
+      unitCost: nextCost,
+      subtotal: roundMoney(nextQty * nextCost),
+    };
+  });
+}
+
+function TaxRatePills({
+  value,
+  onChange,
+}: {
+  value: number;
+  onChange: (rate: number) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label="Tarifa IVA del producto"
+      className="inline-flex items-center rounded-lg bg-[#F3F4F6] p-0.5 gap-0.5"
+    >
+      {PURCHASE_TAX_RATES.map((rate) => {
+        const active = value === rate;
+        return (
+          <button
+            key={rate}
+            type="button"
+            onClick={() => onChange(rate)}
+            className={`px-2 py-0.5 text-[11px] font-mono font-bold rounded-md transition-colors cursor-pointer ${
+              active
+                ? 'bg-[#FFF3EC] text-[#C2410C] border border-[#FED7AA] shadow-2xs'
+                : 'text-[#6B7280] hover:text-[#18181B]'
+            }`}
+          >
+            {rate}%
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /* ==================== 1. REGISTRAR COMPRAS ==================== */
 interface RegistrarComprasViewProps {
   suppliers: Supplier[];
@@ -261,6 +318,7 @@ export function RegistrarComprasView({
   const [selectedProductId, setSelectedProductId] = useState(products[0]?.id ?? '');
   const [lineQty, setLineQty] = useState('10');
   const [lineCost, setLineCost] = useState(String(products[0]?.cost ?? 1));
+  const [lineTaxRate, setLineTaxRate] = useState<number>(15);
   const [items, setItems] = useState<PurchaseItem[]>([]);
   const [error, setError] = useState('');
 
@@ -288,8 +346,23 @@ export function RegistrarComprasView({
         quantity: qty,
         unitCost: roundMoney(cost),
         subtotal: roundMoney(qty * cost),
+        taxRate: lineTaxRate,
       },
     ]);
+  };
+
+  const handleItemFieldChange = (
+    idx: number,
+    field: 'quantity' | 'unitCost',
+    raw: string
+  ) => {
+    setItems((prev) => updatePurchaseItemField(prev, idx, field, raw));
+  };
+
+  const handleItemTaxChange = (idx: number, nextRate: number) => {
+    setItems((prev) =>
+      prev.map((item, i) => (i === idx ? { ...item, taxRate: nextRate } : item))
+    );
   };
 
   const totals = useMemo(() => calculatePurchaseTotals(items, taxRate), [items, taxRate]);
@@ -304,8 +377,8 @@ export function RegistrarComprasView({
       setError('Ingresa el número de factura del proveedor.');
       return;
     }
-    if (items.length === 0) {
-      setError('Agrega al menos un artículo a la compra.');
+    if (items.length === 0 || items.some((i) => i.quantity <= 0)) {
+      setError('Agrega al menos un artículo con cantidad mayor a 0.');
       return;
     }
     setError('');
@@ -401,12 +474,16 @@ export function RegistrarComprasView({
             </div>
             <div>
               <label htmlFor="pur-tax" className="block text-xs font-semibold text-[#4B5563] mb-1">
-                Tarifa IVA compra
+                Tarifa IVA por defecto
               </label>
               <CustomSelect
                 id="pur-tax"
                 value={String(taxRate)}
-                onChange={(val) => setTaxRate(Number(val))}
+                onChange={(val) => {
+                  const next = Number(val);
+                  setTaxRate(next);
+                  setLineTaxRate(next);
+                }}
                 options={[
                   { value: '15', label: 'IVA 15%', badge: '15%' },
                   { value: '0', label: 'IVA 0% (Alimentos básicos)', badge: '0%' },
@@ -420,7 +497,7 @@ export function RegistrarComprasView({
           <section className="bg-white border border-[#E5E7EB] rounded-2xl p-5 space-y-4">
             <h2 className="text-base font-bold text-[#18181B]">Detalle de artículos</h2>
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
-              <div className="sm:col-span-5">
+              <div className="sm:col-span-4">
                 <label htmlFor="pur-prod" className="block text-xs font-semibold text-[#4B5563] mb-1">
                   Producto / Insumo
                 </label>
@@ -452,9 +529,9 @@ export function RegistrarComprasView({
                   className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#D1D5DB] rounded-lg"
                 />
               </div>
-              <div className="sm:col-span-3">
+              <div className="sm:col-span-2">
                 <label htmlFor="pur-cost" className="block text-xs font-semibold text-[#4B5563] mb-1">
-                  Costo unit. ($)
+                  Costo ($)
                 </label>
                 <input
                   id="pur-cost"
@@ -464,6 +541,22 @@ export function RegistrarComprasView({
                   value={lineCost}
                   onChange={(e) => setLineCost(e.target.value)}
                   className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#D1D5DB] rounded-lg"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label htmlFor="pur-line-tax" className="block text-xs font-semibold text-[#4B5563] mb-1">
+                  IVA %
+                </label>
+                <CustomSelect
+                  id="pur-line-tax"
+                  size="sm"
+                  value={String(lineTaxRate)}
+                  onChange={(val) => setLineTaxRate(Number(val))}
+                  options={[
+                    { value: '0', label: '0%' },
+                    { value: '5', label: '5%' },
+                    { value: '15', label: '15%' },
+                  ]}
                 />
               </div>
               <div className="sm:col-span-2">
@@ -489,6 +582,7 @@ export function RegistrarComprasView({
                       <th className="py-2 pr-3">Producto</th>
                       <th className="py-2 px-3 text-right">Cant.</th>
                       <th className="py-2 px-3 text-right">Costo unit.</th>
+                      <th className="py-2 px-3">IVA</th>
                       <th className="py-2 px-3 text-right">Subtotal</th>
                       <th className="py-2 pl-3 text-right"></th>
                     </tr>
@@ -496,12 +590,42 @@ export function RegistrarComprasView({
                   <tbody className="divide-y divide-[#F3F4F6]">
                     {items.map((item, idx) => (
                       <tr key={`${item.productId}-${idx}`}>
-                        <td className="py-2.5 pr-3 font-semibold text-[#18181B]">
+                        <td className="py-2 pr-3 font-semibold text-[#18181B]">
                           #{item.sku} · {item.productName}
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono">{item.quantity}</td>
-                        <td className="py-2.5 px-3 text-right font-mono">
-                          {formatCurrency(item.unitCost)}
+                        <td className="py-1.5 px-2 text-right">
+                          <input
+                            type="number"
+                            min="0.01"
+                            step="any"
+                            aria-label={`Cantidad de ${item.productName}`}
+                            placeholder="0"
+                            value={item.quantity || ''}
+                            onChange={(e) =>
+                              handleItemFieldChange(idx, 'quantity', e.target.value)
+                            }
+                            className="w-16 px-1.5 py-1 text-right font-mono border border-[#D1D5DB] rounded bg-white focus:outline-none focus:border-[#F26B21]"
+                          />
+                        </td>
+                        <td className="py-1.5 px-2 text-right">
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            aria-label={`Costo unitario de ${item.productName}`}
+                            placeholder="0.00"
+                            value={item.unitCost || ''}
+                            onChange={(e) =>
+                              handleItemFieldChange(idx, 'unitCost', e.target.value)
+                            }
+                            className="w-20 px-1.5 py-1 text-right font-mono border border-[#D1D5DB] rounded bg-white focus:outline-none focus:border-[#F26B21]"
+                          />
+                        </td>
+                        <td className="py-2 px-3">
+                          <TaxRatePills
+                            value={item.taxRate ?? taxRate}
+                            onChange={(nextRate) => handleItemTaxChange(idx, nextRate)}
+                          />
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono font-bold">
                           {formatCurrency(item.subtotal)}
@@ -546,12 +670,24 @@ export function RegistrarComprasView({
           </div>
 
           <div className="space-y-1.5 text-sm border-t border-[#F3F4F6] pt-3">
+            {totals.subtotal0 > 0 && totals.subtotalTaxed > 0 && (
+              <>
+                <div className="flex justify-between text-xs text-[#6B7280]">
+                  <span>Subtotal IVA 0%</span>
+                  <span className="font-mono">{formatCurrency(totals.subtotal0)}</span>
+                </div>
+                <div className="flex justify-between text-xs text-[#6B7280]">
+                  <span>Subtotal gravado</span>
+                  <span className="font-mono">{formatCurrency(totals.subtotalTaxed)}</span>
+                </div>
+              </>
+            )}
             <div className="flex justify-between text-[#6B7280]">
               <span>Subtotal</span>
               <span className="font-mono">{formatCurrency(totals.subtotal)}</span>
             </div>
             <div className="flex justify-between text-[#6B7280]">
-              <span>IVA ({taxRate}%)</span>
+              <span>IVA</span>
               <span className="font-mono">{formatCurrency(totals.taxAmount)}</span>
             </div>
             <div className="flex justify-between text-base font-bold text-[#18181B] pt-1">
@@ -664,6 +800,7 @@ export function HistorialComprasView({
   const [editSelectedProductId, setEditSelectedProductId] = useState(products[0]?.id ?? '');
   const [editLineQty, setEditLineQty] = useState('1');
   const [editLineCost, setEditLineCost] = useState('0');
+  const [editLineTaxRate, setEditLineTaxRate] = useState<number>(15);
   const [editError, setEditError] = useState('');
 
   useEffect(() => {
@@ -702,8 +839,14 @@ export function HistorialComprasView({
         ? Math.round((purchase.taxAmount / purchase.subtotal) * 100)
         : 15;
     setEditTaxRate([0, 5, 15].includes(inferredRate) ? inferredRate : 15);
+    setEditLineTaxRate([0, 5, 15].includes(inferredRate) ? inferredRate : 15);
     setEditNotes(purchase.notes || '');
-    setEditItems(purchase.items.map((i) => ({ ...i })));
+    setEditItems(
+      purchase.items.map((i) => ({
+        ...i,
+        taxRate: i.taxRate ?? ([0, 5, 15].includes(inferredRate) ? inferredRate : 15),
+      }))
+    );
     const firstProd = products[0];
     setEditSelectedProductId(firstProd?.id ?? '');
     setEditLineQty('1');
@@ -735,26 +878,19 @@ export function HistorialComprasView({
         quantity: qty,
         unitCost: roundMoney(cost),
         subtotal: roundMoney(qty * cost),
+        taxRate: editLineTaxRate,
       },
     ]);
   };
 
-  const handleEditLineChange = (idx: number, field: 'quantity' | 'unitCost', raw: string) => {
-    const val = parseFloat(raw);
-    const safe = Number.isFinite(val) && val >= 0 ? val : 0;
+  const handleEditLineTaxChange = (idx: number, nextRate: number) => {
     setEditItems((prev) =>
-      prev.map((item, i) => {
-        if (i !== idx) return item;
-        const nextQty = field === 'quantity' ? safe : item.quantity;
-        const nextCost = field === 'unitCost' ? safe : item.unitCost;
-        return {
-          ...item,
-          quantity: nextQty,
-          unitCost: nextCost,
-          subtotal: roundMoney(nextQty * nextCost),
-        };
-      })
+      prev.map((item, i) => (i === idx ? { ...item, taxRate: nextRate } : item))
     );
+  };
+
+  const handleEditLineChange = (idx: number, field: 'quantity' | 'unitCost', raw: string) => {
+    setEditItems((prev) => updatePurchaseItemField(prev, idx, field, raw));
   };
 
   const editTotals = useMemo(
@@ -1013,7 +1149,11 @@ export function HistorialComprasView({
                   <CustomSelect
                     id="edit-pur-tax"
                     value={String(editTaxRate)}
-                    onChange={(val) => setEditTaxRate(Number(val))}
+                    onChange={(val) => {
+                      const next = Number(val);
+                      setEditTaxRate(next);
+                      setEditLineTaxRate(next);
+                    }}
                     options={[
                       { value: '15', label: 'IVA 15%', badge: '15%' },
                       { value: '0', label: 'IVA 0% (Alimentos básicos)', badge: '0%' },
@@ -1026,7 +1166,7 @@ export function HistorialComprasView({
               <div className="space-y-2.5 border border-[#E5E7EB] rounded-xl p-3.5 bg-[#FAF9F7]">
                 <p className="text-xs font-bold text-[#18181B]">Artículos de la compra</p>
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
-                  <div className="sm:col-span-5">
+                  <div className="sm:col-span-4">
                     <label htmlFor="edit-pur-prod" className="block text-[11px] font-semibold text-[#4B5563] mb-1">
                       Agregar producto
                     </label>
@@ -1057,9 +1197,9 @@ export function HistorialComprasView({
                       className="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-[#D1D5DB] rounded-lg"
                     />
                   </div>
-                  <div className="sm:col-span-3">
+                  <div className="sm:col-span-2">
                     <label htmlFor="edit-pur-cost" className="block text-[11px] font-semibold text-[#4B5563] mb-1">
-                      Costo unit. ($)
+                      Costo ($)
                     </label>
                     <input
                       id="edit-pur-cost"
@@ -1069,6 +1209,22 @@ export function HistorialComprasView({
                       value={editLineCost}
                       onChange={(e) => setEditLineCost(e.target.value)}
                       className="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-[#D1D5DB] rounded-lg"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label htmlFor="edit-pur-line-tax" className="block text-[11px] font-semibold text-[#4B5563] mb-1">
+                      IVA %
+                    </label>
+                    <CustomSelect
+                      id="edit-pur-line-tax"
+                      size="sm"
+                      value={String(editLineTaxRate)}
+                      onChange={(val) => setEditLineTaxRate(Number(val))}
+                      options={[
+                        { value: '0', label: '0%' },
+                        { value: '5', label: '5%' },
+                        { value: '15', label: '15%' },
+                      ]}
                     />
                   </div>
                   <div className="sm:col-span-2">
@@ -1090,6 +1246,7 @@ export function HistorialComprasView({
                           <th className="py-2 px-3">Producto</th>
                           <th className="py-2 px-2 text-right w-20">Cant.</th>
                           <th className="py-2 px-2 text-right w-24">Costo unit.</th>
+                          <th className="py-2 px-2">IVA</th>
                           <th className="py-2 px-3 text-right">Subtotal</th>
                           <th className="py-2 px-2"></th>
                         </tr>
@@ -1106,7 +1263,8 @@ export function HistorialComprasView({
                                 min="0.01"
                                 step="any"
                                 aria-label={`Cantidad de ${item.productName}`}
-                                value={item.quantity}
+                                placeholder="0"
+                                value={item.quantity || ''}
                                 onChange={(e) =>
                                   handleEditLineChange(idx, 'quantity', e.target.value)
                                 }
@@ -1119,11 +1277,18 @@ export function HistorialComprasView({
                                 min="0"
                                 step="0.01"
                                 aria-label={`Costo de ${item.productName}`}
-                                value={item.unitCost}
+                                placeholder="0.00"
+                                value={item.unitCost || ''}
                                 onChange={(e) =>
                                   handleEditLineChange(idx, 'unitCost', e.target.value)
                                 }
                                 className="w-20 px-1.5 py-1 text-right font-mono border border-[#D1D5DB] rounded bg-white"
+                              />
+                            </td>
+                            <td className="py-1.5 px-2">
+                              <TaxRatePills
+                                value={item.taxRate ?? editTaxRate}
+                                onChange={(nextRate) => handleEditLineTaxChange(idx, nextRate)}
                               />
                             </td>
                             <td className="py-2 px-3 text-right font-mono font-bold">
@@ -1168,7 +1333,7 @@ export function HistorialComprasView({
                     <span className="font-mono">{formatCurrency(editTotals.subtotal)}</span>
                   </div>
                   <div className="flex justify-between text-[#6B7280]">
-                    <span>IVA ({editTaxRate}%)</span>
+                    <span>IVA</span>
                     <span className="font-mono">{formatCurrency(editTotals.taxAmount)}</span>
                   </div>
                   <div className="flex justify-between text-sm font-bold text-[#18181B] pt-1 border-t border-[#E5E7EB]">
