@@ -344,3 +344,69 @@ test('asignar PIN a un usuario de config que aún no está en users lo sincroniz
     assert.equal(missing.status, 404);
   });
 });
+
+test('PATCH /api/users/:id y DELETE /api/users/:id permiten editar/eliminar usuarios manteniendo un Admin activo', async () => {
+  await withServer(async ({ base, db }) => {
+    const caja = await tokenFor(base, 'caja', '4321');
+    const admin = await tokenFor(base, 'admin', '123456');
+
+    // No administrador recibe 403
+    assert.equal(
+      (await fetch(`${base}/api/users/u-caja`, {
+        method: 'PATCH',
+        headers: bearer(caja),
+        body: JSON.stringify({ name: 'X', username: 'caja', email: '', role: 'Cajero', active: true }),
+      })).status,
+      403,
+    );
+
+    // Editar nombre, usuario, correo y rol actualiza tabla users y docs['config']
+    const editOk = await fetch(`${base}/api/users/u-caja`, {
+      method: 'PATCH',
+      headers: bearer(admin),
+      body: JSON.stringify({
+        name: 'Cajero Principal',
+        username: 'caja_principal',
+        email: 'caja@pollo.ec',
+        role: 'Bodega',
+        active: true,
+      }),
+    });
+    assert.equal(editOk.status, 200);
+    const editBody = (await editOk.json()) as any;
+    assert.equal(editBody.user.name, 'Cajero Principal');
+    assert.equal(editBody.user.username, 'caja_principal');
+    assert.equal(editBody.user.role, 'Bodega');
+    const row = db.prepare("SELECT name, username, email, role FROM users WHERE id = 'u-caja'").get() as any;
+    assert.deepEqual({ ...row }, { name: 'Cajero Principal', username: 'caja_principal', email: 'caja@pollo.ec', role: 'Bodega' });
+
+    // Cambio de rol revoca sesión anterior del usuario editado
+    assert.equal((await fetch(`${base}/api/test/me`, { headers: bearer(caja) })).status, 401);
+    assert.equal((await login(base, 'caja_principal', '4321')).status, 200);
+
+    // Usuario duplicado da 409
+    assert.equal(
+      (await fetch(`${base}/api/users/u-caja`, {
+        method: 'PATCH',
+        headers: bearer(admin),
+        body: JSON.stringify({ name: 'X', username: 'admin', email: '', role: 'Cajero', active: true }),
+      })).status,
+      409,
+    );
+
+    // No se puede eliminar o desactivar al último administrador
+    assert.equal(
+      (await fetch(`${base}/api/users/u-admin`, {
+        method: 'PATCH',
+        headers: bearer(admin),
+        body: JSON.stringify({ name: 'Admin', username: 'admin', email: '', role: 'Cajero', active: true }),
+      })).status,
+      409,
+    );
+    assert.equal((await fetch(`${base}/api/users/u-admin`, { method: 'DELETE', headers: bearer(admin) })).status, 409);
+
+    // Eliminar otro usuario sí funciona
+    assert.equal((await fetch(`${base}/api/users/u-caja`, { method: 'DELETE', headers: bearer(admin) })).status, 200);
+    assert.equal(db.prepare("SELECT 1 FROM users WHERE id = 'u-caja'").get(), undefined);
+  });
+});

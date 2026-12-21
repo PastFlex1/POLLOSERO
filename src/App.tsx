@@ -1528,8 +1528,25 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
             }
             state={posState}
             canAssignPin={session.user.role === 'Administrador'}
+            currentUserId={session.user.id}
             onSelectTab={setActiveTab}
             onUpdateConfig={handleUpdateConfig}
+            onUpdateUser={
+              session.user.role === 'Administrador'
+                ? async (userId, updates) => {
+                    await server.updateUser(userId, updates);
+                    showToast(`Usuario "${updates.name}" actualizado.`);
+                  }
+                : undefined
+            }
+            onDeleteUser={
+              session.user.role === 'Administrador'
+                ? async (userId) => {
+                    await server.deleteUser(userId);
+                    showToast('Usuario eliminado.');
+                  }
+                : undefined
+            }
             onImportBackup={(imported) => {
               // Solo se admite en un servidor sin ventas (POST /api/import responde 409 si ya hay datos).
               void handleImportLegacy({ ...imported, version: 3 });

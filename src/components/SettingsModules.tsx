@@ -6,6 +6,7 @@ import {
   KeyRound,
   FileKey2,
   Mail,
+  Pencil,
   Percent,
   Plus,
   Printer,
@@ -13,8 +14,10 @@ import {
   Settings2,
   ShieldCheck,
   Store,
+  Trash2,
   Upload,
   Users,
+  X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../api/client';
@@ -50,8 +53,20 @@ interface SettingsModulesProps {
   onSelectTab: (tab: ActiveTab) => void;
   onUpdateConfig: (updater: (prev: SystemConfig) => SystemConfig, toast?: string) => void;
   onImportBackup: (imported: PosState) => void;
-  /** Solo el Administrador puede asignar PIN. */
+  /** Solo el Administrador puede asignar PIN y gestionar usuarios. */
   canAssignPin?: boolean;
+  currentUserId?: string;
+  onUpdateUser?: (
+    userId: string,
+    updates: {
+      name: string;
+      username: string;
+      email: string;
+      role: AppUser['role'];
+      active: boolean;
+    }
+  ) => Promise<void>;
+  onDeleteUser?: (userId: string) => Promise<void>;
   /** Limpia el sistema en el servidor (solo Administrador): 'all' vacía todo, 'operations' conserva menú/clientes/proveedores. */
   onResetDatabase?: (scope: 'all' | 'operations') => Promise<void> | void;
 }
@@ -159,6 +174,153 @@ function PinAssigner({ user, onClose }: { user: AppUser; onClose: () => void }) 
   );
 }
 
+function UserEditor({
+  user,
+  onSave,
+  onCancel,
+}: {
+  user: AppUser;
+  onSave: (updates: {
+    name: string;
+    username: string;
+    email: string;
+    role: AppUser['role'];
+    active: boolean;
+  }) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const [name, setName] = useState(user.name);
+  const [username, setUsername] = useState(user.username);
+  const [email, setEmail] = useState(user.email || '');
+  const [role, setRole] = useState<AppUser['role']>(user.role);
+  const [active, setActive] = useState(user.active !== false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = name.trim();
+    const cleanUsername = username.trim().toLowerCase();
+    if (!cleanName) {
+      setError('Ingresa el nombre del usuario.');
+      return;
+    }
+    if (!cleanUsername || /\s/.test(cleanUsername)) {
+      setError('Ingresa un @usuario válido sin espacios.');
+      return;
+    }
+    setError('');
+    setBusy(true);
+    try {
+      await onSave({
+        name: cleanName,
+        username: cleanUsername,
+        email: email.trim(),
+        role,
+        active,
+      });
+      onCancel();
+    } catch (err) {
+      setError((err as Error)?.message || 'No se pudo actualizar el usuario.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form
+      onSubmit={submit}
+      className="w-full sm:basis-full bg-[#FFF7ED]/70 border border-[#FED7AA] rounded-xl p-3.5 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end"
+    >
+      <div className="sm:col-span-3">
+        <label className="block text-[11px] font-semibold text-[#4B5563] mb-1">
+          Nombre completo *
+        </label>
+        <input
+          type="text"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          className="w-full px-3 py-1.5 text-sm bg-white border border-[#D1D5DB] rounded-lg"
+        />
+      </div>
+      <div className="sm:col-span-2">
+        <label className="block text-[11px] font-semibold text-[#4B5563] mb-1">
+          Usuario *
+        </label>
+        <input
+          type="text"
+          value={username}
+          onChange={(e) => setUsername(e.target.value.toLowerCase())}
+          className="w-full px-3 py-1.5 text-sm font-mono bg-white border border-[#D1D5DB] rounded-lg"
+        />
+      </div>
+      <div className="sm:col-span-3">
+        <label className="block text-[11px] font-semibold text-[#4B5563] mb-1">
+          Correo
+        </label>
+        <input
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="usuario@local.ec"
+          className="w-full px-3 py-1.5 text-sm bg-white border border-[#D1D5DB] rounded-lg"
+        />
+      </div>
+      <div className="sm:col-span-2">
+        <label className="block text-[11px] font-semibold text-[#4B5563] mb-1">
+          Rol
+        </label>
+        <CustomSelect
+          size="sm"
+          value={role}
+          onChange={(val) => setRole(val as AppUser['role'])}
+          options={[
+            { value: 'Cajero', label: 'Cajero' },
+            { value: 'Administrador', label: 'Administrador' },
+            { value: 'Cocina', label: 'Cocina' },
+            { value: 'Bodega', label: 'Bodega' },
+          ]}
+        />
+      </div>
+      <div className="sm:col-span-2 flex items-center justify-between gap-2 pb-1">
+        <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#374151] cursor-pointer">
+          <input
+            type="checkbox"
+            checked={active}
+            onChange={(e) => setActive(e.target.checked)}
+          />
+          <span>Activo</span>
+        </label>
+      </div>
+      <div className="sm:col-span-12 flex flex-wrap items-center justify-between gap-2 pt-1">
+        {error ? (
+          <p role="alert" className="text-xs font-semibold text-[#B91C1C]">
+            {error}
+          </p>
+        ) : (
+          <span />
+        )}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="px-3 py-1.5 text-xs font-semibold text-[#4B5563] bg-white border border-[#D1D5DB] hover:bg-[#F3F4F6] rounded-lg cursor-pointer"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            disabled={busy}
+            className="px-3.5 py-1.5 text-xs font-bold text-white bg-[#F26B21] hover:bg-[#EA580C] disabled:opacity-60 rounded-lg cursor-pointer"
+          >
+            {busy ? 'Guardando...' : 'Guardar cambios'}
+          </button>
+        </div>
+      </div>
+    </form>
+  );
+}
+
 export function SettingsModules({
   activeTab,
   state,
@@ -167,6 +329,9 @@ export function SettingsModules({
   onImportBackup,
   onResetDatabase,
   canAssignPin = false,
+  currentUserId,
+  onUpdateUser,
+  onDeleteUser,
 }: SettingsModulesProps) {
   const { config } = state;
 
@@ -175,6 +340,8 @@ export function SettingsModules({
   const [newUserEmail, setNewUserEmail] = useState('');
   const [newUserRole, setNewUserRole] = useState<AppUser['role']>('Cajero');
   const [pinUserId, setPinUserId] = useState<string | null>(null);
+  const [editingUserId, setEditingUserId] = useState<string | null>(null);
+  const [confirmDeleteUserId, setConfirmDeleteUserId] = useState<string | null>(null);
 
   const [dbMessage, setDbMessage] = useState('');
   const [confirmResetScope, setConfirmResetScope] = useState<'all' | 'operations' | null>(null);
@@ -527,28 +694,59 @@ export function SettingsModules({
               <div className="divide-y divide-[#F3F4F6] border border-[#E5E7EB] rounded-xl overflow-hidden">
                 {config.users.map((u) => {
                   const isCurrent = config.admin.activeUserId === u.id;
+                  const isSelf = currentUserId === u.id;
+                  const isInactive = u.active === false;
+                  const canEditUsers = canAssignPin || Boolean(onUpdateUser);
                   return (
                     <div
                       key={u.id}
                       className="px-4 py-3 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 bg-white"
                     >
-                      <div>
-                        <p className="text-sm font-bold text-[#18181B]">
-                          {u.name}{' '}
-                          <span className="font-mono text-xs font-normal text-[#6B7280]">
-                            (@{u.username})
-                          </span>
-                        </p>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-sm font-bold text-[#18181B]">
+                            {u.name}{' '}
+                            <span className="font-mono text-xs font-normal text-[#6B7280]">
+                              (@{u.username})
+                            </span>
+                          </p>
+                          {isInactive && (
+                            <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-[#FEF2F2] text-[#B91C1C]">
+                              Inactivo
+                            </span>
+                          )}
+                        </div>
                         <p className="text-xs text-[#6B7280]">
-                          Rol: <strong className="text-[#374151]">{u.role}</strong> · {u.email}
+                          Rol: <strong className="text-[#374151]">{u.role}</strong>
+                          {u.email ? ` · ${u.email}` : ''}
                         </p>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {canEditUsers && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConfirmDeleteUserId(null);
+                              setPinUserId(null);
+                              setEditingUserId(editingUserId === u.id ? null : u.id);
+                            }}
+                            title="Editar usuario"
+                            aria-label={`Editar usuario ${u.name}`}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg cursor-pointer bg-[#F3F4F6] text-[#374151] hover:bg-[#E5E7EB]"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            <span>Editar</span>
+                          </button>
+                        )}
                         {canAssignPin && (
                           <button
                             type="button"
-                            onClick={() => setPinUserId(pinUserId === u.id ? null : u.id)}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg cursor-pointer bg-[#F3F4F6] text-[#374151] hover:bg-[#E5E7EB]"
+                            onClick={() => {
+                              setConfirmDeleteUserId(null);
+                              setEditingUserId(null);
+                              setPinUserId(pinUserId === u.id ? null : u.id);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg cursor-pointer bg-[#F3F4F6] text-[#374151] hover:bg-[#E5E7EB]"
                           >
                             <KeyRound className="w-3.5 h-3.5" />
                             <span>Asignar PIN</span>
@@ -565,7 +763,7 @@ export function SettingsModules({
                               `Sesión activa cambiada a ${u.name}.`
                             )
                           }
-                          className={`px-3 py-1.5 text-xs font-semibold rounded-lg cursor-pointer ${
+                          className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg cursor-pointer ${
                             isCurrent
                               ? 'bg-[#FFF3EC] text-[#C2410C] border border-[#F26B21]'
                               : 'bg-[#F3F4F6] text-[#374151]'
@@ -573,8 +771,73 @@ export function SettingsModules({
                         >
                           {isCurrent ? 'En turno' : 'Usar turno'}
                         </button>
+                        {onDeleteUser && !isSelf && (
+                          confirmDeleteUserId === u.id ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    await onDeleteUser(u.id);
+                                    setConfirmDeleteUserId(null);
+                                  } catch {
+                                    setConfirmDeleteUserId(null);
+                                  }
+                                }}
+                                className="px-2.5 py-1.5 text-xs font-semibold text-white bg-[#B91C1C] hover:bg-[#991B1B] rounded-lg cursor-pointer"
+                              >
+                                Confirmar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteUserId(null)}
+                                aria-label="Cancelar eliminación"
+                                className="p-1.5 text-[#57534E] bg-[#F3F4F6] hover:bg-[#E5E7EB] rounded-lg cursor-pointer"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingUserId(null);
+                                setPinUserId(null);
+                                setConfirmDeleteUserId(u.id);
+                              }}
+                              title="Eliminar usuario"
+                              aria-label={`Eliminar usuario ${u.name}`}
+                              className="p-1.5 text-[#B91C1C] bg-[#FEF2F2] hover:bg-[#FEE2E2] rounded-lg cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )
+                        )}
                       </div>
-                      {canAssignPin && pinUserId === u.id && <PinAssigner user={u} onClose={() => setPinUserId(null)} />}
+                      {canEditUsers && editingUserId === u.id && (
+                        <UserEditor
+                          user={u}
+                          onSave={async (updates) => {
+                            if (onUpdateUser) {
+                              await onUpdateUser(u.id, updates);
+                            } else {
+                              onUpdateConfig(
+                                (prev) => ({
+                                  ...prev,
+                                  users: prev.users.map((x) =>
+                                    x.id === u.id ? { ...x, ...updates } : x
+                                  ),
+                                }),
+                                `Usuario "${updates.name}" actualizado.`
+                              );
+                            }
+                          }}
+                          onCancel={() => setEditingUserId(null)}
+                        />
+                      )}
+                      {canAssignPin && pinUserId === u.id && (
+                        <PinAssigner user={u} onClose={() => setPinUserId(null)} />
+                      )}
                     </div>
                   );
                 })}
@@ -602,7 +865,7 @@ export function SettingsModules({
                 }}
                 className="pt-4 border-t border-[#F3F4F6] grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end"
               >
-                <div className="sm:col-span-4">
+                <div className="sm:col-span-3">
                   <label className="block text-xs font-semibold text-[#4B5563] mb-1">Nombre *</label>
                   <input
                     type="text"
@@ -612,7 +875,7 @@ export function SettingsModules({
                     className="w-full px-3 py-2 text-sm border border-[#D1D5DB] rounded-lg"
                   />
                 </div>
-                <div className="sm:col-span-3">
+                <div className="sm:col-span-2">
                   <label className="block text-xs font-semibold text-[#4B5563] mb-1">Usuario *</label>
                   <input
                     type="text"
@@ -623,6 +886,16 @@ export function SettingsModules({
                   />
                 </div>
                 <div className="sm:col-span-3">
+                  <label className="block text-xs font-semibold text-[#4B5563] mb-1">Correo</label>
+                  <input
+                    type="email"
+                    value={newUserEmail}
+                    onChange={(e) => setNewUserEmail(e.target.value)}
+                    placeholder="caja2@local.ec"
+                    className="w-full px-3 py-2 text-sm border border-[#D1D5DB] rounded-lg"
+                  />
+                </div>
+                <div className="sm:col-span-2">
                   <label htmlFor="cfg-user-role" className="block text-xs font-semibold text-[#4B5563] mb-1">Rol</label>
                   <CustomSelect
                     id="cfg-user-role"

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import type {
+  AppUser,
   CashMovement,
   CashMovementType,
   CashShift,
@@ -471,6 +472,53 @@ export class ServerStore {
       this.entityOps.length = 0;
       await this.load();
     });
+
+  updateUser = (
+    userId: string,
+    updates: {
+      name: string;
+      username: string;
+      email: string;
+      role: AppUser['role'];
+      active: boolean;
+    },
+  ): Promise<AppUser> =>
+    this.op(async () => {
+      const res = await this.client.apiJson<{ ok: boolean; user: AppUser; configRev?: number }>(
+        `/api/users/${encodeURIComponent(userId)}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify(updates),
+        },
+      );
+      if (typeof res.configRev === 'number') this.revs.config = res.configRev;
+      this.replaceLocal((s) => ({
+        ...s,
+        config: {
+          ...s.config,
+          users: s.config.users.map((u) =>
+            u.id === userId ? { ...u, ...updates, email: updates.email } : u,
+          ),
+        },
+      }));
+      return res.user;
+    });
+
+  deleteUser = (userId: string): Promise<void> =>
+    this.op(async () => {
+      const res = await this.client.apiJson<{ ok: boolean; configRev?: number }>(
+        `/api/users/${encodeURIComponent(userId)}`,
+        { method: 'DELETE' },
+      );
+      if (typeof res.configRev === 'number') this.revs.config = res.configRev;
+      this.replaceLocal((s) => ({
+        ...s,
+        config: {
+          ...s.config,
+          users: s.config.users.filter((u) => u.id !== userId),
+        },
+      }));
+    });
 }
 
 /** Estado del POS desde el servidor: carga inicial, cambios con rev y consulta cada 4 s. */
@@ -509,6 +557,8 @@ export function useServerState(options: { onError?: (msg: string) => void } = {}
     closeShift: store.closeShift,
     importState: store.importState,
     resetDatabase: store.resetDatabase,
+    updateUser: store.updateUser,
+    deleteUser: store.deleteUser,
   };
 }
 

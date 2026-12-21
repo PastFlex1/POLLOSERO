@@ -2,7 +2,7 @@ import express from 'express';
 import type { DatabaseSync } from 'node:sqlite';
 import { requireAuth, requireRole } from '../auth/middleware.ts';
 import { syncConfigUsers } from '../auth/seed.ts';
-import { getDoc } from '../db/docs.ts';
+import { getDoc, putDoc } from '../db/docs.ts';
 import { DUMMY_PIN_HASH, hashPin, isValidPinFormat, verifyPin } from '../auth/passwords.ts';
 import {
   bearerToken,
@@ -10,6 +10,7 @@ import {
   deleteSession,
   deleteUserSessions,
   hashToken,
+  ROLES,
 } from '../auth/sessions.ts';
 
 const MAX_FAILURES = 5;
@@ -131,6 +132,150 @@ export function createAuthRouter(db: DatabaseSync): express.Router {
     const keep = req.params.id === req.user!.id ? hashToken(bearerToken(req.headers.authorization)) : null;
     deleteUserSessions(db, req.params.id, keep);
     res.json({ ok: true });
+  });
+
+  router.patch('/api/users/:id', requireAuth(db), requireRole('Administrador'), (req, res) => {
+    const id = String(req.params.id);
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    const username = typeof body.username === 'string' ? body.username.trim().toLowerCase() : '';
+    const email = typeof body.email === 'string' ? body.email.trim() : '';
+    const role = typeof body.role === 'string' ? body.role : '';
+    const active = typeof body.active === 'boolean' ? body.active : true;
+
+    if (!name || name.length > MAX_FIELD_LEN) {
+      res.status(400).json({ ok: false, error: 'Nombre de usuario inválido' });
+      return;
+    }
+    if (!username || username.length > MAX_FIELD_LEN || /\s/.test(username)) {
+      res.status(400).json({ ok: false, error: 'El nombre de usuario (@usuario) no puede estar vacío ni tener espacios' });
+      return;
+    }
+    if (!(ROLES as readonly string[]).includes(role)) {
+      res.status(400).json({ ok: false, error: 'Rol inválido' });
+      return;
+    }
+    if (email.length > 128) {
+      res.status(400).json({ ok: false, error: 'Correo electrónico demasiado largo' });
+      return;
+    }
+
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      let existing = db.prepare('SELECT * FROM users WHERE id = ?').get(id) as UserRow | undefined;
+      if (!existing) {
+        syncConfigUsers(db, getDoc(db, 'config').value);
+        existing = db.prepare('SELECT * FROM users WHERE id = ?').get(id) as UserRow | undefined;
+      }
+      if (!existing) {
+        db.exec('ROLLBACK');
+        res.status(404).json({ ok: false, error: 'Usuario no encontrado' });
+        return;
+      }
+
+      const duplicate = db
+        .prepare('SELECT 1 FROM users WHERE lower(username) = lower(?) AND id != ?')
+        .get(username, id);
+      if (duplicate) {
+        db.exec('ROLLBACK');
+        res.status(409).json({ ok: false, error: `Ya existe otro usuario con @${username}` });
+        return;
+      }
+
+      db.prepare('UPDATE users SET name = ?, username = ?, email = ?, role = ?, active = ? WHERE id = ?').run(
+        name,
+        username,
+        email || null,
+        role,
+        active ? 1 : 0,
+        id,
+      );
+
+      const admins = (
+        db.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'Administrador' AND active = 1").get() as { n: number }
+      ).n;
+      if (admins === 0) {
+        db.exec('ROLLBACK');
+        res.status(409).json({ ok: false, error: 'Debe permanecer al menos un Administrador activo' });
+        return;
+      }
+
+      const updatedRow = db.prepare('SELECT * FROM users WHERE id = ?').get(id) as unknown as UserRow;
+      let configRev: number | undefined;
+      const cfgDoc = getDoc(db, 'config');
+      if (cfgDoc.value && typeof cfgDoc.value === 'object' && !Array.isArray(cfgDoc.value)) {
+        const cfg = cfgDoc.value as Record<string, any>;
+        const curUsers = Array.isArray(cfg.users) ? cfg.users : [];
+        const hasMatch = curUsers.some((u: any) => u && u.id === id);
+        const nextUsers = hasMatch
+          ? curUsers.map((u: any) =>
+              u && u.id === id
+                ? { ...u, name, username, email, role, active }
+                : u,
+            )
+          : [...curUsers, { id, name, username, email, role, active }];
+        configRev = putDoc(db, 'config', { ...cfg, users: nextUsers }, cfgDoc.rev).rev;
+      }
+
+      if (!active || existing.role !== role) {
+        const keep = !active ? null : id === req.user!.id ? hashToken(bearerToken(req.headers.authorization)) : null;
+        deleteUserSessions(db, id, keep);
+      }
+
+      db.exec('COMMIT');
+      res.json({ ok: true, user: publicUser(updatedRow), ...(configRev !== undefined ? { configRev } : {}) });
+    } catch (err) {
+      if (db.isTransaction) db.exec('ROLLBACK');
+      throw err;
+    }
+  });
+
+  router.delete('/api/users/:id', requireAuth(db), requireRole('Administrador'), (req, res) => {
+    const id = String(req.params.id);
+    if (id === req.user!.id) {
+      res.status(409).json({ ok: false, error: 'No puedes eliminar tu propio usuario en sesión' });
+      return;
+    }
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const existing = db.prepare('SELECT id FROM users WHERE id = ?').get(id) as { id: string } | undefined;
+      if (existing) {
+        db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
+        db.prepare('DELETE FROM users WHERE id = ?').run(id);
+      }
+      const admins = (
+        db.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'Administrador' AND active = 1").get() as { n: number }
+      ).n;
+      if (admins === 0) {
+        db.exec('ROLLBACK');
+        res.status(409).json({ ok: false, error: 'Debe permanecer al menos un Administrador activo' });
+        return;
+      }
+
+      let configRev: number | undefined;
+      const cfgDoc = getDoc(db, 'config');
+      if (cfgDoc.value && typeof cfgDoc.value === 'object' && !Array.isArray(cfgDoc.value)) {
+        const cfg = cfgDoc.value as Record<string, any>;
+        const curUsers = Array.isArray(cfg.users) ? cfg.users : [];
+        const nextUsers = curUsers.filter((u: any) => !u || u.id !== id);
+        if (!existing && nextUsers.length === curUsers.length) {
+          db.exec('ROLLBACK');
+          res.status(404).json({ ok: false, error: 'Usuario no encontrado' });
+          return;
+        }
+        configRev = putDoc(db, 'config', { ...cfg, users: nextUsers }, cfgDoc.rev).rev;
+      } else if (!existing) {
+        db.exec('ROLLBACK');
+        res.status(404).json({ ok: false, error: 'Usuario no encontrado' });
+        return;
+      }
+
+      db.exec('COMMIT');
+      res.json({ ok: true, ...(configRev !== undefined ? { configRev } : {}) });
+    } catch (err) {
+      if (db.isTransaction) db.exec('ROLLBACK');
+      throw err;
+    }
   });
 
   return router;
