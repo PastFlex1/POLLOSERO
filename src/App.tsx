@@ -1086,50 +1086,63 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
   };
 
   const handleAdjustStock = (input: {
-    productId: string;
     mode: 'entrada' | 'salida' | 'merma' | 'conteo';
-    quantity: number;
     reason: string;
+    items: { productId: string; quantity: number }[];
   }) => {
+    if (input.items.length === 0) return;
     const nowIso = new Date().toISOString();
     setPosState((prev) => {
-      const target = prev.products.find((p) => p.id === input.productId);
-      if (!target) return prev;
-      const result = applyStockAdjustment(target.stock, input.mode, input.quantity);
-      const kardexType =
-        input.mode === 'entrada'
-          ? 'ajuste_entrada'
-          : input.mode === 'merma'
-          ? 'merma'
-          : result.qtyIn > 0
-          ? 'ajuste_entrada'
-          : 'ajuste_salida';
+      const updatedProducts = [...prev.products];
+      const newEntries: KardexEntry[] = [];
+      let seq = prev.kardex.length;
 
-      const entry: KardexEntry = {
-        id: `kdx-adj-${Date.now()}`,
-        createdAt: nowIso,
-        productId: target.id,
-        productSku: target.sku,
-        productName: target.name,
-        type: kardexType,
-        reference: `AJU-${String(prev.kardex.length + 1).padStart(3, '0')}`,
-        qtyIn: result.qtyIn,
-        qtyOut: result.qtyOut,
-        previousStock: target.stock,
-        newStock: result.newStock,
-        unitCost: target.cost,
-        note: input.reason,
-      };
+      for (const item of input.items) {
+        const idx = updatedProducts.findIndex((p) => p.id === item.productId);
+        if (idx < 0) continue;
+        const target = updatedProducts[idx];
+        const result = applyStockAdjustment(target.stock, input.mode, item.quantity);
+        const kardexType =
+          input.mode === 'entrada'
+            ? 'ajuste_entrada'
+            : input.mode === 'merma'
+            ? 'merma'
+            : result.qtyIn > 0
+            ? 'ajuste_entrada'
+            : 'ajuste_salida';
 
+        seq += 1;
+        newEntries.push({
+          id: `kdx-adj-${Date.now()}-${seq}`,
+          createdAt: nowIso,
+          productId: target.id,
+          productSku: target.sku,
+          productName: target.name,
+          type: kardexType,
+          reference: `AJU-${String(seq).padStart(3, '0')}`,
+          qtyIn: result.qtyIn,
+          qtyOut: result.qtyOut,
+          previousStock: target.stock,
+          newStock: result.newStock,
+          unitCost: target.cost,
+          note: input.reason,
+        });
+
+        updatedProducts[idx] = { ...target, stock: result.newStock };
+      }
+
+      if (newEntries.length === 0) return prev;
       return {
         ...prev,
-        products: prev.products.map((p) =>
-          p.id === target.id ? { ...p, stock: result.newStock } : p
-        ),
-        kardex: [entry, ...prev.kardex],
+        products: updatedProducts,
+        kardex: [...newEntries.reverse(), ...prev.kardex],
       };
     });
-    showToast('Ajuste de stock aplicado y registrado en Kardex.');
+    showToast(
+      input.items.length === 1
+        ? 'Ajuste de stock aplicado y registrado en Kardex.'
+        : `Ajuste aplicado a ${input.items.length} productos y registrado en Kardex.`
+    );
   };
 
   const activeShift: CashShift = posState.currentShift ?? {

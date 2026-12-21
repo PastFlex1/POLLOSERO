@@ -1,4 +1,4 @@
-import { Check, Clock, Download, Package, Pencil, Plus, Search, Tag, Trash2, X } from 'lucide-react';
+import { Check, ClipboardList, Clock, Download, Package, Pencil, Plus, Search, Tag, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
   CategoryId,
@@ -1237,19 +1237,33 @@ export function PromocionesView({
 }
 
 /* ==================== 3. AJUSTE DE STOCK ==================== */
+interface StockAdjustmentDraftItem {
+  productId: string;
+  productName: string;
+  sku: string;
+  currentStock: number;
+  quantity: number;
+}
+
 interface AjusteStockViewProps {
   products: Product[];
   categories: CategoryItem[];
   onAdjustStock: (input: {
-    productId: string;
     mode: 'entrada' | 'salida' | 'merma' | 'conteo';
-    quantity: number;
     reason: string;
+    items: { productId: string; quantity: number }[];
   }) => void;
   onAddProduct: (
     product: Omit<Product, 'id' | 'sku' | 'available'> & { available?: boolean }
   ) => Product;
 }
+
+const ADJUSTMENT_MODE_LABELS: Record<'entrada' | 'salida' | 'merma' | 'conteo', string> = {
+  entrada: 'Entrada (+)',
+  salida: 'Salida (-)',
+  merma: 'Merma / Desperdicio (-)',
+  conteo: 'Conteo físico (=)',
+};
 
 export function AjusteStockView({
   products,
@@ -1259,8 +1273,10 @@ export function AjusteStockView({
 }: AjusteStockViewProps) {
   const [productId, setProductId] = useState(products[0]?.id ?? '');
   const [mode, setMode] = useState<'entrada' | 'salida' | 'merma' | 'conteo'>('entrada');
-  const [qty, setQty] = useState('5');
+  const [lineQty, setLineQty] = useState('5');
   const [reason, setReason] = useState('');
+  const [items, setItems] = useState<StockAdjustmentDraftItem[]>([]);
+  const [formError, setFormError] = useState('');
 
   // Modal de nuevo producto
   const [newProductOpen, setNewProductOpen] = useState(false);
@@ -1285,22 +1301,70 @@ export function AjusteStockView({
 
   const effectiveProductId =
     products.some((p) => p.id === productId) ? productId : products[0]?.id ?? '';
-  const selectedProduct = products.find((p) => p.id === effectiveProductId);
-  const parsedQty = parseFloat(qty);
-  const preview =
-    selectedProduct && Number.isFinite(parsedQty)
-      ? applyStockAdjustment(selectedProduct.stock, mode, parsedQty)
-      : null;
+
+  const handleAddLine = () => {
+    const prod = products.find((p) => p.id === effectiveProductId);
+    const qty = parseFloat(lineQty);
+    if (!prod || !Number.isFinite(qty) || qty < 0 || (mode !== 'conteo' && qty === 0)) {
+      setFormError(
+        mode === 'conteo'
+          ? 'Selecciona un producto y una cantidad válida (0 o mayor).'
+          : 'Selecciona un producto y una cantidad mayor a 0.'
+      );
+      return;
+    }
+    setFormError('');
+    setItems((prev) => {
+      const existingIdx = prev.findIndex((x) => x.productId === prod.id);
+      if (existingIdx >= 0) {
+        return prev.map((x, idx) =>
+          idx === existingIdx
+            ? {
+                ...x,
+                currentStock: prod.stock,
+                quantity: mode === 'conteo' ? qty : x.quantity + qty,
+              }
+            : x
+        );
+      }
+      return [
+        ...prev,
+        {
+          productId: prod.id,
+          productName: prod.name,
+          sku: prod.sku,
+          currentStock: prod.stock,
+          quantity: qty,
+        },
+      ];
+    });
+  };
+
+  const handleLineQtyChange = (idx: number, raw: string) => {
+    const val = parseFloat(raw);
+    const safe = Number.isFinite(val) && val >= 0 ? val : 0;
+    setItems((prev) =>
+      prev.map((it, i) => (i === idx ? { ...it, quantity: safe } : it))
+    );
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedProduct || !Number.isFinite(parsedQty) || parsedQty < 0) return;
+    if (items.length === 0) {
+      setFormError('Agrega al menos un producto al detalle del ajuste.');
+      return;
+    }
+    if (items.some((it) => !Number.isFinite(it.quantity) || it.quantity < 0 || (mode !== 'conteo' && it.quantity === 0))) {
+      setFormError('Verifica que todas las cantidades sean válidas.');
+      return;
+    }
+    setFormError('');
     onAdjustStock({
-      productId: selectedProduct.id,
       mode,
-      quantity: parsedQty,
       reason: reason.trim() || `Ajuste manual (${mode})`,
+      items: items.map((it) => ({ productId: it.productId, quantity: it.quantity })),
     });
+    setItems([]);
     setReason('');
   };
 
@@ -1372,6 +1436,8 @@ export function AjusteStockView({
     setNewProductOpen(false);
   };
 
+  const totalUnits = items.reduce((sum, it) => sum + it.quantity, 0);
+
   return (
     <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
@@ -1394,107 +1460,217 @@ export function AjusteStockView({
         </button>
       </div>
 
-      <form
-        onSubmit={handleSubmit}
-        className="max-w-2xl bg-white border border-[#E5E7EB] rounded-2xl p-5 sm:p-6 space-y-4"
-      >
-        <h2 className="text-base font-bold text-[#18181B]">Registrar movimiento</h2>
-        <div>
-          <div className="flex items-center justify-between gap-2 mb-1">
-            <label htmlFor="adj-prod" className="block text-xs font-semibold text-[#4B5563]">
-              Producto
-            </label>
-            <button
-              type="button"
-              onClick={openNewProductModal}
-              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#C2410C] hover:text-[#9A3412] cursor-pointer"
+      <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="lg:col-span-8 space-y-5">
+          {/* Header fields */}
+          <section className="bg-white border border-[#E5E7EB] rounded-2xl p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="adj-mode" className="block text-xs font-semibold text-[#4B5563] mb-1">
+                Tipo de ajuste *
+              </label>
+              <CustomSelect
+                id="adj-mode"
+                value={mode}
+                onChange={(val) =>
+                  setMode(val as 'entrada' | 'salida' | 'merma' | 'conteo')
+                }
+                options={[
+                  { value: 'entrada', label: 'Entrada', badge: '+' },
+                  { value: 'salida', label: 'Salida', badge: '-' },
+                  { value: 'merma', label: 'Merma / Desperdicio', badge: '-' },
+                  { value: 'conteo', label: 'Conteo físico', badge: '=' },
+                ]}
+              />
+            </div>
+            <div>
+              <label htmlFor="adj-reason" className="block text-xs font-semibold text-[#4B5563] mb-1">
+                Motivo / Justificación
+              </label>
+              <input
+                id="adj-reason"
+                type="text"
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="Ej. Conteo cierre de jornada"
+                className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-xl focus:outline-none focus:border-[#F26B21]"
+              />
+            </div>
+          </section>
+
+          {/* Add items */}
+          <section className="bg-white border border-[#E5E7EB] rounded-2xl p-5 space-y-4">
+            <h2 className="text-base font-bold text-[#18181B]">Detalle de artículos</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+              <div className="sm:col-span-7">
+                <label htmlFor="adj-prod" className="block text-xs font-semibold text-[#4B5563] mb-1">
+                  Producto / Insumo
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <div className="flex-1 min-w-0">
+                    <CustomSelect
+                      id="adj-prod"
+                      searchable
+                      searchPlaceholder="Buscar por SKU o producto..."
+                      value={effectiveProductId}
+                      onChange={setProductId}
+                      options={products.map((p) => ({
+                        value: p.id,
+                        label: p.name,
+                        badge: `#${p.sku}`,
+                        sublabel: `Stock actual: ${p.stock} · Mínimo: ${p.minStock}`,
+                      }))}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={openNewProductModal}
+                    title="Crear nuevo producto"
+                    aria-label="Crear nuevo producto"
+                    className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-[#C2410C] bg-[#FFF3EC] hover:bg-[#FFEDD5] border border-[#FED7AA] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Nuevo</span>
+                  </button>
+                </div>
+              </div>
+              <div className="sm:col-span-3">
+                <label htmlFor="adj-qty" className="block text-xs font-semibold text-[#4B5563] mb-1">
+                  Cantidad
+                </label>
+                <input
+                  id="adj-qty"
+                  type="number"
+                  step="any"
+                  min="0"
+                  value={lineQty}
+                  onChange={(e) => setLineQty(e.target.value)}
+                  className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#D1D5DB] rounded-lg"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <button
+                  type="button"
+                  onClick={handleAddLine}
+                  className="w-full py-2 px-3 text-xs font-semibold text-white bg-[#1C1917] hover:bg-[#292524] rounded-lg cursor-pointer"
+                >
+                  + Añadir
+                </button>
+              </div>
+            </div>
+
+            {items.length === 0 ? (
+              <p className="text-xs text-[#6B7280] py-6 text-center bg-[#F9FAFB] rounded-xl border border-dashed border-[#D1D5DB]">
+                Agrega uno o más productos para ajustar su inventario.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-[#E5E7EB] text-[#6B7280]">
+                      <th className="py-2 pr-3">Producto</th>
+                      <th className="py-2 px-3 text-right">Stock actual</th>
+                      <th className="py-2 px-3 text-right">Cant. ajuste</th>
+                      <th className="py-2 px-3 text-right">Nuevo stock</th>
+                      <th className="py-2 pl-3 text-right"></th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F3F4F6]">
+                    {items.map((item, idx) => {
+                      const liveProd = products.find((p) => p.id === item.productId);
+                      const baseStock = liveProd?.stock ?? item.currentStock;
+                      const res = applyStockAdjustment(baseStock, mode, item.quantity);
+                      return (
+                        <tr key={item.productId}>
+                          <td className="py-2 pr-3 font-semibold text-[#18181B]">
+                            #{item.sku} · {item.productName}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono text-[#6B7280]">
+                            {baseStock}
+                          </td>
+                          <td className="py-1.5 px-2 text-right">
+                            <input
+                              type="number"
+                              min="0"
+                              step="any"
+                              aria-label={`Cantidad para ${item.productName}`}
+                              value={item.quantity}
+                              onChange={(e) => handleLineQtyChange(idx, e.target.value)}
+                              className="w-20 px-2 py-1 text-right font-mono border border-[#D1D5DB] rounded bg-white focus:outline-none focus:border-[#F26B21]"
+                            />
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono font-bold text-[#F26B21]">
+                            {res.newStock}
+                          </td>
+                          <td className="py-2 pl-3 text-right">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setItems((prev) => prev.filter((_, i) => i !== idx))
+                              }
+                              aria-label={`Quitar ${item.productName}`}
+                              className="p-1 text-[#9CA3AF] hover:text-[#B91C1C] cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </div>
+
+        {/* Summary card */}
+        <aside className="lg:col-span-4 bg-white border border-[#E5E7EB] rounded-2xl p-5 space-y-4">
+          <div className="flex items-center gap-2">
+            <ClipboardList className="w-4 h-4 text-[#F26B21]" />
+            <h2 className="text-base font-bold text-[#18181B]">Resumen de ajuste</h2>
+          </div>
+
+          <div className="space-y-2 border-t border-[#F3F4F6] pt-3 text-xs">
+            <div className="flex items-center justify-between text-[#6B7280]">
+              <span>Tipo de ajuste</span>
+              <span className="font-semibold text-[#18181B]">
+                {ADJUSTMENT_MODE_LABELS[mode]}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-[#6B7280]">
+              <span>Productos en lista</span>
+              <span className="font-mono font-bold text-[#18181B]">{items.length}</span>
+            </div>
+            <div className="flex items-center justify-between text-[#6B7280]">
+              <span>Total unidades</span>
+              <span className="font-mono font-bold text-[#18181B]">
+                {Math.round(totalUnits * 1000) / 1000}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2 text-[#6B7280]">
+              <span>Motivo</span>
+              <span className="text-right font-medium text-[#18181B] truncate max-w-[180px]">
+                {reason.trim() || `Ajuste manual (${mode})`}
+              </span>
+            </div>
+          </div>
+
+          {formError && (
+            <p
+              role="alert"
+              className="text-xs font-medium text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-2.5"
             >
-              <Plus className="w-3 h-3" aria-hidden="true" />
-              <span>Crear producto nuevo</span>
-            </button>
-          </div>
-          <CustomSelect
-            id="adj-prod"
-            searchable
-            searchPlaceholder="Buscar por SKU o producto..."
-            value={effectiveProductId}
-            onChange={setProductId}
-            options={products.map((p) => ({
-              value: p.id,
-              label: p.name,
-              badge: `#${p.sku}`,
-              sublabel: `Stock actual: ${p.stock} · Mínimo: ${p.minStock}`,
-            }))}
-          />
-        </div>
+              {formError}
+            </p>
+          )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label htmlFor="adj-mode" className="block text-xs font-semibold text-[#4B5563] mb-1">
-              Tipo de ajuste
-            </label>
-            <CustomSelect
-              id="adj-mode"
-              value={mode}
-              onChange={(val) =>
-                setMode(val as 'entrada' | 'salida' | 'merma' | 'conteo')
-              }
-              options={[
-                { value: 'entrada', label: 'Entrada', badge: '+' },
-                { value: 'salida', label: 'Salida', badge: '-' },
-                { value: 'merma', label: 'Merma / Desperdicio', badge: '-' },
-                { value: 'conteo', label: 'Conteo físico', badge: '=' },
-              ]}
-            />
-          </div>
-          <div>
-            <label htmlFor="adj-qty" className="block text-xs font-semibold text-[#4B5563] mb-1">
-              Cantidad
-            </label>
-            <input
-              id="adj-qty"
-              type="number"
-              step="0.5"
-              min="0"
-              value={qty}
-              onChange={(e) => setQty(e.target.value)}
-              className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#D1D5DB] rounded-lg"
-            />
-          </div>
-        </div>
-
-        <div>
-          <label htmlFor="adj-reason" className="block text-xs font-semibold text-[#4B5563] mb-1">
-            Motivo / Justificación
-          </label>
-          <input
-            id="adj-reason"
-            type="text"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            placeholder="Ej. Conteo cierre de jornada"
-            className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg"
-          />
-        </div>
-
-        {selectedProduct && preview && (
-          <div className="bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl p-3.5 flex items-center justify-between text-xs">
-            <span>
-              Stock actual: <strong className="font-mono">{selectedProduct.stock}</strong>
-            </span>
-            <span>
-              Nuevo stock:{' '}
-              <strong className="font-mono text-[#F26B21] text-sm">{preview.newStock}</strong>
-            </span>
-          </div>
-        )}
-
-        <button
-          type="submit"
-          className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-[#F26B21] hover:bg-[#EA580C] rounded-xl cursor-pointer"
-        >
-          Aplicar ajuste de stock
-        </button>
+          <button
+            type="submit"
+            className="w-full py-3 px-4 text-sm font-semibold text-white bg-[#F26B21] hover:bg-[#EA580C] rounded-xl transition-colors cursor-pointer"
+          >
+            Aplicar ajuste de stock
+          </button>
+        </aside>
       </form>
 
       {/* Modal: Nuevo producto desde Ajuste de stock */}
