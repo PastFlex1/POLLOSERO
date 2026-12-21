@@ -1,5 +1,6 @@
 import {
   Building2,
+  CheckCircle2,
   CreditCard,
   Database,
   Download,
@@ -10,6 +11,7 @@ import {
   Plus,
   Printer,
   RotateCcw,
+  Save,
   Settings2,
   ShieldCheck,
   Store,
@@ -320,6 +322,682 @@ function UserEditor({
   );
 }
 
+function SectionSaveFooter({
+  label,
+  savedMessage,
+  dirty = false,
+}: {
+  label: string;
+  savedMessage: string | null;
+  dirty?: boolean;
+}) {
+  return (
+    <div className="pt-4 border-t border-[#E5E7EB] flex flex-wrap items-center justify-between gap-3">
+      <div className="min-h-[24px] flex items-center">
+        {savedMessage ? (
+          <span
+            role="status"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#15803D] bg-[#F0FDF4] border border-[#BBF7D0] px-3 py-1 rounded-lg"
+          >
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+            {savedMessage}
+          </span>
+        ) : dirty ? (
+          <span className="text-xs font-semibold text-[#B45309]">
+            Hay cambios pendientes por guardar.
+          </span>
+        ) : null}
+      </div>
+      <button
+        type="submit"
+        className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-[#F26B21] hover:bg-[#EA580C] rounded-xl cursor-pointer shadow-xs"
+      >
+        <Save className="w-4 h-4" />
+        <span>{label}</span>
+      </button>
+    </div>
+  );
+}
+
+function TaxesConfigPanel({
+  config,
+  onUpdateConfig,
+}: {
+  config: SystemConfig;
+  onUpdateConfig: SettingsModulesProps['onUpdateConfig'];
+}) {
+  const savedPricesIncludeTax = config.admin.pricesIncludeTax !== false;
+  const savedDefaultTaxId = config.taxes.find((t) => t.isDefault)?.id ?? config.taxes[0]?.id ?? '';
+
+  const [pricesIncludeTax, setPricesIncludeTax] = useState(savedPricesIncludeTax);
+  const [defaultTaxId, setDefaultTaxId] = useState(savedDefaultTaxId);
+  const [savedMsg, setSavedMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPricesIncludeTax(savedPricesIncludeTax);
+  }, [savedPricesIncludeTax]);
+
+  useEffect(() => {
+    setDefaultTaxId(savedDefaultTaxId);
+  }, [savedDefaultTaxId]);
+
+  const dirty =
+    pricesIncludeTax !== savedPricesIncludeTax || defaultTaxId !== savedDefaultTaxId;
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    const chosenTax = config.taxes.find((t) => t.id === defaultTaxId);
+    onUpdateConfig(
+      (prev) => ({
+        ...prev,
+        admin: { ...prev.admin, pricesIncludeTax },
+        taxes: prev.taxes.map((t) => ({
+          ...t,
+          isDefault: t.id === defaultTaxId,
+        })),
+      }),
+      chosenTax
+        ? `Impuestos guardados (tarifa por defecto: ${chosenTax.name}).`
+        : 'Configuración de impuestos guardada.'
+    );
+    setSavedMsg('Configuración de impuestos guardada.');
+    setTimeout(() => setSavedMsg(null), 3500);
+  };
+
+  return (
+    <form onSubmit={handleSave} className="space-y-4">
+      <div>
+        <h2 className="text-lg font-bold text-[#18181B]">Impuestos (IVA SRI)</h2>
+        <p className="text-xs text-[#6B7280]">
+          Configura las tarifas vigentes de IVA y si los precios del menú ya incluyen impuesto.
+        </p>
+      </div>
+
+      <label className="flex items-center justify-between gap-4 p-4 bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl cursor-pointer">
+        <div>
+          <span className="block text-sm font-bold text-[#18181B]">
+            Los precios del menú ya incluyen IVA (desglosar, no aumentar)
+          </span>
+          <span className="text-xs text-[#6B7280]">
+            Al facturar se desglosa el Subtotal sin IVA + IVA 15% dentro del mismo precio final. Si se desactiva, se sumará al subtotal.
+          </span>
+        </div>
+        <input
+          type="checkbox"
+          checked={pricesIncludeTax}
+          onChange={(e) => {
+            setPricesIncludeTax(e.target.checked);
+            setSavedMsg(null);
+          }}
+        />
+      </label>
+
+      <div className="divide-y divide-[#F3F4F6] border border-[#E5E7EB] rounded-xl overflow-hidden">
+        {config.taxes.map((tax) => {
+          const isSelected = tax.id === defaultTaxId;
+          return (
+            <div
+              key={tax.id}
+              className="px-4 py-3.5 flex items-center justify-between gap-4 bg-white"
+            >
+              <div>
+                <p className="text-sm font-bold text-[#18181B]">
+                  {tax.name}{' '}
+                  <span className="font-mono text-xs font-normal text-[#6B7280]">
+                    (Código SRI: {tax.sriCode})
+                  </span>
+                </p>
+                <p className="text-xs text-[#6B7280]">Porcentaje: {tax.rate}%</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setDefaultTaxId(tax.id);
+                  setSavedMsg(null);
+                }}
+                className={`px-3 py-1.5 text-xs font-semibold rounded-lg cursor-pointer ${
+                  isSelected
+                    ? 'bg-[#FFF3EC] text-[#C2410C] border border-[#F26B21]'
+                    : 'bg-[#F3F4F6] text-[#4B5563]'
+                }`}
+              >
+                {isSelected ? 'Predeterminado' : 'Usar por defecto'}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+
+      <SectionSaveFooter
+        label="Guardar Configuración de Impuestos"
+        savedMessage={savedMsg}
+        dirty={dirty}
+      />
+    </form>
+  );
+}
+
+function CashConfigPanel({
+  config,
+  onUpdateConfig,
+}: {
+  config: SystemConfig;
+  onUpdateConfig: SettingsModulesProps['onUpdateConfig'];
+}) {
+  const [form, setForm] = useState(() => ({ ...config.register }));
+  const [savedMsg, setSavedMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    setForm({ ...config.register });
+  }, [config.register]);
+
+  const dirty =
+    form.registerName !== config.register.registerName ||
+    form.defaultOpeningFloat !== config.register.defaultOpeningFloat ||
+    form.allowNegativeStock !== config.register.allowNegativeStock ||
+    form.autoPrintReceipt !== config.register.autoPrintReceipt;
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanedName = form.registerName.trim() || 'CAJA 1';
+    const cleanedFloat = Math.max(0, Number(form.defaultOpeningFloat) || 0);
+    onUpdateConfig(
+      (prev) => ({
+        ...prev,
+        register: {
+          ...prev.register,
+          registerName: cleanedName,
+          defaultOpeningFloat: cleanedFloat,
+          allowNegativeStock: form.allowNegativeStock,
+          autoPrintReceipt: form.autoPrintReceipt,
+        },
+      }),
+      'Configuración de caja guardada.'
+    );
+    setSavedMsg('Configuración de caja guardada.');
+    setTimeout(() => setSavedMsg(null), 3500);
+  };
+
+  return (
+    <form onSubmit={handleSave} className="space-y-4">
+      <div>
+        <h2 className="text-lg font-bold text-[#18181B]">Configuración de caja</h2>
+        <p className="text-xs text-[#6B7280]">
+          Parámetros de operación de la terminal de punto de venta.
+        </p>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label htmlFor="rcfg-name" className="block text-xs font-semibold text-[#4B5563] mb-1">
+            Nombre de caja
+          </label>
+          <input
+            id="rcfg-name"
+            type="text"
+            value={form.registerName}
+            onChange={(e) => {
+              setForm((prev) => ({ ...prev, registerName: e.target.value }));
+              setSavedMsg(null);
+            }}
+            className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg"
+          />
+        </div>
+        <div>
+          <label htmlFor="rcfg-float" className="block text-xs font-semibold text-[#4B5563] mb-1">
+            Fondo de apertura sugerido ($)
+          </label>
+          <input
+            id="rcfg-float"
+            type="number"
+            step="1"
+            min="0"
+            value={form.defaultOpeningFloat}
+            onChange={(e) => {
+              setForm((prev) => ({
+                ...prev,
+                defaultOpeningFloat: Number(e.target.value) || 0,
+              }));
+              setSavedMsg(null);
+            }}
+            className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#D1D5DB] rounded-lg"
+          />
+        </div>
+      </div>
+      <div className="space-y-2.5">
+        <label className="flex items-center justify-between p-3.5 bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl cursor-pointer">
+          <span className="text-xs font-semibold text-[#18181B]">
+            Permitir vender productos con stock en cero
+          </span>
+          <input
+            type="checkbox"
+            checked={form.allowNegativeStock}
+            onChange={(e) => {
+              setForm((prev) => ({ ...prev, allowNegativeStock: e.target.checked }));
+              setSavedMsg(null);
+            }}
+          />
+        </label>
+        <label className="flex items-center justify-between p-3.5 bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl cursor-pointer">
+          <span className="text-xs font-semibold text-[#18181B]">
+            Abrir comprobante automáticamente después de cobrar
+          </span>
+          <input
+            type="checkbox"
+            checked={form.autoPrintReceipt}
+            onChange={(e) => {
+              setForm((prev) => ({ ...prev, autoPrintReceipt: e.target.checked }));
+              setSavedMsg(null);
+            }}
+          />
+        </label>
+      </div>
+
+      <SectionSaveFooter
+        label="Guardar Configuración de Caja"
+        savedMessage={savedMsg}
+        dirty={dirty}
+      />
+    </form>
+  );
+}
+
+function PaymentsConfigPanel({
+  config,
+  onUpdateConfig,
+}: {
+  config: SystemConfig;
+  onUpdateConfig: SettingsModulesProps['onUpdateConfig'];
+}) {
+  const [methods, setMethods] = useState(() => config.paymentMethods.map((m) => ({ ...m })));
+  const [savedMsg, setSavedMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    setMethods(config.paymentMethods.map((m) => ({ ...m })));
+  }, [config.paymentMethods]);
+
+  const dirty = methods.some((m, i) => config.paymentMethods[i]?.active !== m.active);
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    onUpdateConfig(
+      (prev) => ({
+        ...prev,
+        paymentMethods: methods.map((m) => ({ ...m })),
+      }),
+      'Formas de pago guardadas.'
+    );
+    setSavedMsg('Formas de pago guardadas.');
+    setTimeout(() => setSavedMsg(null), 3500);
+  };
+
+  return (
+    <form onSubmit={handleSave} className="space-y-4">
+      <div>
+        <h2 className="text-lg font-bold text-[#18181B]">Formas de pago (Códigos SRI)</h2>
+        <p className="text-xs text-[#6B7280]">
+          Activa o desactiva los métodos disponibles en la pantalla de cobro.
+        </p>
+      </div>
+      <div className="divide-y divide-[#F3F4F6] border border-[#E5E7EB] rounded-xl overflow-hidden">
+        {methods.map((pm) => (
+          <div
+            key={pm.id}
+            className="px-4 py-3.5 flex items-center justify-between gap-4 bg-white"
+          >
+            <div>
+              <p className="text-sm font-bold text-[#18181B]">{pm.name}</p>
+              <p className="text-xs font-mono text-[#6B7280]">
+                Código tabla 24 SRI: {pm.sriCode}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setMethods((prev) =>
+                  prev.map((x) => (x.id === pm.id ? { ...x, active: !x.active } : x))
+                );
+                setSavedMsg(null);
+              }}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-lg cursor-pointer ${
+                pm.active
+                  ? 'bg-[#DCFCE7] text-[#15803D]'
+                  : 'bg-[#F3F4F6] text-[#6B7280]'
+              }`}
+            >
+              {pm.active ? 'Activa' : 'Desactivada'}
+            </button>
+          </div>
+        ))}
+      </div>
+
+      <SectionSaveFooter
+        label="Guardar Formas de Pago"
+        savedMessage={savedMsg}
+        dirty={dirty}
+      />
+    </form>
+  );
+}
+
+function PrintConfigPanel({
+  config,
+  onUpdateConfig,
+}: {
+  config: SystemConfig;
+  onUpdateConfig: SettingsModulesProps['onUpdateConfig'];
+}) {
+  const [form, setForm] = useState(() => ({ ...config.printFormat }));
+  const [savedMsg, setSavedMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    setForm({ ...config.printFormat });
+  }, [config.printFormat]);
+
+  const dirty =
+    form.paperSize !== config.printFormat.paperSize ||
+    form.headerNote !== config.printFormat.headerNote ||
+    form.footerNote !== config.printFormat.footerNote ||
+    form.showSriAccessKey !== config.printFormat.showSriAccessKey;
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    onUpdateConfig(
+      (prev) => ({
+        ...prev,
+        printFormat: { ...form },
+      }),
+      'Formato de impresión guardado.'
+    );
+    setSavedMsg('Formato de impresión guardado.');
+    setTimeout(() => setSavedMsg(null), 3500);
+  };
+
+  return (
+    <form onSubmit={handleSave} className="space-y-4">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
+        <div className="md:col-span-7 space-y-4">
+          <div>
+            <h2 className="text-lg font-bold text-[#18181B]">Formato de impresión</h2>
+            <p className="text-xs text-[#6B7280]">
+              Personaliza el tamaño del papel térmico y los mensajes impresos en cada ticket.
+            </p>
+          </div>
+          <div>
+            <label htmlFor="cfg-paper-size" className="block text-xs font-semibold text-[#4B5563] mb-1">
+              Ancho de papel
+            </label>
+            <CustomSelect
+              id="cfg-paper-size"
+              value={form.paperSize}
+              onChange={(val) => {
+                setForm((prev) => ({
+                  ...prev,
+                  paperSize: val as SystemConfig['printFormat']['paperSize'],
+                }));
+                setSavedMsg(null);
+              }}
+              options={[
+                { value: '80mm', label: 'Impresora Térmica 80 mm', badge: '80mm' },
+                { value: '58mm', label: 'Impresora Térmica 58 mm', badge: '58mm' },
+                { value: 'A4', label: 'Factura Completa A4 (RIDE)', badge: 'A4' },
+              ]}
+            />
+          </div>
+          <div>
+            <label htmlFor="cfg-print-header" className="block text-xs font-semibold text-[#4B5563] mb-1">
+              Mensaje de encabezado
+            </label>
+            <input
+              id="cfg-print-header"
+              type="text"
+              value={form.headerNote}
+              onChange={(e) => {
+                setForm((prev) => ({ ...prev, headerNote: e.target.value }));
+                setSavedMsg(null);
+              }}
+              className="w-full px-3 py-2 text-sm border border-[#D1D5DB] rounded-lg"
+            />
+          </div>
+          <div>
+            <label htmlFor="cfg-print-footer" className="block text-xs font-semibold text-[#4B5563] mb-1">
+              Mensaje de pie de ticket
+            </label>
+            <input
+              id="cfg-print-footer"
+              type="text"
+              value={form.footerNote}
+              onChange={(e) => {
+                setForm((prev) => ({ ...prev, footerNote: e.target.value }));
+                setSavedMsg(null);
+              }}
+              className="w-full px-3 py-2 text-sm border border-[#D1D5DB] rounded-lg"
+            />
+          </div>
+          <label className="flex items-center gap-2 text-xs font-semibold text-[#374151] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={form.showSriAccessKey}
+              onChange={(e) => {
+                setForm((prev) => ({ ...prev, showSriAccessKey: e.target.checked }));
+                setSavedMsg(null);
+              }}
+            />
+            <span>Incluir clave de acceso SRI (49 dígitos)</span>
+          </label>
+        </div>
+
+        {/* Live Ticket Preview */}
+        <div className="md:col-span-5 bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl p-4 flex flex-col items-center">
+          <span className="text-[11px] font-semibold text-[#6B7280] mb-2">
+            Vista previa ({form.paperSize})
+          </span>
+          <div className="w-full max-w-[260px] bg-white border border-dashed border-[#D1D5DB] rounded-lg p-4 font-mono text-[11px] text-[#18181B] space-y-2 shadow-2xs">
+            <div className="text-center border-b border-dashed border-[#D1D5DB] pb-2">
+              <p className="font-bold text-xs">{config.company.commercialName}</p>
+              <p className="text-[10px] text-[#6B7280]">RUC {config.company.ruc}</p>
+              <p className="text-[10px] text-[#6B7280]">{form.headerNote}</p>
+            </div>
+            <div className="flex justify-between">
+              <span>1x Pollo Entero</span>
+              <span>$16.50</span>
+            </div>
+            <div className="flex justify-between font-bold border-t border-dashed border-[#D1D5DB] pt-1.5">
+              <span>TOTAL</span>
+              <span>$16.50</span>
+            </div>
+            {form.showSriAccessKey && (
+              <p className="text-[9px] text-[#6B7280] break-all">
+                CLAVE SRI: 1612202601179248563100120010010000010051234567814
+              </p>
+            )}
+            <p className="text-center text-[10px] text-[#6B7280] pt-1">
+              {form.footerNote}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <SectionSaveFooter
+        label="Guardar Formato de Impresión"
+        savedMessage={savedMsg}
+        dirty={dirty}
+      />
+    </form>
+  );
+}
+
+function AdminConfigPanel({
+  config,
+  currentComandaSeq,
+  onUpdateConfig,
+}: {
+  config: SystemConfig;
+  currentComandaSeq: number;
+  onUpdateConfig: SettingsModulesProps['onUpdateConfig'];
+}) {
+  const [kitchenPrefix, setKitchenPrefix] = useState(config.admin.kitchenPrefix);
+  const [comandaSeqDraft, setComandaSeqDraft] = useState(() => String(Math.max(1, currentComandaSeq)));
+  const [globalMinStockAlert, setGlobalMinStockAlert] = useState(config.admin.globalMinStockAlert);
+  const [autoSendSri, setAutoSendSri] = useState(config.admin.autoSendSri);
+  const [savedMsg, setSavedMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    setKitchenPrefix(config.admin.kitchenPrefix);
+    setGlobalMinStockAlert(config.admin.globalMinStockAlert);
+    setAutoSendSri(config.admin.autoSendSri);
+  }, [config.admin.kitchenPrefix, config.admin.globalMinStockAlert, config.admin.autoSendSri]);
+
+  useEffect(() => {
+    setComandaSeqDraft(String(Math.max(1, currentComandaSeq)));
+  }, [currentComandaSeq]);
+
+  const parsedSeq = Math.max(1, Math.floor(Number(comandaSeqDraft) || 1));
+  const seqDirty = parsedSeq !== Math.max(1, currentComandaSeq);
+  const dirty =
+    kitchenPrefix !== config.admin.kitchenPrefix ||
+    globalMinStockAlert !== config.admin.globalMinStockAlert ||
+    autoSendSri !== config.admin.autoSendSri ||
+    seqDirty;
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanPrefix = (kitchenPrefix.trim() || 'CMD').toUpperCase();
+    const cleanMinStock = Math.max(1, Math.floor(Number(globalMinStockAlert) || 5));
+    const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+    setKitchenPrefix(cleanPrefix);
+    setGlobalMinStockAlert(cleanMinStock);
+    setComandaSeqDraft(String(parsedSeq));
+
+    onUpdateConfig(
+      (prev) => ({
+        ...prev,
+        admin: {
+          ...prev.admin,
+          kitchenPrefix: cleanPrefix,
+          globalMinStockAlert: cleanMinStock,
+          autoSendSri,
+          ...(seqDirty ? { nextComandaSeq: parsedSeq, comandaSeqUpdatedAt: stamp } : {}),
+        },
+      }),
+      'Configuración de administración guardada.'
+    );
+    setSavedMsg('Configuración de administración guardada.');
+    setTimeout(() => setSavedMsg(null), 3500);
+  };
+
+  return (
+    <form onSubmit={handleSave} className="space-y-4">
+      <div>
+        <h2 className="text-lg font-bold text-[#18181B]">Administración general</h2>
+        <p className="text-xs text-[#6B7280]">
+          Reglas operativas para cocina, alertas de inventario y facturación electrónica.
+        </p>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label htmlFor="admin-kitchen-prefix" className="block text-xs font-semibold text-[#4B5563] mb-1">
+            Prefijo de comanda de cocina
+          </label>
+          <input
+            id="admin-kitchen-prefix"
+            type="text"
+            value={kitchenPrefix}
+            onChange={(e) => {
+              setKitchenPrefix(e.target.value.toUpperCase());
+              setSavedMsg(null);
+            }}
+            className="w-full px-3 py-2 text-sm font-mono border border-[#D1D5DB] rounded-lg"
+          />
+        </div>
+        <div>
+          <label htmlFor="admin-comanda-seq" className="block text-xs font-semibold text-[#4B5563] mb-1">
+            Próximo secuencial de comanda ({kitchenPrefix || 'CMD'}-
+            {Math.max(1, currentComandaSeq)})
+          </label>
+          <div className="flex items-center gap-2">
+            <input
+              id="admin-comanda-seq"
+              type="number"
+              min={1}
+              max={999999999}
+              value={comandaSeqDraft}
+              onChange={(e) => {
+                setComandaSeqDraft(e.target.value);
+                setSavedMsg(null);
+              }}
+              className="w-full px-3 py-2 text-sm font-mono font-bold border border-[#D1D5DB] rounded-lg"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+                setComandaSeqDraft(String(parsedSeq));
+                onUpdateConfig(
+                  (prev) => ({
+                    ...prev,
+                    admin: {
+                      ...prev.admin,
+                      nextComandaSeq: parsedSeq,
+                      comandaSeqUpdatedAt: stamp,
+                    },
+                  }),
+                  `Próxima comanda actualizada a ${kitchenPrefix || 'CMD'}-${parsedSeq}.`
+                );
+                setSavedMsg(`Secuencial de comanda actualizado a ${kitchenPrefix || 'CMD'}-${parsedSeq}.`);
+                setTimeout(() => setSavedMsg(null), 3500);
+              }}
+              className="shrink-0 px-3.5 py-2 text-xs font-bold text-[#374151] bg-[#F3F4F6] hover:bg-[#E5E7EB] border border-[#D1D5DB] rounded-lg cursor-pointer"
+            >
+              Aplicar
+            </button>
+          </div>
+        </div>
+        <div>
+          <label htmlFor="admin-min-stock" className="block text-xs font-semibold text-[#4B5563] mb-1">
+            Alerta global de stock mínimo
+          </label>
+          <input
+            id="admin-min-stock"
+            type="number"
+            min="1"
+            value={globalMinStockAlert}
+            onChange={(e) => {
+              setGlobalMinStockAlert(Number(e.target.value) || 5);
+              setSavedMsg(null);
+            }}
+            className="w-full px-3 py-2 text-sm font-mono border border-[#D1D5DB] rounded-lg"
+          />
+        </div>
+      </div>
+      <label className="flex items-center justify-between p-4 bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl cursor-pointer">
+        <div>
+          <span className="block text-sm font-bold text-[#18181B]">
+            Envío automático al SRI al confirmar pago
+          </span>
+          <span className="text-xs text-[#6B7280]">
+            Genera clave de acceso de 49 dígitos y autoriza comprobante en el acto.
+          </span>
+        </div>
+        <input
+          type="checkbox"
+          checked={autoSendSri}
+          onChange={(e) => {
+            setAutoSendSri(e.target.checked);
+            setSavedMsg(null);
+          }}
+        />
+      </label>
+
+      <SectionSaveFooter
+        label="Guardar Administración"
+        savedMessage={savedMsg}
+        dirty={dirty}
+      />
+    </form>
+  );
+}
+
 export function SettingsModules({
   activeTab,
   state,
@@ -403,13 +1081,6 @@ export function SettingsModules({
     { name: 'users', label: 'Usuarios', rows: state.config.users.length },
   ];
 
-  const [comandaSeqDraft, setComandaSeqDraft] = useState<string>(() =>
-    String(Math.max(1, state.nextComandaSeq ?? state.nextFolio))
-  );
-  useEffect(() => {
-    setComandaSeqDraft(String(Math.max(1, state.nextComandaSeq ?? state.nextFolio)));
-  }, [state.nextComandaSeq, state.nextFolio]);
-
   return (
     <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6">
       <div className="mb-6">
@@ -473,211 +1144,17 @@ export function SettingsModules({
 
           {/* 4. IMPUESTOS */}
           {activeTab === 'config_impuestos' && (
-            <div className="space-y-4">
-              <div>
-                <h2 className="text-lg font-bold text-[#18181B]">Impuestos (IVA SRI)</h2>
-                <p className="text-xs text-[#6B7280]">
-                  Configura las tarifas vigentes de IVA y si los precios del menú ya incluyen impuesto.
-                </p>
-              </div>
-
-              <label className="flex items-center justify-between p-4 bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl cursor-pointer">
-                <div>
-                  <span className="block text-sm font-bold text-[#18181B]">
-                    Los precios del menú ya incluyen IVA (desglosar, no aumentar)
-                  </span>
-                  <span className="text-xs text-[#6B7280]">
-                    Al facturar se desglosa el Subtotal sin IVA + IVA 15% dentro del mismo precio final. Si se desactiva, se sumará al subtotal.
-                  </span>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={config.admin.pricesIncludeTax !== false}
-                  onChange={(e) =>
-                    onUpdateConfig(
-                      (prev) => ({
-                        ...prev,
-                        admin: { ...prev.admin, pricesIncludeTax: e.target.checked },
-                      }),
-                      'Cálculo de IVA actualizado.'
-                    )
-                  }
-                />
-              </label>
-
-              <div className="divide-y divide-[#F3F4F6] border border-[#E5E7EB] rounded-xl overflow-hidden">
-                {config.taxes.map((tax) => (
-                  <div
-                    key={tax.id}
-                    className="px-4 py-3.5 flex items-center justify-between gap-4 bg-white"
-                  >
-                    <div>
-                      <p className="text-sm font-bold text-[#18181B]">
-                        {tax.name}{' '}
-                        <span className="font-mono text-xs font-normal text-[#6B7280]">
-                          (Código SRI: {tax.sriCode})
-                        </span>
-                      </p>
-                      <p className="text-xs text-[#6B7280]">Porcentaje: {tax.rate}%</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onUpdateConfig(
-                          (prev) => ({
-                            ...prev,
-                            taxes: prev.taxes.map((t) => ({
-                              ...t,
-                              isDefault: t.id === tax.id,
-                            })),
-                          }),
-                          `Tarifa por defecto: ${tax.name}.`
-                        )
-                      }
-                      className={`px-3 py-1.5 text-xs font-semibold rounded-lg cursor-pointer ${
-                        tax.isDefault
-                          ? 'bg-[#FFF3EC] text-[#C2410C] border border-[#F26B21]'
-                          : 'bg-[#F3F4F6] text-[#4B5563]'
-                      }`}
-                    >
-                      {tax.isDefault ? 'Predeterminado' : 'Usar por defecto'}
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <TaxesConfigPanel config={config} onUpdateConfig={onUpdateConfig} />
           )}
 
           {/* 5. CAJA */}
           {activeTab === 'config_caja' && (
-            <div className="space-y-4">
-              <div>
-                <h2 className="text-lg font-bold text-[#18181B]">Configuración de caja</h2>
-                <p className="text-xs text-[#6B7280]">
-                  Parámetros de operación de la terminal de punto de venta.
-                </p>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label htmlFor="rcfg-name" className="block text-xs font-semibold text-[#4B5563] mb-1">
-                    Nombre de caja
-                  </label>
-                  <input
-                    id="rcfg-name"
-                    type="text"
-                    value={config.register.registerName}
-                    onChange={(e) =>
-                      onUpdateConfig((prev) => ({
-                        ...prev,
-                        register: { ...prev.register, registerName: e.target.value },
-                      }))
-                    }
-                    className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="rcfg-float" className="block text-xs font-semibold text-[#4B5563] mb-1">
-                    Fondo de apertura sugerido ($)
-                  </label>
-                  <input
-                    id="rcfg-float"
-                    type="number"
-                    step="1"
-                    value={config.register.defaultOpeningFloat}
-                    onChange={(e) =>
-                      onUpdateConfig((prev) => ({
-                        ...prev,
-                        register: {
-                          ...prev.register,
-                          defaultOpeningFloat: Number(e.target.value) || 0,
-                        },
-                      }))
-                    }
-                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#D1D5DB] rounded-lg"
-                  />
-                </div>
-              </div>
-              <div className="space-y-2.5">
-                <label className="flex items-center justify-between p-3.5 bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl cursor-pointer">
-                  <span className="text-xs font-semibold text-[#18181B]">
-                    Permitir vender productos con stock en cero
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={config.register.allowNegativeStock}
-                    onChange={(e) =>
-                      onUpdateConfig((prev) => ({
-                        ...prev,
-                        register: { ...prev.register, allowNegativeStock: e.target.checked },
-                      }))
-                    }
-                  />
-                </label>
-                <label className="flex items-center justify-between p-3.5 bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl cursor-pointer">
-                  <span className="text-xs font-semibold text-[#18181B]">
-                    Abrir comprobante automáticamente después de cobrar
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={config.register.autoPrintReceipt}
-                    onChange={(e) =>
-                      onUpdateConfig((prev) => ({
-                        ...prev,
-                        register: { ...prev.register, autoPrintReceipt: e.target.checked },
-                      }))
-                    }
-                  />
-                </label>
-              </div>
-            </div>
+            <CashConfigPanel config={config} onUpdateConfig={onUpdateConfig} />
           )}
 
           {/* 6. FORMAS DE PAGO */}
           {activeTab === 'config_pagos' && (
-            <div className="space-y-4">
-              <div>
-                <h2 className="text-lg font-bold text-[#18181B]">Formas de pago (Códigos SRI)</h2>
-                <p className="text-xs text-[#6B7280]">
-                  Activa o desactiva los métodos disponibles en la pantalla de cobro.
-                </p>
-              </div>
-              <div className="divide-y divide-[#F3F4F6] border border-[#E5E7EB] rounded-xl overflow-hidden">
-                {config.paymentMethods.map((pm) => (
-                  <div
-                    key={pm.id}
-                    className="px-4 py-3.5 flex items-center justify-between gap-4 bg-white"
-                  >
-                    <div>
-                      <p className="text-sm font-bold text-[#18181B]">{pm.name}</p>
-                      <p className="text-xs font-mono text-[#6B7280]">
-                        Código tabla 24 SRI: {pm.sriCode}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onUpdateConfig(
-                          (prev) => ({
-                            ...prev,
-                            paymentMethods: prev.paymentMethods.map((x) =>
-                              x.id === pm.id ? { ...x, active: !x.active } : x
-                            ),
-                          }),
-                          `Forma de pago "${pm.name}" actualizada.`
-                        )
-                      }
-                      className={`px-3 py-1.5 text-xs font-semibold rounded-lg cursor-pointer ${
-                        pm.active
-                          ? 'bg-[#DCFCE7] text-[#15803D]'
-                          : 'bg-[#F3F4F6] text-[#6B7280]'
-                      }`}
-                    >
-                      {pm.active ? 'Activa' : 'Desactivada'}
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <PaymentsConfigPanel config={config} onUpdateConfig={onUpdateConfig} />
           )}
 
           {/* 7. USUARIOS */}
@@ -923,223 +1400,16 @@ export function SettingsModules({
 
           {/* 8. FORMATO DE IMPRESIÓN */}
           {activeTab === 'config_impresion' && (
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
-              <div className="md:col-span-7 space-y-4">
-                <div>
-                  <h2 className="text-lg font-bold text-[#18181B]">Formato de impresión</h2>
-                  <p className="text-xs text-[#6B7280]">
-                    Personaliza el tamaño del papel térmico y los mensajes impresos en cada ticket.
-                  </p>
-                </div>
-                <div>
-                  <label htmlFor="cfg-paper-size" className="block text-xs font-semibold text-[#4B5563] mb-1">
-                    Ancho de papel
-                  </label>
-                  <CustomSelect
-                    id="cfg-paper-size"
-                    value={config.printFormat.paperSize}
-                    onChange={(val) =>
-                      onUpdateConfig((prev) => ({
-                        ...prev,
-                        printFormat: {
-                          ...prev.printFormat,
-                          paperSize: val as SystemConfig['printFormat']['paperSize'],
-                        },
-                      }))
-                    }
-                    options={[
-                      { value: '80mm', label: 'Impresora Térmica 80 mm', badge: '80mm' },
-                      { value: '58mm', label: 'Impresora Térmica 58 mm', badge: '58mm' },
-                      { value: 'A4', label: 'Factura Completa A4 (RIDE)', badge: 'A4' },
-                    ]}
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#4B5563] mb-1">
-                    Mensaje de encabezado
-                  </label>
-                  <input
-                    type="text"
-                    value={config.printFormat.headerNote}
-                    onChange={(e) =>
-                      onUpdateConfig((prev) => ({
-                        ...prev,
-                        printFormat: { ...prev.printFormat, headerNote: e.target.value },
-                      }))
-                    }
-                    className="w-full px-3 py-2 text-sm border border-[#D1D5DB] rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#4B5563] mb-1">
-                    Mensaje de pie de ticket
-                  </label>
-                  <input
-                    type="text"
-                    value={config.printFormat.footerNote}
-                    onChange={(e) =>
-                      onUpdateConfig((prev) => ({
-                        ...prev,
-                        printFormat: { ...prev.printFormat, footerNote: e.target.value },
-                      }))
-                    }
-                    className="w-full px-3 py-2 text-sm border border-[#D1D5DB] rounded-lg"
-                  />
-                </div>
-                <label className="flex items-center gap-2 text-xs font-semibold text-[#374151] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={config.printFormat.showSriAccessKey}
-                    onChange={(e) =>
-                      onUpdateConfig((prev) => ({
-                        ...prev,
-                        printFormat: { ...prev.printFormat, showSriAccessKey: e.target.checked },
-                      }))
-                    }
-                  />
-                  <span>Incluir clave de acceso SRI (49 dígitos)</span>
-                </label>
-              </div>
-
-              {/* Live Ticket Preview */}
-              <div className="md:col-span-5 bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl p-4 flex flex-col items-center">
-                <span className="text-[11px] font-semibold text-[#6B7280] mb-2">
-                  Vista previa ({config.printFormat.paperSize})
-                </span>
-                <div className="w-full max-w-[260px] bg-white border border-dashed border-[#D1D5DB] rounded-lg p-4 font-mono text-[11px] text-[#18181B] space-y-2 shadow-2xs">
-                  <div className="text-center border-b border-dashed border-[#D1D5DB] pb-2">
-                    <p className="font-bold text-xs">{config.company.commercialName}</p>
-                    <p className="text-[10px] text-[#6B7280]">RUC {config.company.ruc}</p>
-                    <p className="text-[10px] text-[#6B7280]">{config.printFormat.headerNote}</p>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>1x Pollo Entero</span>
-                    <span>$16.50</span>
-                  </div>
-                  <div className="flex justify-between font-bold border-t border-dashed border-[#D1D5DB] pt-1.5">
-                    <span>TOTAL</span>
-                    <span>$16.50</span>
-                  </div>
-                  {config.printFormat.showSriAccessKey && (
-                    <p className="text-[9px] text-[#6B7280] break-all">
-                      CLAVE SRI: 1612202601179248563100120010010000010051234567814
-                    </p>
-                  )}
-                  <p className="text-center text-[10px] text-[#6B7280] pt-1">
-                    {config.printFormat.footerNote}
-                  </p>
-                </div>
-              </div>
-            </div>
+            <PrintConfigPanel config={config} onUpdateConfig={onUpdateConfig} />
           )}
 
           {/* 9. ADMINISTRACIÓN */}
           {activeTab === 'config_admin' && (
-            <div className="space-y-4">
-              <div>
-                <h2 className="text-lg font-bold text-[#18181B]">Administración general</h2>
-                <p className="text-xs text-[#6B7280]">
-                  Reglas operativas para cocina, alertas de inventario y facturación electrónica.
-                </p>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-[#4B5563] mb-1">
-                    Prefijo de comanda de cocina
-                  </label>
-                  <input
-                    type="text"
-                    value={config.admin.kitchenPrefix}
-                    onChange={(e) =>
-                      onUpdateConfig((prev) => ({
-                        ...prev,
-                        admin: { ...prev.admin, kitchenPrefix: e.target.value.toUpperCase() },
-                      }))
-                    }
-                    className="w-full px-3 py-2 text-sm font-mono border border-[#D1D5DB] rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="admin-comanda-seq" className="block text-xs font-semibold text-[#4B5563] mb-1">
-                    Próximo secuencial de comanda ({config.admin.kitchenPrefix || 'CMD'}-
-                    {Math.max(1, state.nextComandaSeq ?? state.nextFolio)})
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      id="admin-comanda-seq"
-                      type="number"
-                      min={1}
-                      max={999999999}
-                      value={comandaSeqDraft}
-                      onChange={(e) => setComandaSeqDraft(e.target.value)}
-                      className="w-full px-3 py-2 text-sm font-mono font-bold border border-[#D1D5DB] rounded-lg"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const nextNum = Math.max(1, Math.floor(Number(comandaSeqDraft) || 1));
-                        const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-                        setComandaSeqDraft(String(nextNum));
-                        onUpdateConfig(
-                          (prev) => ({
-                            ...prev,
-                            admin: {
-                              ...prev.admin,
-                              nextComandaSeq: nextNum,
-                              comandaSeqUpdatedAt: stamp,
-                            },
-                          }),
-                          `Próxima comanda actualizada a ${config.admin.kitchenPrefix || 'CMD'}-${nextNum}.`
-                        );
-                      }}
-                      className="shrink-0 px-3.5 py-2 text-xs font-bold text-white bg-[#F26B21] hover:bg-[#EA580C] rounded-lg cursor-pointer"
-                    >
-                      Guardar
-                    </button>
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#4B5563] mb-1">
-                    Alerta global de stock mínimo
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={config.admin.globalMinStockAlert}
-                    onChange={(e) =>
-                      onUpdateConfig((prev) => ({
-                        ...prev,
-                        admin: {
-                          ...prev.admin,
-                          globalMinStockAlert: Number(e.target.value) || 5,
-                        },
-                      }))
-                    }
-                    className="w-full px-3 py-2 text-sm font-mono border border-[#D1D5DB] rounded-lg"
-                  />
-                </div>
-              </div>
-              <label className="flex items-center justify-between p-4 bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl cursor-pointer">
-                <div>
-                  <span className="block text-sm font-bold text-[#18181B]">
-                    Envío automático al SRI al confirmar pago
-                  </span>
-                  <span className="text-xs text-[#6B7280]">
-                    Genera clave de acceso de 49 dígitos y autoriza comprobante en el acto.
-                  </span>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={config.admin.autoSendSri}
-                  onChange={(e) =>
-                    onUpdateConfig((prev) => ({
-                      ...prev,
-                      admin: { ...prev.admin, autoSendSri: e.target.checked },
-                    }))
-                  }
-                />
-              </label>
-            </div>
+            <AdminConfigPanel
+              config={config}
+              currentComandaSeq={state.nextComandaSeq ?? state.nextFolio}
+              onUpdateConfig={onUpdateConfig}
+            />
           )}
 
           {/* 10. BASE DE DATOS (SQLITE3) */}
