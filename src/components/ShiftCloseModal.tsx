@@ -1,4 +1,4 @@
-import { Download, Printer, X } from 'lucide-react';
+import { Download, Lock, Printer, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
   CashShift,
@@ -8,7 +8,7 @@ import {
   SystemConfig,
 } from '../types/pos';
 import { downloadCashClosingPdf } from '../utils/cashClosingPdfGenerator';
-import { computeShiftSummary } from '../utils/cashShift';
+import { closureToShift, computeShiftSummary } from '../utils/cashShift';
 import {
   calculateCashDiscrepancy,
   formatChickenCount,
@@ -60,7 +60,9 @@ export function ShiftCloseModal({
   const [cardInput, setCardInput] = useState('');
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
-  const [savedNotice, setSavedNotice] = useState(false);
+  const [savedNotice, setSavedNotice] = useState<'closed' | 'partial' | null>(null);
+  const [lastSavedClosure, setLastSavedClosure] = useState<ShiftClosure | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const closuresPagination = usePagination(shiftClosures, 10);
 
   useEffect(() => {
@@ -71,7 +73,9 @@ export function ShiftCloseModal({
       setCardInput(summary.expectedCard.toFixed(2));
       setNotes('');
       setError('');
-      setSavedNotice(false);
+      setSavedNotice(null);
+      setLastSavedClosure(null);
+      setSubmitting(false);
     }
   }, [open, openingFloat, summary.expectedCash, summary.expectedTransfer, summary.expectedCard]);
 
@@ -104,8 +108,8 @@ export function ShiftCloseModal({
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitClosure = async (closeRegister: boolean) => {
+    if (submitting || !registerOpen) return;
     if (!isValidCounted) {
       setError('Ingresa el monto de efectivo contado en caja.');
       return;
@@ -115,15 +119,28 @@ export function ShiftCloseModal({
       return;
     }
     setError('');
-    const closure = await onRegisterClosure({
-      countedCash: parsedCounted,
-      actualTransferCounted: safeTransfer,
-      actualCardCounted: safeCard,
-      closedBy: activeUserName,
-      notes: notes.trim() || undefined,
-      closeRegister: false,
-    });
-    if (closure) setSavedNotice(true);
+    setSubmitting(true);
+    try {
+      const closure = await onRegisterClosure({
+        countedCash: parsedCounted,
+        actualTransferCounted: safeTransfer,
+        actualCardCounted: safeCard,
+        closedBy: activeUserName,
+        notes: notes.trim() || undefined,
+        closeRegister,
+      });
+      if (closure) {
+        setLastSavedClosure(closure);
+        setSavedNotice(closeRegister ? 'closed' : 'partial');
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitClosure(true);
   };
 
   const statusText =
@@ -155,7 +172,9 @@ export function ShiftCloseModal({
               id="shift-close-title"
               className="text-lg font-bold text-[#18181B] truncate"
             >
-              Arqueo rápido · {currentShift.shiftNumber}
+              {registerOpen
+                ? `Cierre y arqueo · ${currentShift.shiftNumber}`
+                : 'Estado de caja'}
             </h2>
             <p className="text-xs text-[#57534E] tabular-nums">
               {registerOpen ? 'Caja abierta' : 'Caja cerrada'}
@@ -233,7 +252,63 @@ export function ShiftCloseModal({
             </div>
           </div>
 
-          {/* Reconciliation Form */}
+          {/* Reconciliation Form or Closed Notice */}
+          {!registerOpen ? (
+            <div className="bg-[#FAF9F7] border border-[#E5E2DC] rounded-xl p-5 space-y-3 text-center">
+              <div className="w-10 h-10 rounded-full bg-[#FEE2E2] text-[#B91C1C] flex items-center justify-center mx-auto">
+                <Lock className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div>
+                <p className="text-sm font-bold text-[#18181B]">
+                  {savedNotice === 'closed'
+                    ? 'Caja cerrada correctamente'
+                    : 'La caja se encuentra cerrada'}
+                </p>
+                <p className="text-xs text-[#57534E] mt-1">
+                  Para iniciar una nueva jornada, abre el turno desde Caja completa.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                {lastSavedClosure && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const shiftObj = closureToShift(lastSavedClosure, currentShift.openedBy);
+                      const computed = computeShiftSummary(shiftObj, orders, purchases);
+                      downloadCashClosingPdf({
+                        shift: shiftObj,
+                        summary: lastSavedClosure.closingSummary || computed.summary,
+                        transactions: computed.transactions,
+                        config,
+                        isPartial: false,
+                      });
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#15803D] bg-[#F0FDF4] hover:bg-[#DCFCE7] border border-[#BBF7D0] rounded-lg cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Descargar Acta PDF</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onGoToFullCaja();
+                  }}
+                  className="px-4 py-2 text-xs font-semibold text-white bg-[#F26B21] hover:bg-[#EA580C] rounded-lg cursor-pointer"
+                >
+                  Ir a Caja completa
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-4 py-2 text-xs font-semibold text-[#57534E] bg-[#F1EFEA] hover:bg-[#E7E4DC] rounded-lg cursor-pointer"
+                >
+                  Cerrar ventana
+                </button>
+              </div>
+            </div>
+          ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
@@ -290,7 +365,7 @@ export function ShiftCloseModal({
                   onChange={(e) => {
                     setCountedInput(e.target.value);
                     setError('');
-                    setSavedNotice(false);
+                    setSavedNotice(null);
                   }}
                   className="w-full px-3 py-2 text-sm font-mono tabular-nums font-semibold bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] focus:outline-none focus:border-[#C2410C]"
                 />
@@ -314,7 +389,7 @@ export function ShiftCloseModal({
                   onChange={(e) => {
                     setTransferInput(e.target.value);
                     setError('');
-                    setSavedNotice(false);
+                    setSavedNotice(null);
                   }}
                   className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] focus:outline-none focus:border-[#C2410C]"
                 />
@@ -335,7 +410,7 @@ export function ShiftCloseModal({
                   onChange={(e) => {
                     setCardInput(e.target.value);
                     setError('');
-                    setSavedNotice(false);
+                    setSavedNotice(null);
                   }}
                   className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] focus:outline-none focus:border-[#C2410C]"
                 />
@@ -378,32 +453,43 @@ export function ShiftCloseModal({
               </p>
             )}
 
-            {savedNotice && (
+            {savedNotice === 'partial' && (
               <p
                 role="status"
                 className="text-xs font-semibold text-[#15803D] bg-[#F0FDF4] border border-[#BBF7D0] rounded-lg px-3.5 py-2.5"
               >
-                Corte de caja registrado correctamente en el historial de turnos.
+                Corte parcial (X) registrado. La caja continúa abierta.
               </p>
             )}
 
-            <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
+            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 text-sm font-semibold text-[#57534E] bg-[#F1EFEA] hover:bg-[#E7E4DC] rounded-lg transition-colors cursor-pointer"
+                className="px-4 py-2 text-xs sm:text-sm font-semibold text-[#57534E] bg-[#F1EFEA] hover:bg-[#E7E4DC] rounded-lg transition-colors cursor-pointer"
               >
-                Cerrar
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => void submitClosure(false)}
+                className="px-4 py-2 text-xs sm:text-sm font-semibold text-[#18181B] bg-white border border-[#D6D3CD] hover:bg-[#F1EFEA] disabled:opacity-50 rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <Printer className="w-4 h-4" />
+                <span>Corte parcial (X)</span>
               </button>
               <button
                 type="submit"
-                className="px-5 py-2 text-sm font-semibold text-white bg-[#C2410C] hover:bg-[#9A3412] rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                disabled={submitting}
+                className="px-5 py-2 text-xs sm:text-sm font-semibold text-white bg-[#C2410C] hover:bg-[#9A3412] disabled:opacity-50 rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1.5"
               >
-                <Printer className="w-4 h-4" />
-                <span>Registrar corte</span>
+                <Lock className="w-4 h-4" />
+                <span>{submitting ? 'Cerrando…' : 'Cerrar caja'}</span>
               </button>
             </div>
           </form>
+          )}
 
           {/* Past Shift Closures */}
           {shiftClosures.length > 0 && (
