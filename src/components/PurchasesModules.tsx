@@ -5,6 +5,7 @@ import {
   calculatePurchaseTotals,
   formatCurrency,
   formatPaymentLabel,
+  PurchaseTotals,
   roundMoney,
 } from '../utils/posLogic';
 import { CustomSelect } from './ui/CustomSelect';
@@ -277,6 +278,62 @@ function TaxRatePills({
   );
 }
 
+function PurchaseTotalsBreakdown({ totals }: { totals: PurchaseTotals }) {
+  const taxedBuckets = totals.byRate.filter((b) => b.rate > 0);
+  const hasMultipleRates = totals.byRate.length > 1;
+
+  return (
+    <div className="space-y-1.5 text-sm">
+      {totals.byRate.length === 0 ? (
+        <>
+          <div className="flex justify-between text-[#6B7280]">
+            <span>Subtotal</span>
+            <span className="font-mono">{formatCurrency(0)}</span>
+          </div>
+          <div className="flex justify-between text-[#6B7280]">
+            <span>IVA</span>
+            <span className="font-mono">{formatCurrency(0)}</span>
+          </div>
+        </>
+      ) : (
+        <>
+          {totals.byRate.map((b) => (
+            <div key={`sub-${b.rate}`} className="flex justify-between text-xs text-[#6B7280]">
+              <span>Subtotal IVA {b.rate}%</span>
+              <span className="font-mono">{formatCurrency(b.subtotal)}</span>
+            </div>
+          ))}
+          {taxedBuckets.length === 0 ? (
+            <div className="flex justify-between text-xs text-[#6B7280]">
+              <span>IVA 0%</span>
+              <span className="font-mono">{formatCurrency(0)}</span>
+            </div>
+          ) : (
+            taxedBuckets.map((b) => (
+              <div key={`tax-${b.rate}`} className="flex justify-between text-xs text-[#6B7280]">
+                <span>IVA {b.rate}%</span>
+                <span className="font-mono">{formatCurrency(b.taxAmount)}</span>
+              </div>
+            ))
+          )}
+          {hasMultipleRates && (
+            <div className="flex justify-between text-xs text-[#4B5563] pt-1 border-t border-[#F3F4F6]">
+              <span>Subtotal sin IVA / Total IVA</span>
+              <span className="font-mono">
+                {formatCurrency(totals.subtotal)} / {formatCurrency(totals.taxAmount)}
+              </span>
+            </div>
+          )}
+        </>
+      )}
+      <div className="flex justify-between text-base font-bold text-[#18181B] pt-1 border-t border-[#E5E7EB]">
+        <span>Total compra</span>
+        <span className="font-mono">{formatCurrency(totals.total)}</span>
+      </div>
+    </div>
+  );
+}
+
 /* ==================== 1. REGISTRAR COMPRAS ==================== */
 interface RegistrarComprasViewProps {
   suppliers: Supplier[];
@@ -301,7 +358,7 @@ export function RegistrarComprasView({
   const [supplierId, setSupplierId] = useState(suppliers[0]?.id ?? '');
   const [invoiceNumber, setInvoiceNumber] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('transferencia');
-  const [taxRate, setTaxRate] = useState<number>(15);
+  const taxRate = 15;
   const [notes, setNotes] = useState('');
   const [supplierModalOpen, setSupplierModalOpen] = useState(false);
 
@@ -409,7 +466,7 @@ export function RegistrarComprasView({
       <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-8 space-y-5">
           {/* Header fields */}
-          <section className="bg-white border border-[#E5E7EB] rounded-2xl p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <section className="bg-white border border-[#E5E7EB] rounded-2xl p-5 grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label htmlFor="pur-supplier" className="block text-xs font-semibold text-[#4B5563] mb-1">
                 Proveedor *
@@ -469,25 +526,6 @@ export function RegistrarComprasView({
                   { value: 'transferencia', label: 'Transferencia bancaria' },
                   { value: 'efectivo', label: 'Efectivo' },
                   { value: 'tarjeta', label: 'Tarjeta' },
-                ]}
-              />
-            </div>
-            <div>
-              <label htmlFor="pur-tax" className="block text-xs font-semibold text-[#4B5563] mb-1">
-                Tarifa IVA por defecto
-              </label>
-              <CustomSelect
-                id="pur-tax"
-                value={String(taxRate)}
-                onChange={(val) => {
-                  const next = Number(val);
-                  setTaxRate(next);
-                  setLineTaxRate(next);
-                }}
-                options={[
-                  { value: '15', label: 'IVA 15%', badge: '15%' },
-                  { value: '0', label: 'IVA 0% (Alimentos básicos)', badge: '0%' },
-                  { value: '5', label: 'IVA 5%', badge: '5%' },
                 ]}
               />
             </div>
@@ -669,31 +707,8 @@ export function RegistrarComprasView({
             />
           </div>
 
-          <div className="space-y-1.5 text-sm border-t border-[#F3F4F6] pt-3">
-            {totals.subtotal0 > 0 && totals.subtotalTaxed > 0 && (
-              <>
-                <div className="flex justify-between text-xs text-[#6B7280]">
-                  <span>Subtotal IVA 0%</span>
-                  <span className="font-mono">{formatCurrency(totals.subtotal0)}</span>
-                </div>
-                <div className="flex justify-between text-xs text-[#6B7280]">
-                  <span>Subtotal gravado</span>
-                  <span className="font-mono">{formatCurrency(totals.subtotalTaxed)}</span>
-                </div>
-              </>
-            )}
-            <div className="flex justify-between text-[#6B7280]">
-              <span>Subtotal</span>
-              <span className="font-mono">{formatCurrency(totals.subtotal)}</span>
-            </div>
-            <div className="flex justify-between text-[#6B7280]">
-              <span>IVA</span>
-              <span className="font-mono">{formatCurrency(totals.taxAmount)}</span>
-            </div>
-            <div className="flex justify-between text-base font-bold text-[#18181B] pt-1">
-              <span>Total compra</span>
-              <span className="font-mono">{formatCurrency(totals.total)}</span>
-            </div>
+          <div className="border-t border-[#F3F4F6] pt-3">
+            <PurchaseTotalsBreakdown totals={totals} />
           </div>
 
           {error && (
@@ -1098,7 +1113,7 @@ export function HistorialComprasView({
             </div>
 
             <form onSubmit={handleEditSubmit} className="p-5 space-y-4 overflow-y-auto">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label htmlFor="edit-pur-sup" className="block text-xs font-semibold text-[#4B5563] mb-1">
                     Proveedor *
@@ -1139,25 +1154,6 @@ export function HistorialComprasView({
                       { value: 'transferencia', label: 'Transferencia bancaria' },
                       { value: 'efectivo', label: 'Efectivo' },
                       { value: 'tarjeta', label: 'Tarjeta' },
-                    ]}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="edit-pur-tax" className="block text-xs font-semibold text-[#4B5563] mb-1">
-                    Tarifa IVA compra
-                  </label>
-                  <CustomSelect
-                    id="edit-pur-tax"
-                    value={String(editTaxRate)}
-                    onChange={(val) => {
-                      const next = Number(val);
-                      setEditTaxRate(next);
-                      setEditLineTaxRate(next);
-                    }}
-                    options={[
-                      { value: '15', label: 'IVA 15%', badge: '15%' },
-                      { value: '0', label: 'IVA 0% (Alimentos básicos)', badge: '0%' },
-                      { value: '5', label: 'IVA 5%', badge: '5%' },
                     ]}
                   />
                 </div>
@@ -1327,19 +1323,8 @@ export function HistorialComprasView({
                     className="w-full px-3 py-2 text-xs bg-white border border-[#D1D5DB] rounded-lg"
                   />
                 </div>
-                <div className="bg-[#FAF9F7] border border-[#E5E7EB] rounded-xl p-3 space-y-1 text-xs">
-                  <div className="flex justify-between text-[#6B7280]">
-                    <span>Subtotal</span>
-                    <span className="font-mono">{formatCurrency(editTotals.subtotal)}</span>
-                  </div>
-                  <div className="flex justify-between text-[#6B7280]">
-                    <span>IVA</span>
-                    <span className="font-mono">{formatCurrency(editTotals.taxAmount)}</span>
-                  </div>
-                  <div className="flex justify-between text-sm font-bold text-[#18181B] pt-1 border-t border-[#E5E7EB]">
-                    <span>Total compra</span>
-                    <span className="font-mono">{formatCurrency(editTotals.total)}</span>
-                  </div>
+                <div className="bg-[#FAF9F7] border border-[#E5E7EB] rounded-xl p-3">
+                  <PurchaseTotalsBreakdown totals={editTotals} />
                 </div>
               </div>
 

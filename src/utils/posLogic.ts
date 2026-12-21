@@ -389,12 +389,19 @@ export function calculateCashDiscrepancy(
   return { difference: diff, status: 'faltante' };
 }
 
+export interface PurchaseTaxBucket {
+  rate: number;
+  subtotal: number;
+  taxAmount: number;
+}
+
 export interface PurchaseTotals {
   subtotal: number;
   subtotal0: number;
   subtotalTaxed: number;
   taxAmount: number;
   total: number;
+  byRate: PurchaseTaxBucket[];
 }
 
 export function calculatePurchaseTotals(
@@ -409,6 +416,7 @@ export function calculatePurchaseTotals(
   let subtotal0 = 0;
   let subtotalTaxed = 0;
   let taxAmount = 0;
+  const bucketMap = new Map<number, PurchaseTaxBucket>();
 
   for (const i of items) {
     const lineSub = roundMoney(i.quantity * i.unitCost);
@@ -416,14 +424,25 @@ export function calculatePurchaseTotals(
       i.taxRate !== undefined && Number.isFinite(i.taxRate)
         ? Math.max(0, i.taxRate)
         : fallback;
+    const lineTax = rate === 0 ? 0 : roundMoney((lineSub * rate) / 100);
     subtotal = roundMoney(subtotal + lineSub);
     if (rate === 0) {
       subtotal0 = roundMoney(subtotal0 + lineSub);
     } else {
       subtotalTaxed = roundMoney(subtotalTaxed + lineSub);
-      taxAmount = roundMoney(taxAmount + roundMoney((lineSub * rate) / 100));
+      taxAmount = roundMoney(taxAmount + lineTax);
+    }
+
+    const prev = bucketMap.get(rate);
+    if (prev) {
+      prev.subtotal = roundMoney(prev.subtotal + lineSub);
+      prev.taxAmount = roundMoney(prev.taxAmount + lineTax);
+    } else {
+      bucketMap.set(rate, { rate, subtotal: lineSub, taxAmount: lineTax });
     }
   }
+
+  const byRate = Array.from(bucketMap.values()).sort((a, b) => b.rate - a.rate);
 
   return {
     subtotal,
@@ -431,6 +450,7 @@ export function calculatePurchaseTotals(
     subtotalTaxed,
     taxAmount,
     total: roundMoney(subtotal + taxAmount),
+    byRate,
   };
 }
 
