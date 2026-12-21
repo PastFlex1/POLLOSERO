@@ -937,6 +937,14 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
     return created;
   };
 
+  const handleUpdateSupplier = (id: string, updates: Omit<Supplier, 'id'>) => {
+    setPosState((prev) => ({
+      ...prev,
+      suppliers: prev.suppliers.map((s) => (s.id === id ? { ...s, ...updates } : s)),
+    }));
+    showToast(`Proveedor "${updates.name}" actualizado.`);
+  };
+
   const handleDeleteSupplier = (id: string) => {
     setPosState((prev) => ({
       ...prev,
@@ -1403,6 +1411,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
           <ProveedoresView
             suppliers={posState.suppliers}
             onAddSupplier={handleAddSupplier}
+            onUpdateSupplier={handleUpdateSupplier}
             onDeleteSupplier={handleDeleteSupplier}
           />
         )}

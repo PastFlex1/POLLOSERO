@@ -20,28 +20,42 @@ import { PurchaseRidePreviewModal } from './PurchaseRidePreviewModal';
 import { SriIdLookupButton } from './SriIdLookupButton';
 import { TablePagination, usePagination } from './ui/TablePagination';
 
-interface NewSupplierFormProps {
+interface SupplierFormProps {
   idPrefix: string;
-  onAddSupplier: (s: Omit<Supplier, 'id'>) => Supplier | void;
+  initialData?: Supplier | null;
+  onSubmitSupplier: (s: Omit<Supplier, 'id'>) => Supplier | void;
   onSaved?: (created?: Supplier) => void;
   onCancel?: () => void;
 }
 
-function NewSupplierForm({
+function SupplierForm({
   idPrefix,
-  onAddSupplier,
+  initialData,
+  onSubmitSupplier,
   onSaved,
   onCancel,
-}: NewSupplierFormProps) {
-  const [ruc, setRuc] = useState('');
-  const [name, setName] = useState('');
-  const [contactName, setContactName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [category, setCategory] = useState('Pollos y Cárnicos');
-  const [address, setAddress] = useState('');
+}: SupplierFormProps) {
+  const [ruc, setRuc] = useState(initialData?.ruc ?? '');
+  const [name, setName] = useState(initialData?.name ?? '');
+  const [contactName, setContactName] = useState(initialData?.contactName ?? '');
+  const [phone, setPhone] = useState(initialData?.phone ?? '');
+  const [email, setEmail] = useState(initialData?.email ?? '');
+  const [category, setCategory] = useState(initialData?.category || 'Pollos y Cárnicos');
+  const [address, setAddress] = useState(initialData?.address ?? '');
   const [lookupHint, setLookupHint] = useState('');
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    setRuc(initialData?.ruc ?? '');
+    setName(initialData?.name ?? '');
+    setContactName(initialData?.contactName ?? '');
+    setPhone(initialData?.phone ?? '');
+    setEmail(initialData?.email ?? '');
+    setCategory(initialData?.category || 'Pollos y Cárnicos');
+    setAddress(initialData?.address ?? '');
+    setLookupHint('');
+    setError('');
+  }, [initialData]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,7 +64,7 @@ function NewSupplierForm({
       return;
     }
     setError('');
-    const created = onAddSupplier({
+    const result = onSubmitSupplier({
       ruc: ruc.trim(),
       name: name.trim(),
       contactName: contactName.trim(),
@@ -59,15 +73,19 @@ function NewSupplierForm({
       category: category.trim(),
       address: address.trim(),
     });
-    setRuc('');
-    setName('');
-    setContactName('');
-    setPhone('');
-    setEmail('');
-    setAddress('');
-    setLookupHint('');
-    onSaved?.(created ?? undefined);
+    if (!initialData) {
+      setRuc('');
+      setName('');
+      setContactName('');
+      setPhone('');
+      setEmail('');
+      setAddress('');
+      setLookupHint('');
+    }
+    onSaved?.(result ?? undefined);
   };
+
+  const submitText = initialData ? 'Guardar cambios' : 'Guardar proveedor';
 
   return (
     <form onSubmit={handleSubmit} className="space-y-3.5">
@@ -212,8 +230,7 @@ function NewSupplierForm({
             type="submit"
             className="inline-flex items-center justify-center gap-1.5 py-2 px-5 text-xs sm:text-sm font-semibold text-white bg-[#F26B21] hover:bg-[#EA580C] rounded-xl cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
-            <span>Guardar proveedor</span>
+            <span>{submitText}</span>
           </button>
         </div>
       ) : (
@@ -222,7 +239,7 @@ function NewSupplierForm({
           className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-4 text-sm font-semibold text-white bg-[#F26B21] hover:bg-[#EA580C] rounded-xl cursor-pointer"
         >
           <Plus className="w-4 h-4" />
-          <span>Guardar proveedor</span>
+          <span>{submitText}</span>
         </button>
       )}
     </form>
@@ -776,9 +793,9 @@ export function RegistrarComprasView({
             </div>
 
             <div className="p-5 overflow-y-auto">
-              <NewSupplierForm
+              <SupplierForm
                 idPrefix="pur-sup-modal"
-                onAddSupplier={onAddSupplier}
+                onSubmitSupplier={onAddSupplier}
                 onSaved={(created) => {
                   if (created?.id) setSupplierId(created.id);
                   setSupplierModalOpen(false);
@@ -1395,90 +1412,240 @@ export function HistorialComprasView({
 /* ==================== 3. PROVEEDORES ==================== */
 interface ProveedoresViewProps {
   suppliers: Supplier[];
-  onAddSupplier: (s: Omit<Supplier, 'id'>) => void;
+  onAddSupplier: (s: Omit<Supplier, 'id'>) => Supplier | void;
+  onUpdateSupplier: (id: string, updates: Omit<Supplier, 'id'>) => void;
   onDeleteSupplier: (id: string) => void;
 }
 
 export function ProveedoresView({
   suppliers,
   onAddSupplier,
+  onUpdateSupplier,
   onDeleteSupplier,
 }: ProveedoresViewProps) {
-  const suppliersPagination = usePagination(suppliers, 10);
+  const [search, setSearch] = useState('');
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!modalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setModalOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [modalOpen]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return suppliers;
+    return suppliers.filter(
+      (s) =>
+        s.name.toLowerCase().includes(q) ||
+        s.ruc.toLowerCase().includes(q) ||
+        s.category.toLowerCase().includes(q) ||
+        s.contactName.toLowerCase().includes(q)
+    );
+  }, [suppliers, search]);
+
+  const suppliersPagination = usePagination(filtered, 10, search);
+
+  const openCreateModal = () => {
+    setEditingSupplier(null);
+    setModalOpen(true);
+  };
+
+  const openEditModal = (supplier: Supplier) => {
+    setEditingSupplier(supplier);
+    setModalOpen(true);
+  };
 
   return (
     <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-bold tracking-tight text-[#18181B]">
-          Proveedores
-        </h1>
-        <p className="text-sm text-[#6B7280] mt-1">
-          Administra los proveedores de pollo, carbón, papas, bebidas y empaques.
-        </p>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-4 bg-white border border-[#E5E7EB] rounded-2xl p-5 space-y-3.5">
-          <h2 className="text-base font-bold text-[#18181B]">Nuevo proveedor</h2>
-          <NewSupplierForm idPrefix="sup" onAddSupplier={onAddSupplier} />
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-bold tracking-tight text-[#18181B]">
+            Proveedores
+          </h1>
+          <p className="text-sm text-[#6B7280] mt-1">
+            Administra los proveedores de pollo, carbón, papas, bebidas y empaques.
+          </p>
         </div>
 
-        <section className="lg:col-span-8 bg-white border border-[#E5E7EB] rounded-2xl overflow-hidden">
-          <div className="px-5 py-4 border-b border-[#E5E7EB]">
-            <h2 className="text-base font-bold text-[#18181B]">
-              Proveedores activos ({suppliers.length})
-            </h2>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-sm">
-              <thead>
-                <tr className="bg-[#F9FAFB] border-b border-[#E5E7EB] text-xs font-semibold text-[#6B7280]">
-                  <th className="py-3 px-4">RUC</th>
-                  <th className="py-3 px-4">Proveedor</th>
-                  <th className="py-3 px-4">Rubro</th>
-                  <th className="py-3 px-4">Contacto</th>
-                  <th className="py-3 px-4 text-right">Acciones</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#F3F4F6]">
-                {suppliersPagination.pageItems.map((s) => (
-                  <tr key={s.id} className="hover:bg-[#F9FAFB]">
-                    <td className="py-3 px-4 font-mono text-xs font-semibold">{s.ruc}</td>
-                    <td className="py-3 px-4">
-                      <p className="font-semibold text-[#18181B]">{s.name}</p>
-                      <p className="text-xs text-[#6B7280]">{s.address || '—'}</p>
-                    </td>
-                    <td className="py-3 px-4 text-xs text-[#4B5563]">{s.category}</td>
-                    <td className="py-3 px-4 text-xs text-[#4B5563]">
-                      <p>{s.contactName || '—'}</p>
-                      <p className="text-[#6B7280]">{s.phone || s.email || '—'}</p>
-                    </td>
-                    <td className="py-3 px-4 text-right">
-                      <button
-                        type="button"
-                        onClick={() => onDeleteSupplier(s.id)}
-                        aria-label={`Eliminar proveedor ${s.name}`}
-                        className="p-1.5 text-[#9CA3AF] hover:text-[#B91C1C] rounded-lg hover:bg-[#FEF2F2] cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <TablePagination
-            page={suppliersPagination.page}
-            totalPages={suppliersPagination.totalPages}
-            totalItems={suppliersPagination.totalItems}
-            startIndex={suppliersPagination.startIndex}
-            endIndex={suppliersPagination.endIndex}
-            onPageChange={suppliersPagination.setPage}
-            itemLabel="proveedores"
-          />
-        </section>
+        <button
+          type="button"
+          onClick={openCreateModal}
+          className="inline-flex items-center justify-center gap-1.5 py-2.5 px-4 text-sm font-semibold text-white bg-[#F26B21] hover:bg-[#EA580C] rounded-xl transition-colors cursor-pointer self-start sm:self-auto"
+        >
+          <Plus className="w-4 h-4" aria-hidden="true" />
+          <span>Nuevo proveedor</span>
+        </button>
       </div>
+
+      <section className="bg-white border border-[#E5E7EB] rounded-2xl overflow-hidden">
+        <div className="p-4 border-b border-[#E5E7EB] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <h2 className="text-base font-bold text-[#18181B]">
+            Proveedores activos ({filtered.length})
+          </h2>
+          <div className="relative w-full sm:w-72">
+            <Search className="w-4 h-4 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Buscar RUC, proveedor o rubro..."
+              className="w-full pl-9 pr-3 py-1.5 text-sm bg-[#F9FAFB] border border-[#E5E7EB] rounded-lg focus:outline-none focus:border-[#F26B21]"
+            />
+          </div>
+        </div>
+
+        {filtered.length === 0 ? (
+          <div className="py-12 px-6 text-center text-sm text-[#6B7280]">
+            No se encontraron proveedores que coincidan con la búsqueda.
+          </div>
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr className="bg-[#F9FAFB] border-b border-[#E5E7EB] text-xs font-semibold text-[#6B7280]">
+                    <th className="py-3 px-4">RUC</th>
+                    <th className="py-3 px-4">Proveedor / Dirección</th>
+                    <th className="py-3 px-4">Rubro</th>
+                    <th className="py-3 px-4">Contacto</th>
+                    <th className="py-3 px-4 text-right">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F3F4F6]">
+                  {suppliersPagination.pageItems.map((s) => {
+                    const isConfirming = confirmDeleteId === s.id;
+                    return (
+                      <tr key={s.id} className="hover:bg-[#F9FAFB]">
+                        <td className="py-3 px-4 font-mono text-xs font-semibold text-[#18181B] whitespace-nowrap">
+                          {s.ruc}
+                        </td>
+                        <td className="py-3 px-4">
+                          <p className="font-semibold text-[#18181B]">{s.name}</p>
+                          <p className="text-xs text-[#6B7280]">{s.address || 'Sin dirección'}</p>
+                        </td>
+                        <td className="py-3 px-4 text-xs text-[#4B5563]">{s.category}</td>
+                        <td className="py-3 px-4 text-xs text-[#4B5563]">
+                          <p>{s.contactName || '—'}</p>
+                          <p className="text-[#6B7280]">{s.phone || s.email || '—'}</p>
+                        </td>
+                        <td className="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(s)}
+                            aria-label={`Editar proveedor ${s.name}`}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#18181B] bg-[#F1EFEA] hover:bg-[#E7E4DC] rounded-lg cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Editar</span>
+                          </button>
+                          {isConfirming ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onDeleteSupplier(s.id);
+                                  setConfirmDeleteId(null);
+                                }}
+                                className="px-2.5 py-1.5 text-xs font-semibold text-white bg-[#B91C1C] hover:bg-[#991B1B] rounded-lg cursor-pointer"
+                              >
+                                Confirmar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="px-2 py-1.5 text-xs font-semibold text-[#57534E] bg-[#F3F4F6] hover:bg-[#E5E7EB] rounded-lg cursor-pointer"
+                              >
+                                No
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(s.id)}
+                              aria-label={`Eliminar proveedor ${s.name}`}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#B91C1C] bg-[#FEF2F2] hover:bg-[#FEE2E2] rounded-lg cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>Eliminar</span>
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <TablePagination
+              page={suppliersPagination.page}
+              totalPages={suppliersPagination.totalPages}
+              totalItems={suppliersPagination.totalItems}
+              startIndex={suppliersPagination.startIndex}
+              endIndex={suppliersPagination.endIndex}
+              onPageChange={suppliersPagination.setPage}
+              itemLabel="proveedores"
+            />
+          </>
+        )}
+      </section>
+
+      {/* Modal: Nuevo / Editar Proveedor */}
+      {modalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="supplier-modal-title"
+          className="fixed inset-0 z-50 bg-[#18181B]/50 flex items-center justify-center p-3 sm:p-4"
+        >
+          <div className="bg-white border border-[#E5E2DC] rounded-2xl w-full max-w-lg max-h-[92dvh] flex flex-col overflow-hidden shadow-xl">
+            <div className="px-5 py-4 border-b border-[#E5E2DC] flex items-center justify-between gap-3 shrink-0">
+              <div>
+                <h2
+                  id="supplier-modal-title"
+                  className="text-base font-bold text-[#18181B]"
+                >
+                  {editingSupplier ? 'Editar proveedor' : 'Nuevo proveedor'}
+                </h2>
+                <p className="text-xs text-[#6B7280]">
+                  {editingSupplier
+                    ? 'Actualiza los datos de contacto, RUC o rubro del proveedor.'
+                    : 'Regístralo con consulta SRI o ingresando los datos manualmente.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                aria-label="Cerrar ventana"
+                className="p-1.5 text-[#57534E] hover:text-[#18181B] rounded-lg hover:bg-[#F1EFEA] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto">
+              <SupplierForm
+                idPrefix="sup-modal"
+                initialData={editingSupplier}
+                onSubmitSupplier={(payload) => {
+                  if (editingSupplier) {
+                    onUpdateSupplier(editingSupplier.id, payload);
+                    return undefined;
+                  }
+                  return onAddSupplier(payload);
+                }}
+                onSaved={() => setModalOpen(false)}
+                onCancel={() => setModalOpen(false)}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
