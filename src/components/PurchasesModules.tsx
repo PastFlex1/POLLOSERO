@@ -280,7 +280,6 @@ function TaxRatePills({
 
 function PurchaseTotalsBreakdown({ totals }: { totals: PurchaseTotals }) {
   const taxedBuckets = totals.byRate.filter((b) => b.rate > 0);
-  const hasMultipleRates = totals.byRate.length > 1;
 
   return (
     <div className="space-y-1.5 text-sm">
@@ -299,7 +298,9 @@ function PurchaseTotalsBreakdown({ totals }: { totals: PurchaseTotals }) {
         <>
           {totals.byRate.map((b) => (
             <div key={`sub-${b.rate}`} className="flex justify-between text-xs text-[#6B7280]">
-              <span>Subtotal IVA {b.rate}%</span>
+              <span>
+                {b.rate === 0 ? 'Subtotal sin IVA (0%)' : `Subtotal IVA ${b.rate}%`}
+              </span>
               <span className="font-mono">{formatCurrency(b.subtotal)}</span>
             </div>
           ))}
@@ -315,14 +316,6 @@ function PurchaseTotalsBreakdown({ totals }: { totals: PurchaseTotals }) {
                 <span className="font-mono">{formatCurrency(b.taxAmount)}</span>
               </div>
             ))
-          )}
-          {hasMultipleRates && (
-            <div className="flex justify-between text-xs text-[#4B5563] pt-1 border-t border-[#F3F4F6]">
-              <span>Subtotal sin IVA / Total IVA</span>
-              <span className="font-mono">
-                {formatCurrency(totals.subtotal)} / {formatCurrency(totals.taxAmount)}
-              </span>
-            </div>
           )}
         </>
       )}
