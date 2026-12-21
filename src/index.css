@@ -45,7 +45,9 @@
     visibility: hidden;
   }
   #printable-receipt,
-  #printable-receipt * {
+  #printable-receipt *,
+  #printable-purchase-ride,
+  #printable-purchase-ride * {
     visibility: visible;
   }
   #printable-receipt {
@@ -54,6 +56,18 @@
     top: 0;
     width: 80mm;
     padding: 8px;
+    background: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+  #printable-purchase-ride {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 100%;
+    max-width: 210mm;
+    padding: 8mm;
     background: #ffffff !important;
     color: #000000 !important;
     box-shadow: none !important;

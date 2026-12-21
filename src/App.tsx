@@ -746,7 +746,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
     taxRate: number;
     items: PurchaseItem[];
     notes: string;
-  }) => {
+  }): Purchase => {
     const supplier = posState.suppliers.find((s) => s.id === input.supplierId);
     const totals = calculatePurchaseTotals(input.items, input.taxRate);
     const nowIso = new Date().toISOString();
@@ -801,6 +801,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
     });
 
     showToast(`Compra ${purchase.invoiceNumber} registrada y sumada al inventario.`);
+    return purchase;
   };
 
   const handleUpdatePurchase = (
@@ -927,48 +928,6 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
       };
     });
     showToast('Registro de compra eliminado.');
-  };
-
-  const handleVoidPurchase = (purchaseId: string) => {
-    setPosState((prev) => {
-      const target = prev.purchases.find((p) => p.id === purchaseId);
-      if (!target || target.status === 'anulada') return prev;
-      const nowIso = new Date().toISOString();
-      const newKardex: KardexEntry[] = [];
-      const updatedProducts = prev.products.map((prod) => {
-        const qty = target.items
-          .filter((i) => i.productId === prod.id)
-          .reduce((s, i) => s + i.quantity, 0);
-        if (qty <= 0) return prod;
-        const nextStock = roundMoney(Math.max(0, prod.stock - qty));
-        newKardex.push({
-          id: `kdx-vp-${Date.now()}-${prod.sku}`,
-          createdAt: nowIso,
-          productId: prod.id,
-          productSku: prod.sku,
-          productName: prod.name,
-          type: 'ajuste_salida',
-          reference: `ANUL COMP ${target.invoiceNumber}`,
-          qtyIn: 0,
-          qtyOut: qty,
-          previousStock: prod.stock,
-          newStock: nextStock,
-          unitCost: prod.cost,
-          note: 'Anulación de compra a proveedor',
-        });
-        return { ...prod, stock: nextStock };
-      });
-
-      return {
-        ...prev,
-        products: updatedProducts,
-        kardex: [...newKardex, ...prev.kardex],
-        purchases: prev.purchases.map((p) =>
-          p.id === purchaseId ? { ...p, status: 'anulada' } : p
-        ),
-      };
-    });
-    showToast('Compra anulada y stock ajustado.');
   };
 
   const handleAddSupplier = (s: Omit<Supplier, 'id'>): Supplier => {
@@ -1423,6 +1382,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
           <RegistrarComprasView
             suppliers={posState.suppliers}
             products={posState.products}
+            config={posState.config}
             onRegisterPurchase={handleRegisterPurchase}
             onAddSupplier={handleAddSupplier}
           />
@@ -1433,7 +1393,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
             purchases={posState.purchases}
             suppliers={posState.suppliers}
             products={posState.products}
-            onVoidPurchase={handleVoidPurchase}
+            config={posState.config}
             onUpdatePurchase={handleUpdatePurchase}
             onDeletePurchase={handleDeletePurchase}
           />

@@ -1,6 +1,13 @@
-import { Pencil, Plus, Search, ShoppingBag, Trash2, X } from 'lucide-react';
+import { Eye, Pencil, Plus, Search, ShoppingBag, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { PaymentMethod, Product, Purchase, PurchaseItem, Supplier } from '../types/pos';
+import {
+  PaymentMethod,
+  Product,
+  Purchase,
+  PurchaseItem,
+  Supplier,
+  SystemConfig,
+} from '../types/pos';
 import {
   calculatePurchaseTotals,
   formatCurrency,
@@ -9,6 +16,7 @@ import {
   roundMoney,
 } from '../utils/posLogic';
 import { CustomSelect } from './ui/CustomSelect';
+import { PurchaseRidePreviewModal } from './PurchaseRidePreviewModal';
 import { SriIdLookupButton } from './SriIdLookupButton';
 import { TablePagination, usePagination } from './ui/TablePagination';
 
@@ -331,6 +339,7 @@ function PurchaseTotalsBreakdown({ totals }: { totals: PurchaseTotals }) {
 interface RegistrarComprasViewProps {
   suppliers: Supplier[];
   products: Product[];
+  config?: SystemConfig;
   onRegisterPurchase: (input: {
     supplierId: string;
     invoiceNumber: string;
@@ -338,13 +347,14 @@ interface RegistrarComprasViewProps {
     taxRate: number;
     items: PurchaseItem[];
     notes: string;
-  }) => void;
+  }) => Purchase | void;
   onAddSupplier?: (s: Omit<Supplier, 'id'>) => Supplier | void;
 }
 
 export function RegistrarComprasView({
   suppliers,
   products,
+  config,
   onRegisterPurchase,
   onAddSupplier,
 }: RegistrarComprasViewProps) {
@@ -354,6 +364,8 @@ export function RegistrarComprasView({
   const taxRate = 15;
   const [notes, setNotes] = useState('');
   const [supplierModalOpen, setSupplierModalOpen] = useState(false);
+  const [lastSavedPurchase, setLastSavedPurchase] = useState<Purchase | null>(null);
+  const [previewPurchase, setPreviewPurchase] = useState<Purchase | null>(null);
 
   useEffect(() => {
     if (!supplierModalOpen) return;
@@ -432,7 +444,7 @@ export function RegistrarComprasView({
       return;
     }
     setError('');
-    onRegisterPurchase({
+    const created = onRegisterPurchase({
       supplierId,
       invoiceNumber: invoiceNumber.trim(),
       paymentMethod,
@@ -440,6 +452,7 @@ export function RegistrarComprasView({
       items,
       notes: notes.trim(),
     });
+    if (created) setLastSavedPurchase(created);
     setInvoiceNumber('');
     setNotes('');
     setItems([]);
@@ -447,13 +460,26 @@ export function RegistrarComprasView({
 
   return (
     <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-bold tracking-tight text-[#18181B]">
-          Registrar compras
-        </h1>
-        <p className="text-sm text-[#6B7280] mt-1">
-          Ingresa facturas de proveedores. Al guardar se actualiza automáticamente el stock y se registra el movimiento en el Kardex.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-bold tracking-tight text-[#18181B]">
+            Registrar compras
+          </h1>
+          <p className="text-sm text-[#6B7280] mt-1">
+            Ingresa facturas de proveedores. Al guardar se actualiza automáticamente el stock y se registra el movimiento en el Kardex.
+          </p>
+        </div>
+
+        {lastSavedPurchase && (
+          <button
+            type="button"
+            onClick={() => setPreviewPurchase(lastSavedPurchase)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#C2410C] bg-[#FFF3EC] hover:bg-[#FFEDD5] border border-[#FED7AA] rounded-xl cursor-pointer self-start sm:self-auto"
+          >
+            <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Ver última orden RIDE ({lastSavedPurchase.invoiceNumber})</span>
+          </button>
+        )}
       </div>
 
       <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -763,6 +789,13 @@ export function RegistrarComprasView({
           </div>
         </div>
       )}
+
+      <PurchaseRidePreviewModal
+        purchase={previewPurchase}
+        supplier={suppliers.find((s) => s.id === previewPurchase?.supplierId)}
+        config={config}
+        onClose={() => setPreviewPurchase(null)}
+      />
     </main>
   );
 }
@@ -781,7 +814,7 @@ interface HistorialComprasViewProps {
   purchases: Purchase[];
   suppliers: Supplier[];
   products: Product[];
-  onVoidPurchase: (purchaseId: string) => void;
+  config?: SystemConfig;
   onUpdatePurchase: (purchaseId: string, input: UpdatePurchaseInput) => void;
   onDeletePurchase: (purchaseId: string) => void;
 }
@@ -790,12 +823,13 @@ export function HistorialComprasView({
   purchases,
   suppliers,
   products,
-  onVoidPurchase,
+  config,
   onUpdatePurchase,
   onDeletePurchase,
 }: HistorialComprasViewProps) {
   const [search, setSearch] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [previewPurchase, setPreviewPurchase] = useState<Purchase | null>(null);
 
   // Edit modal state
   const [editingPurchase, setEditingPurchase] = useState<Purchase | null>(null);
@@ -1009,6 +1043,16 @@ export function HistorialComprasView({
                   <td className="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
                     <button
                       type="button"
+                      onClick={() => setPreviewPurchase(p)}
+                      title="Previsualizar orden de compra tipo RIDE"
+                      aria-label={`Ver orden de compra RIDE ${p.invoiceNumber}`}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#C2410C] bg-[#FFF7ED] hover:bg-[#FFEDD5] rounded-lg cursor-pointer"
+                    >
+                      <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Ver RIDE</span>
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => openEditModal(p)}
                       aria-label={`Editar compra ${p.invoiceNumber}`}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#18181B] bg-[#F1EFEA] hover:bg-[#E7E4DC] rounded-lg cursor-pointer"
@@ -1016,15 +1060,6 @@ export function HistorialComprasView({
                       <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Editar</span>
                     </button>
-                    {p.status === 'registrada' && (
-                      <button
-                        type="button"
-                        onClick={() => onVoidPurchase(p.id)}
-                        className="px-2.5 py-1.5 text-xs font-semibold text-[#B45309] bg-[#FEF3C7] hover:bg-[#FDE68A] rounded-lg cursor-pointer"
-                      >
-                        Anular
-                      </button>
-                    )}
                     {isConfirmingDelete ? (
                       <>
                         <button
@@ -1346,6 +1381,13 @@ export function HistorialComprasView({
           </div>
         </div>
       )}
+
+      <PurchaseRidePreviewModal
+        purchase={previewPurchase}
+        supplier={suppliers.find((s) => s.id === previewPurchase?.supplierId)}
+        config={config}
+        onClose={() => setPreviewPurchase(null)}
+      />
     </main>
   );
 }
