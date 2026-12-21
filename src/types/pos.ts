@@ -275,13 +275,21 @@ export interface Purchase {
   status: 'registrada' | 'anulada';
 }
 
+export type PromotionType =
+  | 'porcentaje'
+  | 'monto_fijo'
+  | 'dos_por_uno'
+  | 'tres_por_dos'
+  | 'segundo_plato'
+  | 'tercer_plato';
+
 export interface PromotionTarget {
   productId: string;
   productName?: string;
   productSku?: string;
   /** Si está vacío o indefinido, aplica a todas las variantes del plato; si tiene elementos, solo a esas variantes. */
   variants?: string[];
-  /** Descuento específico opcional para este plato (si no se define, usa el de la promoción). */
+  /** Descuento específico opcional para este plato cuando el tipo es porcentaje o monto_fijo. */
   type?: 'porcentaje' | 'monto_fijo';
   value?: number;
 }
@@ -290,8 +298,11 @@ export interface Promotion {
   id: string;
   name: string;
   code: string;
-  type: 'porcentaje' | 'monto_fijo';
+  type: PromotionType;
+  /** Para porcentaje/monto_fijo o para segundo_plato/tercer_plato (% o $ aplicado al 2do/3er plato). */
   value: number;
+  /** En segundo_plato y tercer_plato indica si el descuento del 2do/3er plato es % o $. */
+  discountMode?: 'porcentaje' | 'monto_fijo';
   scope: 'todo' | CategoryId;
   /** Compatibilidad con promociones de un solo producto */
   productId?: string;

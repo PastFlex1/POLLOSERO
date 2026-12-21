@@ -55,7 +55,6 @@ import {
   applyStockAdjustment,
   calculatePurchaseTotals,
   generateSriAccessKey,
-  getProductPromotionPrice,
   roundMoney,
 } from './utils/posLogic';
 import { hasLegacyPosState, loadPosState } from './utils/storage';
@@ -240,22 +239,14 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
   // Cart Handlers
   const handleAddProductToCart = (product: Product, variant?: string) => {
     if (!product.available) return;
-    const { finalPrice } = getProductPromotionPrice(product, posState.promotions, new Date(), variant);
-    const effectiveProduct =
-      finalPrice !== product.price ? { ...product, price: finalPrice } : product;
-    setCart((prev) => addProductToCartTop(prev, effectiveProduct, variant));
+    setCart((prev) => addProductToCartTop(prev, product, variant));
   };
 
   const handleUpdateCartVariant = (cartItemId: string, variant: string) => {
     setCart((prev) =>
-      prev.map((item) => {
-        if (item.cartItemId !== cartItemId) return item;
-        const source = posState.products.find((p) => p.id === item.productId);
-        const nextPrice = source
-          ? getProductPromotionPrice(source, posState.promotions, new Date(), variant).finalPrice
-          : item.unitPrice;
-        return { ...item, variant, unitPrice: nextPrice };
-      })
+      prev.map((item) =>
+        item.cartItemId === cartItemId ? { ...item, variant } : item
+      )
     );
   };
 
@@ -1481,6 +1472,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
       <CheckoutModal
         open={checkoutOpen}
         items={cart}
+        promotions={posState.promotions}
         serviceType={serviceType}
         tableNumber={tableNumber}
         customerName={customerName}

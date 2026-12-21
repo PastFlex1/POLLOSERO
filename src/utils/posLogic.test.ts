@@ -384,3 +384,86 @@ test('stock del pollo principal en pollos y presas', async () => {
   assert.equal(formatPolloStock(0), '0 pollos');
   assert.equal(formatPolloStock(2.3), '2.3');
 });
+
+test('promociones 2x1, 3x2, segundo/tercer plato, por variante y por vigencia', async () => {
+  const { calculateCartPromotions, calculateCartTotals } = await import('./posLogic');
+  const now = new Date('2026-12-21T15:00:00Z');
+  const activeWindow = {
+    startAt: '2026-12-21T12:00:00Z',
+    endAt: '2026-12-21T20:00:00Z',
+  };
+
+  // 1) 2x1 solo para variante Pierna y Cadera
+  const promo2x1 = {
+    id: 'p2x1',
+    name: '2x1 Pierna',
+    code: '2X1',
+    type: 'dos_por_uno' as const,
+    value: 100,
+    scope: 'pollos',
+    targets: [{ productId: 'cuarto', variants: ['Pierna y Cadera'] }],
+    active: true,
+    schedule: 'Hoy',
+    ...activeWindow,
+  };
+  const cartMixedVariants = [
+    { cartItemId: '1', productId: 'cuarto', name: '1/4 Pollo', unitPrice: 6, quantity: 2, chickenUnits: 0.25, note: '', variant: 'Pierna y Cadera' },
+    { cartItemId: '2', productId: 'cuarto', name: '1/4 Pollo', unitPrice: 6, quantity: 1, chickenUnits: 0.25, note: '', variant: 'Ala y Pechuga' },
+  ];
+  const r1 = calculateCartPromotions(cartMixedVariants, [promo2x1], now);
+  assert.equal(r1.totalPromoDiscount, 6);
+  const t1 = calculateCartTotals(cartMixedVariants, 0, r1.totalPromoDiscount);
+  assert.equal(t1.subtotal, 18);
+  assert.equal(t1.total, 12);
+
+  // 2) 50% en el 2do plato
+  const promo2do = {
+    id: 'p2do',
+    name: '50% en 2do',
+    code: '2DO50',
+    type: 'segundo_plato' as const,
+    discountMode: 'porcentaje' as const,
+    value: 50,
+    scope: 'pollos',
+    targets: [{ productId: 'medio' }],
+    active: true,
+    schedule: 'Hoy',
+    ...activeWindow,
+  };
+  const r2 = calculateCartPromotions(
+    [{ productId: 'medio', unitPrice: 10, quantity: 2 }],
+    [promo2do],
+    now
+  );
+  assert.equal(r2.totalPromoDiscount, 5);
+
+  // 3) 3er plato con $3 de descuento (y no aplica con solo 2 platos)
+  const promo3ro = {
+    id: 'p3ro',
+    name: '$3 en 3ro',
+    code: '3RO3',
+    type: 'tercer_plato' as const,
+    discountMode: 'monto_fijo' as const,
+    value: 3,
+    scope: 'combos',
+    targets: [{ productId: 'combo' }],
+    active: true,
+    schedule: 'Hoy',
+    ...activeWindow,
+  };
+  assert.equal(
+    calculateCartPromotions([{ productId: 'combo', unitPrice: 12, quantity: 2 }], [promo3ro], now).totalPromoDiscount,
+    0
+  );
+  assert.equal(
+    calculateCartPromotions([{ productId: 'combo', unitPrice: 12, quantity: 3 }], [promo3ro], now).totalPromoDiscount,
+    3
+  );
+
+  // 4) Fuera de vigencia no aplica
+  const expired = { ...promo2do, endAt: '2026-12-21T14:00:00Z' };
+  assert.equal(
+    calculateCartPromotions([{ productId: 'medio', unitPrice: 10, quantity: 2 }], [expired], now).totalPromoDiscount,
+    0
+  );
+});

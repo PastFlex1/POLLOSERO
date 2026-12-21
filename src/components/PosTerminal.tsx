@@ -19,9 +19,11 @@ import {
   ServiceType,
 } from '../types/pos';
 import {
+  calculateCartPromotions,
   calculateCartTotals,
   calculateInvoiceTax,
   findProductByScanCode,
+  formatPromotionBadge,
   availableUnits,
   computeStockMovements,
   formatChickenCount,
@@ -229,9 +231,14 @@ export function PosTerminal({
     });
   }, [products, selectedCategory, searchQuery]);
 
+  const promoResult = useMemo(
+    () => calculateCartPromotions(cart, promotions, promoClock),
+    [cart, promotions, promoClock]
+  );
+
   const totals = useMemo(
-    () => calculateCartTotals(cart, discountPercent),
-    [cart, discountPercent]
+    () => calculateCartTotals(cart, discountPercent, promoResult.totalPromoDiscount),
+    [cart, discountPercent, promoResult.totalPromoDiscount]
   );
 
   const effectiveTaxRate = documentType === '02' ? 0 : taxRate;
@@ -496,12 +503,9 @@ export function PosTerminal({
                         #{product.sku}
                       </span>
                     )}
-                    {promoDisplay.hasPromo && activePromo ? (
+                    {promoDisplay.hasPromo && promoDisplay.badgeText ? (
                       <span className="text-[9px] sm:text-[10px] font-bold text-white bg-[#15803D] px-1.5 sm:px-2 py-0.5 rounded-md truncate max-w-[68%] shadow-xs">
-                        PROMO{' '}
-                        {promoDisplay.appliedType === 'porcentaje'
-                          ? `-${promoDisplay.appliedValue}%`
-                          : `-${formatCurrency(promoDisplay.appliedValue ?? 0)}`}
+                        {promoDisplay.badgeText}
                       </span>
                     ) : (
                       <span className="text-[9px] sm:text-[10px] font-semibold text-[#C2410C] bg-white/92 px-1.5 sm:px-2 py-0.5 rounded-md truncate max-w-[60%]">
@@ -517,7 +521,7 @@ export function PosTerminal({
                     </h3>
                     <div className="flex items-baseline justify-between gap-1 mt-0.5">
                       <span className="font-mono tabular-nums text-[12px] sm:text-[13px] font-bold text-white">
-                        {promoDisplay.hasPromo && displayPrice < product.price ? (
+                        {promoDisplay.hasPromo && !promoDisplay.isMultiUnit && displayPrice < product.price ? (
                           promoDisplay.onlyCertainVariants ? (
                             `Desde ${formatCurrency(displayPrice)}`
                           ) : (
@@ -598,7 +602,25 @@ export function PosTerminal({
             >
               Ver ticket
             </button>
-            {cart.length > 0 && (
+            {promoResult.appliedPromotions.length > 0 && (
+            <div className="rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] px-2.5 py-1.5 space-y-0.5">
+              {promoResult.appliedPromotions.map((ap) => (
+                <div
+                  key={ap.promotionId}
+                  className="flex items-center justify-between text-[11px] font-semibold text-[#15803D]"
+                >
+                  <span className="truncate">
+                    Promo {ap.name} ({ap.badge})
+                  </span>
+                  <span className="font-mono tabular-nums shrink-0">
+                    -{formatCurrency(ap.discountAmount)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {cart.length > 0 && (
               <button
                 type="button"
                 onClick={onOpenCheckout}
@@ -649,7 +671,25 @@ export function PosTerminal({
             </p>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
-            {cart.length > 0 && (
+            {promoResult.appliedPromotions.length > 0 && (
+            <div className="rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] px-2.5 py-1.5 space-y-0.5">
+              {promoResult.appliedPromotions.map((ap) => (
+                <div
+                  key={ap.promotionId}
+                  className="flex items-center justify-between text-[11px] font-semibold text-[#15803D]"
+                >
+                  <span className="truncate">
+                    Promo {ap.name} ({ap.badge})
+                  </span>
+                  <span className="font-mono tabular-nums shrink-0">
+                    -{formatCurrency(ap.discountAmount)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {cart.length > 0 && (
               <button
                 type="button"
                 onClick={onClearCart}
@@ -954,6 +994,24 @@ export function PosTerminal({
             </p>
           )}
 
+          {promoResult.appliedPromotions.length > 0 && (
+            <div className="rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] px-2.5 py-1.5 space-y-0.5">
+              {promoResult.appliedPromotions.map((ap) => (
+                <div
+                  key={ap.promotionId}
+                  className="flex items-center justify-between text-[11px] font-semibold text-[#15803D]"
+                >
+                  <span className="truncate">
+                    Promo {ap.name} ({ap.badge})
+                  </span>
+                  <span className="font-mono tabular-nums shrink-0">
+                    -{formatCurrency(ap.discountAmount)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+
           {cart.length > 0 && (
             <div className="flex items-center justify-between text-[11px] text-[#6B7280] tabular-nums">
               {documentType === '01' && effectiveTaxRate > 0 ? (
@@ -1058,16 +1116,27 @@ export function PosTerminal({
                       {varPromo.promotion ? (
                         <span className="inline-flex items-center gap-1.5 font-mono text-xs shrink-0">
                           <span className="px-1.5 py-0.5 rounded bg-[#DCFCE7] text-[#15803D] font-bold">
-                            {varPromo.appliedType === 'porcentaje'
-                              ? `-${varPromo.appliedValue}%`
-                              : `-${formatCurrency(varPromo.appliedValue ?? 0)}`}
+                            {varPromo.isMultiUnit
+                              ? formatPromotionBadge(varPromo.promotion)
+                              : formatPromotionBadge(varPromo.promotion, {
+                                  type: varPromo.appliedType === 'monto_fijo' ? 'monto_fijo' : 'porcentaje',
+                                  value: varPromo.appliedValue,
+                                })}
                           </span>
-                          <span className="line-through text-[#9CA3AF]">
-                            {formatCurrency(variantModalProduct.price)}
-                          </span>
-                          <strong className="text-[#15803D] text-sm">
-                            {formatCurrency(varPromo.finalPrice)}
-                          </strong>
+                          {!varPromo.isMultiUnit && varPromo.finalPrice < variantModalProduct.price ? (
+                            <>
+                              <span className="line-through text-[#9CA3AF]">
+                                {formatCurrency(variantModalProduct.price)}
+                              </span>
+                              <strong className="text-[#15803D] text-sm">
+                                {formatCurrency(varPromo.finalPrice)}
+                              </strong>
+                            </>
+                          ) : (
+                            <span className="font-mono text-xs font-semibold text-[#57534E]">
+                              {formatCurrency(variantModalProduct.price)}
+                            </span>
+                          )}
                         </span>
                       ) : (
                         <span className="font-mono text-xs font-semibold text-[#57534E] shrink-0">

@@ -285,9 +285,13 @@ export function ReceiptModal({
               </span>
             </div>
             {order.discountAmount > 0 && (
-              <div className="flex justify-between text-[#15803D]">
-                <span>Descuento ({order.discountPercent}%)</span>
-                <span className="tabular-nums">-{formatCurrency(order.discountAmount)}</span>
+              <div className="flex justify-between gap-2 text-[#15803D]">
+                <span className="truncate">
+                  {order.promotionName
+                    ? `Promo (${order.promotionName})`
+                    : `Descuento (${order.discountPercent}%)`}
+                </span>
+                <span className="tabular-nums shrink-0">-{formatCurrency(order.discountAmount)}</span>
               </div>
             )}
             <div className="flex justify-between text-[#57534E]">

@@ -1,11 +1,12 @@
 import { Banknote, Building2, CreditCard, Plus, Smartphone, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { CartItem, PaymentMethod, ServiceType } from '../types/pos';
+import { CartItem, PaymentMethod, Promotion, ServiceType } from '../types/pos';
 import {
   CARD_NETWORK_CHIPS,
   useFinancialInstitutions,
 } from '../utils/financialInstitutions';
 import {
+  calculateCartPromotions,
   calculateCartTotals,
   calculateChange,
   calculateInvoiceTax,
@@ -17,6 +18,7 @@ import { CustomSelect } from './ui/CustomSelect';
 interface CheckoutModalProps {
   open: boolean;
   items: CartItem[];
+  promotions?: Promotion[];
   serviceType: ServiceType;
   tableNumber: number;
   customerName: string;
@@ -50,6 +52,7 @@ const PAYMENT_OPTIONS: {
 export function CheckoutModal({
   open,
   items,
+  promotions = [],
   serviceType,
   tableNumber,
   customerName,
@@ -62,7 +65,8 @@ export function CheckoutModal({
   onClose,
   onConfirmPayment,
 }: CheckoutModalProps) {
-  const totals = calculateCartTotals(items, discountPercent);
+  const promoResult = calculateCartPromotions(items, promotions);
+  const totals = calculateCartTotals(items, discountPercent, promoResult.totalPromoDiscount);
   const [documentType, setDocumentType] = useState<'01' | '02'>(defaultDocumentType);
   const effectiveTaxRate = documentType === '02' ? 0 : taxRate;
   const taxBreakdown = calculateInvoiceTax(totals.total, effectiveTaxRate, pricesIncludeTax);
@@ -189,6 +193,16 @@ export function CheckoutModal({
                 {formatCurrency(taxBreakdown.grandTotal)}
               </span>
             </div>
+            {promoResult.totalPromoDiscount > 0 && (
+              <div className="flex items-center justify-between text-[11px] font-semibold text-[#15803D] pt-1 border-t border-[#E5E2DC]">
+                <span className="truncate pr-2">
+                  Promoción ({promoResult.promotionName})
+                </span>
+                <span className="font-mono tabular-nums shrink-0">
+                  -{formatCurrency(promoResult.totalPromoDiscount)}
+                </span>
+              </div>
+            )}
             {documentType === '01' && effectiveTaxRate > 0 ? (
               <div className="flex items-center justify-between text-[11px] text-[#6B7280] pt-1 border-t border-[#E5E2DC]">
                 <span className="tabular-nums">

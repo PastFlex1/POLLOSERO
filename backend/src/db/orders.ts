@@ -10,12 +10,14 @@ import type {
   OrderStatus,
   PaymentMethod,
   Product,
+  Promotion,
   ServiceType,
   SriDocumentCode,
   SriStatus,
   SystemConfig,
 } from '../../../src/types/pos';
 import {
+  calculateCartPromotions,
   calculateCartTotals,
   calculateChange,
   calculateInvoiceTax,
@@ -267,6 +269,8 @@ export function createOrder(db: DatabaseSync, rawInput: unknown, _user: SessionU
   return inImmediateTx(db, () => {
     const productsDoc = getDoc(db, 'products');
     const products: Product[] = Array.isArray(productsDoc.value) ? (productsDoc.value as Product[]) : [];
+    const promotionsDoc = getDoc(db, 'promotions').value;
+    const promotions: Promotion[] = Array.isArray(promotionsDoc) ? (promotionsDoc as Promotion[]) : [];
     const config = loadConfig(db);
 
     const byId = new Map(products.map((p) => [p.id, p]));
@@ -287,7 +291,9 @@ export function createOrder(db: DatabaseSync, rawInput: unknown, _user: SessionU
       };
     });
 
-    const totals = calculateCartTotals(cart, input.discountPercent);
+    const nowIso = new Date().toISOString();
+    const promoResult = calculateCartPromotions(cart, promotions, new Date(nowIso));
+    const totals = calculateCartTotals(cart, input.discountPercent, promoResult.totalPromoDiscount);
     const taxes = Array.isArray(config?.taxes) ? config!.taxes : [];
     const defaultTax = taxes.find((t) => t.isDefault) ?? taxes[0];
     const taxRate = input.documentType === '02' ? 0 : (defaultTax?.rate ?? 15);
@@ -315,7 +321,6 @@ export function createOrder(db: DatabaseSync, rawInput: unknown, _user: SessionU
     const maxFolio = (db.prepare('SELECT MAX(folio) AS m FROM orders').get() as { m: number | null }).m ?? 0;
     const folio = nextCounter(db, 'folio', maxFolio);
     const { est, pto, seq } = reserveSequential(db, config, input.documentType);
-    const nowIso = new Date().toISOString();
     const invoiceNumber =
       input.documentType === '02' ? formatSriDocumentNumber(est, pto, seq, '02') : formatSriInvoiceNumber(est, pto, seq);
     const accessKey = input.documentType === '01' ? accessKeyFor(config, nowIso, invoiceNumber, '01') : '';
@@ -357,6 +362,7 @@ export function createOrder(db: DatabaseSync, rawInput: unknown, _user: SessionU
       paymentReference: input.paymentReference?.trim() || undefined,
       cashReceived,
       changeGiven,
+      promotionName: promoResult.promotionName,
       status: 'preparando',
     });
 

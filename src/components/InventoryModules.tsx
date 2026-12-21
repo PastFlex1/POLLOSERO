@@ -12,10 +12,12 @@ import {
   applyStockAdjustment,
   computeDiscountedPrice,
   formatCurrency,
+  formatPromotionBadge,
   formatPromotionWindow,
   getPromotionRemainingLabel,
   getPromotionStatus,
   getPromotionTargets,
+  isMultiUnitPromotionType,
   kardexToCsv,
 } from '../utils/posLogic';
 import { CustomDatePicker } from './ui/CustomDatePicker';
@@ -189,9 +191,23 @@ interface DraftTarget {
   productId: string;
   variants: string[]; // empty => todas las variantes
   customDiscount: boolean;
-  type: Promotion['type'];
+  type: 'porcentaje' | 'monto_fijo';
   value: string;
 }
+
+const PROMO_TYPE_OPTIONS: {
+  value: Promotion['type'];
+  label: string;
+  badge: string;
+  sublabel: string;
+}[] = [
+  { value: 'dos_por_uno', label: '2x1 (Lleva 2, paga 1)', badge: '2x1', sublabel: 'El 2do plato sale gratis' },
+  { value: 'tres_por_dos', label: '3x2 (Lleva 3, paga 2)', badge: '3x2', sublabel: 'El 3er plato sale gratis' },
+  { value: 'segundo_plato', label: 'Descuento en el 2do plato', badge: '2do', sublabel: 'Ej. 50% o $ de descuento en el 2do' },
+  { value: 'tercer_plato', label: 'Descuento en el 3er plato', badge: '3ro', sublabel: 'Ej. 50% o $ de descuento en el 3ro' },
+  { value: 'porcentaje', label: 'Descuento % directo', badge: '%', sublabel: 'Se descuenta en cada plato elegido' },
+  { value: 'monto_fijo', label: 'Descuento $ directo', badge: '$', sublabel: 'Monto fijo menos por plato' },
+];
 
 export function PromocionesView({
   promotions,
@@ -209,8 +225,9 @@ export function PromocionesView({
   // Form state
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
-  const [type, setType] = useState<Promotion['type']>('porcentaje');
-  const [value, setValue] = useState('15');
+  const [type, setType] = useState<Promotion['type']>('dos_por_uno');
+  const [discountMode, setDiscountMode] = useState<'porcentaje' | 'monto_fijo'>('porcentaje');
+  const [value, setValue] = useState('50');
   const [productSearch, setProductSearch] = useState('');
   const [targets, setTargets] = useState<Record<string, DraftTarget>>({});
   const [hasTimeLimit, setHasTimeLimit] = useState(true);
@@ -253,8 +270,9 @@ export function PromocionesView({
     setEditingPromo(null);
     setName('');
     setCode('');
-    setType('porcentaje');
-    setValue('15');
+    setType('dos_por_uno');
+    setDiscountMode('porcentaje');
+    setValue('50');
     setProductSearch('');
     setTargets({});
     setHasTimeLimit(true);
@@ -271,16 +289,17 @@ export function PromocionesView({
     setName(promo.name);
     setCode(promo.code);
     setType(promo.type);
-    setValue(String(promo.value));
+    setDiscountMode(promo.discountMode ?? 'porcentaje');
+    setValue(String(promo.value || 50));
     setProductSearch('');
     const mapped: Record<string, DraftTarget> = {};
     for (const t of getPromotionTargets(promo)) {
-      const hasCustom = t.type !== undefined || t.value !== undefined;
+      const hasCustom = !isMultiUnitPromotionType(promo.type) && (t.type !== undefined || t.value !== undefined);
       mapped[t.productId] = {
         productId: t.productId,
         variants: t.variants ? [...t.variants] : [],
         customDiscount: hasCustom,
-        type: t.type ?? promo.type,
+        type: t.type ?? (promo.type === 'monto_fijo' ? 'monto_fijo' : 'porcentaje'),
         value: String(t.value ?? promo.value),
       };
     }
@@ -319,7 +338,7 @@ export function PromocionesView({
           productId: prod.id,
           variants: [],
           customDiscount: false,
-          type,
+          type: type === 'monto_fijo' ? 'monto_fijo' : 'porcentaje',
           value,
         },
       };
@@ -377,6 +396,9 @@ export function PromocionesView({
 
   const selectedTargetsList = Object.values(targets);
   const parsedValue = parseFloat(value);
+  const isTwoForOneOrThreeForTwo = type === 'dos_por_uno' || type === 'tres_por_dos';
+  const isNthDishDiscount = type === 'segundo_plato' || type === 'tercer_plato';
+  const isDirectDiscount = type === 'porcentaje' || type === 'monto_fijo';
 
   const filteredPromotions = useMemo(() => {
     const q = listSearch.trim().toLowerCase();
@@ -406,22 +428,28 @@ export function PromocionesView({
       setFormError('Selecciona al menos un plato o variante para la promoción.');
       return;
     }
-    if (!Number.isFinite(parsedValue) || parsedValue <= 0) {
-      setFormError('Ingresa un descuento mayor a 0.');
-      return;
-    }
-    if (type === 'porcentaje' && parsedValue > 100) {
-      setFormError('El porcentaje de descuento no puede superar el 100%.');
-      return;
+
+    const effectiveValue = isTwoForOneOrThreeForTwo ? 100 : parsedValue;
+    if (!isTwoForOneOrThreeForTwo) {
+      if (!Number.isFinite(effectiveValue) || effectiveValue <= 0) {
+        setFormError('Ingresa un descuento mayor a 0.');
+        return;
+      }
+      const usesPct =
+        type === 'porcentaje' || (isNthDishDiscount && discountMode === 'porcentaje');
+      if (usesPct && effectiveValue > 100) {
+        setFormError('El porcentaje de descuento no puede superar el 100%.');
+        return;
+      }
     }
 
     const finalTargets: PromotionTarget[] = [];
     for (const dt of selectedTargetsList) {
       const prod = products.find((p) => p.id === dt.productId);
       if (!prod) continue;
-      let targetType: Promotion['type'] | undefined;
+      let targetType: 'porcentaje' | 'monto_fijo' | undefined;
       let targetVal: number | undefined;
-      if (dt.customDiscount) {
+      if (isDirectDiscount && dt.customDiscount) {
         const v = parseFloat(dt.value);
         if (!Number.isFinite(v) || v <= 0) {
           setFormError(`Ingresa un descuento válido para "${prod.name}".`);
@@ -467,7 +495,11 @@ export function PromocionesView({
         .replace(/[^a-zA-Z0-9]+/g, '')
         .toUpperCase()
         .slice(0, 10) ||
-      `PROMO${Math.round(parsedValue)}`;
+      (type === 'dos_por_uno'
+        ? '2X1'
+        : type === 'tres_por_dos'
+        ? '3X2'
+        : `PROMO${Math.round(effectiveValue)}`);
 
     const firstTarget = finalTargets[0];
     const draftPromo: Promotion = {
@@ -475,7 +507,8 @@ export function PromocionesView({
       name: name.trim(),
       code: generatedCode,
       type,
-      value: Math.round(parsedValue * 100) / 100,
+      value: Math.round(effectiveValue * 100) / 100,
+      ...(isNthDishDiscount ? { discountMode } : {}),
       scope: 'todo',
       productId: firstTarget?.productId,
       productName: firstTarget?.productName,
@@ -492,6 +525,7 @@ export function PromocionesView({
       code: draftPromo.code,
       type: draftPromo.type,
       value: draftPromo.value,
+      ...(isNthDishDiscount ? { discountMode } : {}),
       scope: draftPromo.scope,
       productId: draftPromo.productId,
       productName: draftPromo.productName,
@@ -592,10 +626,8 @@ export function PromocionesView({
                           <Tag className="w-3 h-3" />
                           {promo.code}
                         </span>
-                        <span className="font-mono text-base font-bold text-[#18181B]">
-                          {promo.type === 'porcentaje'
-                            ? `-${promo.value}%`
-                            : `-${formatCurrency(promo.value)}`}
+                        <span className="font-mono text-sm font-bold text-[#15803D] bg-[#DCFCE7] px-2.5 py-0.5 rounded-md">
+                          {formatPromotionBadge(promo)}
                         </span>
                       </div>
 
@@ -605,11 +637,22 @@ export function PromocionesView({
                         <div className="space-y-1.5">
                           {promoTargets.map((t) => {
                             const prod = products.find((p) => p.id === t.productId);
-                            const effType = t.type ?? promo.type;
-                            const effVal = t.value ?? promo.value;
-                            const discounted = prod
-                              ? computeDiscountedPrice(prod.price, effType, effVal)
-                              : null;
+                            const directType = t.type ?? (promo.type === 'monto_fijo' ? 'monto_fijo' : 'porcentaje');
+                            const directVal = t.value ?? promo.value;
+                            const isMulti = isMultiUnitPromotionType(promo.type);
+                            const discounted =
+                              prod && !isMulti
+                                ? computeDiscountedPrice(prod.price, directType, directVal)
+                                : null;
+                            const nthPrice =
+                              prod && (promo.type === 'segundo_plato' || promo.type === 'tercer_plato')
+                                ? computeDiscountedPrice(
+                                    prod.price,
+                                    promo.discountMode ?? 'porcentaje',
+                                    promo.value
+                                  )
+                                : null;
+
                             return (
                               <div
                                 key={`${promo.id}-${t.productId}`}
@@ -622,7 +665,7 @@ export function PromocionesView({
                                       {prod?.name ?? t.productName ?? 'Producto'}
                                     </span>
                                   </span>
-                                  {prod && discounted !== null && (
+                                  {prod && !isMulti && discounted !== null && (
                                     <span className="font-mono shrink-0">
                                       <span className="line-through text-[#9CA3AF] mr-1">
                                         {formatCurrency(prod.price)}
@@ -632,6 +675,22 @@ export function PromocionesView({
                                       </strong>
                                     </span>
                                   )}
+                                  {prod && promo.type === 'dos_por_uno' && (
+                                    <span className="font-mono shrink-0 text-[#15803D] font-bold">
+                                      2 × {formatCurrency(prod.price)}
+                                    </span>
+                                  )}
+                                  {prod && promo.type === 'tres_por_dos' && (
+                                    <span className="font-mono shrink-0 text-[#15803D] font-bold">
+                                      3 × {formatCurrency(prod.price * 2)}
+                                    </span>
+                                  )}
+                                  {prod && nthPrice !== null && (
+                                    <span className="font-mono shrink-0 text-[#15803D] font-bold">
+                                      {promo.type === 'segundo_plato' ? '2do: ' : '3ro: '}
+                                      {formatCurrency(nthPrice)}
+                                    </span>
+                                  )}
                                 </div>
                                 <div className="flex flex-wrap items-center gap-1 text-[11px] text-[#6B7280]">
                                   <span>
@@ -639,9 +698,9 @@ export function PromocionesView({
                                       ? `Solo variantes: ${t.variants.join(', ')}`
                                       : 'Todas las variantes'}
                                   </span>
-                                  {(t.type !== undefined || t.value !== undefined) && (
+                                  {!isMulti && (t.type !== undefined || t.value !== undefined) && (
                                     <span className="px-1.5 py-0.5 rounded bg-[#FFF3EC] text-[#C2410C] font-mono font-semibold">
-                                      {effType === 'porcentaje' ? `-${effVal}%` : `-${formatCurrency(effVal)}`}
+                                      {formatPromotionBadge(promo, { type: directType, value: directVal })}
                                     </span>
                                   )}
                                 </div>
@@ -765,7 +824,7 @@ export function PromocionesView({
 
             <form onSubmit={handleSubmit} noValidate className="p-4 sm:p-5 space-y-4 overflow-y-auto">
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                <div className="sm:col-span-5">
+                <div className="sm:col-span-6">
                   <label htmlFor="promo-name" className="block text-xs font-semibold text-[#4B5563] mb-1">
                     Nombre de la promoción *
                   </label>
@@ -777,39 +836,23 @@ export function PromocionesView({
                       setName(e.target.value);
                       setFormError('');
                     }}
-                    placeholder="Ej. Promo Pierna y Cadera"
+                    placeholder="Ej. Martes 2x1 / 50% en 2do plato"
                     className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg focus:outline-none focus:border-[#F26B21]"
                   />
                 </div>
-                <div className="sm:col-span-3">
+                <div className="sm:col-span-4">
                   <label htmlFor="promo-type" className="block text-xs font-semibold text-[#4B5563] mb-1">
-                    Tipo descuento
+                    Tipo de promoción *
                   </label>
                   <CustomSelect
                     id="promo-type"
                     value={type}
-                    onChange={(val) => setType(val as Promotion['type'])}
-                    options={[
-                      { value: 'porcentaje', label: 'Porcentaje', badge: '%' },
-                      { value: 'monto_fijo', label: 'Monto fijo', badge: '$' },
-                    ]}
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label htmlFor="promo-val" className="block text-xs font-semibold text-[#4B5563] mb-1">
-                    Valor ({type === 'porcentaje' ? '%' : '$'}) *
-                  </label>
-                  <input
-                    id="promo-val"
-                    type="number"
-                    step={type === 'porcentaje' ? '1' : '0.01'}
-                    min="0.01"
-                    value={value}
-                    onChange={(e) => {
-                      setValue(e.target.value);
+                    onChange={(val) => {
+                      const nextType = val as Promotion['type'];
+                      setType(nextType);
                       setFormError('');
                     }}
-                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#D1D5DB] rounded-lg focus:outline-none focus:border-[#F26B21]"
+                    options={PROMO_TYPE_OPTIONS}
                   />
                 </div>
                 <div className="sm:col-span-2">
@@ -826,6 +869,57 @@ export function PromocionesView({
                   />
                 </div>
               </div>
+
+              {!isTwoForOneOrThreeForTwo ? (
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end rounded-xl bg-[#FFF7ED] border border-[#FED7AA] p-3">
+                  {isNthDishDiscount && (
+                    <div className="sm:col-span-5">
+                      <label htmlFor="promo-nth-mode" className="block text-xs font-semibold text-[#9A3412] mb-1">
+                        {type === 'segundo_plato' ? 'Descuento en el 2do plato' : 'Descuento en el 3er plato'}
+                      </label>
+                      <CustomSelect
+                        id="promo-nth-mode"
+                        value={discountMode}
+                        onChange={(val) => setDiscountMode(val as 'porcentaje' | 'monto_fijo')}
+                        options={[
+                          { value: 'porcentaje', label: 'Porcentaje (%)', badge: '%' },
+                          { value: 'monto_fijo', label: 'Monto fijo ($)', badge: '$' },
+                        ]}
+                      />
+                    </div>
+                  )}
+                  <div className={isNthDishDiscount ? 'sm:col-span-4' : 'sm:col-span-4'}>
+                    <label htmlFor="promo-val" className="block text-xs font-semibold text-[#9A3412] mb-1">
+                      Valor ({type === 'monto_fijo' || (isNthDishDiscount && discountMode === 'monto_fijo') ? '$' : '%'}) *
+                    </label>
+                    <input
+                      id="promo-val"
+                      type="number"
+                      step={type === 'monto_fijo' || (isNthDishDiscount && discountMode === 'monto_fijo') ? '0.01' : '1'}
+                      min="0.01"
+                      value={value}
+                      onChange={(e) => {
+                        setValue(e.target.value);
+                        setFormError('');
+                      }}
+                      className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#FED7AA] rounded-lg focus:outline-none focus:border-[#F26B21]"
+                    />
+                  </div>
+                  <p className={`${isNthDishDiscount ? 'sm:col-span-3' : 'sm:col-span-8'} text-xs text-[#9A3412]`}>
+                    {type === 'segundo_plato'
+                      ? 'El 1er plato se cobra normal y el 2do recibe este descuento.'
+                      : type === 'tercer_plato'
+                      ? 'Los 2 primeros se cobran normal y el 3ro recibe este descuento.'
+                      : 'Se aplica automáticamente a cada plato seleccionado.'}
+                  </p>
+                </div>
+              ) : (
+                <div className="rounded-xl bg-[#F0FDF4] border border-[#BBF7D0] px-3.5 py-2.5 text-xs text-[#15803D] font-medium">
+                  {type === 'dos_por_uno'
+                    ? '2x1 automático: cuando el cliente lleve 2 platos incluidos (iguales o combinados), el 2do sale gratis ($0,00).'
+                    : '3x2 automático: cuando el cliente lleve 3 platos incluidos (iguales o combinados), el 3er plato sale gratis ($0,00).'}
+                </div>
+              )}
 
               {/* Platos y variantes */}
               <div className="space-y-2.5 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-3.5">
@@ -850,11 +944,15 @@ export function PromocionesView({
                     const selected = targets[prod.id];
                     const isChecked = Boolean(selected);
                     const prodVars = prod.variants ?? [];
-                    const effType = selected?.customDiscount ? selected.type : type;
+                    const effType = selected?.customDiscount ? selected.type : (type === 'monto_fijo' ? 'monto_fijo' : 'porcentaje');
                     const effVal = selected?.customDiscount ? parseFloat(selected.value) : parsedValue;
                     const previewPrice =
                       Number.isFinite(effVal) && effVal > 0
                         ? computeDiscountedPrice(prod.price, effType, effVal)
+                        : prod.price;
+                    const nthAfterPrice =
+                      isNthDishDiscount && Number.isFinite(parsedValue) && parsedValue > 0
+                        ? computeDiscountedPrice(prod.price, discountMode, parsedValue)
                         : prod.price;
 
                     return (
@@ -891,14 +989,29 @@ export function PromocionesView({
 
                           <div className="font-mono text-xs shrink-0">
                             {isChecked ? (
-                              <>
-                                <span className="line-through text-[#9CA3AF] mr-1.5">
-                                  {formatCurrency(prod.price)}
+                              type === 'dos_por_uno' ? (
+                                <span className="text-[#15803D] font-bold">
+                                  2 × {formatCurrency(prod.price)} (2do gratis)
                                 </span>
-                                <strong className="text-[#15803D]">
-                                  {formatCurrency(previewPrice)}
-                                </strong>
-                              </>
+                              ) : type === 'tres_por_dos' ? (
+                                <span className="text-[#15803D] font-bold">
+                                  3 × {formatCurrency(prod.price * 2)} (3ro gratis)
+                                </span>
+                              ) : isNthDishDiscount ? (
+                                <span className="text-[#15803D] font-bold">
+                                  {type === 'segundo_plato' ? '2do: ' : '3ro: '}
+                                  {formatCurrency(nthAfterPrice)}
+                                </span>
+                              ) : (
+                                <>
+                                  <span className="line-through text-[#9CA3AF] mr-1.5">
+                                    {formatCurrency(prod.price)}
+                                  </span>
+                                  <strong className="text-[#15803D]">
+                                    {formatCurrency(previewPrice)}
+                                  </strong>
+                                </>
+                              )
                             ) : (
                               <span className="text-[#6B7280]">
                                 {formatCurrency(prod.price)}
@@ -907,7 +1020,7 @@ export function PromocionesView({
                           </div>
                         </div>
 
-                        {isChecked && (
+                        {isChecked && (prodVars.length > 0 || isDirectDiscount) && (
                           <div className="mt-2.5 pt-2 border-t border-[#F3F4F6] pl-6 space-y-2">
                             {prodVars.length > 0 && (
                               <div className="flex flex-wrap items-center gap-1.5">
@@ -950,51 +1063,53 @@ export function PromocionesView({
                               </div>
                             )}
 
-                            <div className="flex flex-wrap items-center gap-2">
-                              <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#4B5563] cursor-pointer">
-                                <input
-                                  type="checkbox"
-                                  checked={selected.customDiscount}
-                                  onChange={(e) =>
-                                    updateTargetDiscount(prod.id, {
-                                      customDiscount: e.target.checked,
-                                      type: selected.type,
-                                      value: selected.value || value,
-                                    })
-                                  }
-                                  className="rounded border-[#D1D5DB] text-[#F26B21]"
-                                />
-                                <span>Descuento distinto para este plato</span>
-                              </label>
-                              {selected.customDiscount && (
-                                <div className="inline-flex items-center gap-1.5">
-                                  <select
-                                    aria-label={`Tipo de descuento para ${prod.name}`}
-                                    value={selected.type}
+                            {isDirectDiscount && (
+                              <div className="flex flex-wrap items-center gap-2">
+                                <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#4B5563] cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={selected.customDiscount}
                                     onChange={(e) =>
                                       updateTargetDiscount(prod.id, {
-                                        type: e.target.value as Promotion['type'],
+                                        customDiscount: e.target.checked,
+                                        type: selected.type,
+                                        value: selected.value || value,
                                       })
                                     }
-                                    className="px-2 py-0.5 text-xs bg-white border border-[#D1D5DB] rounded-md"
-                                  >
-                                    <option value="porcentaje">%</option>
-                                    <option value="monto_fijo">$</option>
-                                  </select>
-                                  <input
-                                    type="number"
-                                    aria-label={`Valor de descuento para ${prod.name}`}
-                                    step={selected.type === 'porcentaje' ? '1' : '0.01'}
-                                    min="0.01"
-                                    value={selected.value}
-                                    onChange={(e) =>
-                                      updateTargetDiscount(prod.id, { value: e.target.value })
-                                    }
-                                    className="w-20 px-2 py-0.5 text-xs font-mono bg-white border border-[#D1D5DB] rounded-md"
+                                    className="rounded border-[#D1D5DB] text-[#F26B21]"
                                   />
-                                </div>
-                              )}
-                            </div>
+                                  <span>Descuento distinto para este plato</span>
+                                </label>
+                                {selected.customDiscount && (
+                                  <div className="inline-flex items-center gap-1.5">
+                                    <select
+                                      aria-label={`Tipo de descuento para ${prod.name}`}
+                                      value={selected.type}
+                                      onChange={(e) =>
+                                        updateTargetDiscount(prod.id, {
+                                          type: e.target.value as 'porcentaje' | 'monto_fijo',
+                                        })
+                                      }
+                                      className="px-2 py-0.5 text-xs bg-white border border-[#D1D5DB] rounded-md"
+                                    >
+                                      <option value="porcentaje">%</option>
+                                      <option value="monto_fijo">$</option>
+                                    </select>
+                                    <input
+                                      type="number"
+                                      aria-label={`Valor de descuento para ${prod.name}`}
+                                      step={selected.type === 'porcentaje' ? '1' : '0.01'}
+                                      min="0.01"
+                                      value={selected.value}
+                                      onChange={(e) =>
+                                        updateTargetDiscount(prod.id, { value: e.target.value })
+                                      }
+                                      className="w-20 px-2 py-0.5 text-xs font-mono bg-white border border-[#D1D5DB] rounded-md"
+                                    />
+                                  </div>
+                                )}
+                              </div>
+                            )}
                           </div>
                         )}
                       </div>

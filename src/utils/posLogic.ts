@@ -16,6 +16,7 @@ import {
 
 export interface CartTotals {
   subtotal: number;
+  promoDiscount: number;
   discountAmount: number;
   total: number;
   totalChickenUnits: number;
@@ -76,7 +77,8 @@ export function roundMoney(value: number): number {
 
 export function calculateCartTotals(
   items: CartItem[],
-  discountPercent: number
+  discountPercent: number,
+  promoDiscount = 0
 ): CartTotals {
   const safePercent = Math.min(
     100,
@@ -85,7 +87,12 @@ export function calculateCartTotals(
   const subtotal = roundMoney(
     items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0)
   );
-  const discountAmount = roundMoney((subtotal * safePercent) / 100);
+  const safePromo = roundMoney(
+    Math.min(subtotal, Math.max(0, Number.isFinite(promoDiscount) ? promoDiscount : 0))
+  );
+  const afterPromo = roundMoney(Math.max(0, subtotal - safePromo));
+  const manualDiscount = roundMoney((afterPromo * safePercent) / 100);
+  const discountAmount = roundMoney(safePromo + manualDiscount);
   const total = roundMoney(Math.max(0, subtotal - discountAmount));
   const totalChickenUnits = roundChickens(
     items.reduce((sum, item) => sum + item.chickenUnits * item.quantity, 0)
@@ -94,6 +101,7 @@ export function calculateCartTotals(
 
   return {
     subtotal,
+    promoDiscount: safePromo,
     discountAmount,
     total,
     totalChickenUnits,
@@ -790,7 +798,7 @@ export function isPromotionCurrentlyActive(
 
 export function computeDiscountedPrice(
   basePrice: number,
-  type: Promotion['type'],
+  type: 'porcentaje' | 'monto_fijo',
   value: number
 ): number {
   const safeBase = Math.max(0, basePrice);
@@ -800,6 +808,39 @@ export function computeDiscountedPrice(
     return roundMoney(Math.max(0, safeBase * (1 - pct / 100)));
   }
   return roundMoney(Math.max(0, safeBase - safeVal));
+}
+
+export function isMultiUnitPromotionType(type: Promotion['type']): boolean {
+  return (
+    type === 'dos_por_uno' ||
+    type === 'tres_por_dos' ||
+    type === 'segundo_plato' ||
+    type === 'tercer_plato'
+  );
+}
+
+/** Etiqueta corta de la mecánica de la promoción (ej. 2x1, -50% 2do, -15%). */
+export function formatPromotionBadge(
+  promo: Pick<Promotion, 'type' | 'value' | 'discountMode'>,
+  override?: { type?: 'porcentaje' | 'monto_fijo'; value?: number }
+): string {
+  if (promo.type === 'dos_por_uno') return '2x1';
+  if (promo.type === 'tres_por_dos') return '3x2';
+  if (promo.type === 'segundo_plato') {
+    const mode = promo.discountMode ?? 'porcentaje';
+    return mode === 'monto_fijo'
+      ? `-${formatCurrency(promo.value)} 2do`
+      : `-${promo.value}% 2do`;
+  }
+  if (promo.type === 'tercer_plato') {
+    const mode = promo.discountMode ?? 'porcentaje';
+    return mode === 'monto_fijo'
+      ? `-${formatCurrency(promo.value)} 3ro`
+      : `-${promo.value}% 3ro`;
+  }
+  const effType = override?.type ?? promo.type;
+  const effVal = override?.value ?? promo.value;
+  return effType === 'porcentaje' ? `-${effVal}%` : `-${formatCurrency(effVal)}`;
 }
 
 /** Lista normalizada de platos/variantes incluidos en una promoción. */
@@ -827,7 +868,7 @@ function targetMatchesVariant(target: PromotionTarget, variant?: string): boolea
   return restricted.some((v) => v.trim().toLowerCase() === clean);
 }
 
-/** Mejor precio promocional activo para un producto (y opcionalmente su variante elegida). */
+/** Mejor precio promocional directo (para tarjetas con descuento directo o vista previa de variante). */
 export function getProductPromotionPrice(
   product: Pick<Product, 'id' | 'price'>,
   promotions: Promotion[],
@@ -839,11 +880,13 @@ export function getProductPromotionPrice(
   promotion?: Promotion;
   appliedType?: Promotion['type'];
   appliedValue?: number;
+  isMultiUnit?: boolean;
 } {
-  let bestPromo: Promotion | undefined;
-  let bestPrice = product.price;
-  let bestType: Promotion['type'] | undefined;
-  let bestValue: number | undefined;
+  let bestDirectPromo: Promotion | undefined;
+  let bestDirectPrice = product.price;
+  let bestDirectType: 'porcentaje' | 'monto_fijo' | undefined;
+  let bestDirectValue: number | undefined;
+  let matchedMultiPromo: Promotion | undefined;
 
   for (const promo of promotions) {
     if (!isPromotionCurrentlyActive(promo, now)) continue;
@@ -851,28 +894,48 @@ export function getProductPromotionPrice(
     for (const target of targets) {
       if (target.productId !== product.id) continue;
       if (!targetMatchesVariant(target, variant)) continue;
-      const effType = target.type ?? promo.type;
+      if (isMultiUnitPromotionType(promo.type)) {
+        if (!matchedMultiPromo) matchedMultiPromo = promo;
+        continue;
+      }
+      const effType = target.type ?? (promo.type === 'monto_fijo' ? 'monto_fijo' : 'porcentaje');
       const effValue = target.value ?? promo.value;
       const candidate = computeDiscountedPrice(product.price, effType, effValue);
-      if (!bestPromo || candidate < bestPrice) {
-        bestPromo = promo;
-        bestPrice = candidate;
-        bestType = effType;
-        bestValue = effValue;
+      if (!bestDirectPromo || candidate < bestDirectPrice) {
+        bestDirectPromo = promo;
+        bestDirectPrice = candidate;
+        bestDirectType = effType;
+        bestDirectValue = effValue;
       }
     }
   }
 
-  return {
-    originalPrice: product.price,
-    finalPrice: bestPrice,
-    promotion: bestPromo,
-    appliedType: bestType,
-    appliedValue: bestValue,
-  };
+  if (bestDirectPromo) {
+    return {
+      originalPrice: product.price,
+      finalPrice: bestDirectPrice,
+      promotion: bestDirectPromo,
+      appliedType: bestDirectType,
+      appliedValue: bestDirectValue,
+      isMultiUnit: false,
+    };
+  }
+
+  if (matchedMultiPromo) {
+    return {
+      originalPrice: product.price,
+      finalPrice: product.price,
+      promotion: matchedMultiPromo,
+      appliedType: matchedMultiPromo.type,
+      appliedValue: matchedMultiPromo.value,
+      isMultiUnit: true,
+    };
+  }
+
+  return { originalPrice: product.price, finalPrice: product.price };
 }
 
-/** Resumen de promoción para mostrar en la tarjeta del POS (incluyendo si aplica solo a ciertas variantes). */
+/** Resumen de promoción para mostrar en la tarjeta del POS (incluyendo 2x1, 3x2, 2do/3er plato y variantes). */
 export function getProductPromotionDisplay(
   product: Pick<Product, 'id' | 'price' | 'variants'>,
   promotions: Promotion[],
@@ -883,20 +946,36 @@ export function getProductPromotionDisplay(
   applicableVariants: string[];
   minFinalPrice: number;
   promotion?: Promotion;
-  appliedType?: Promotion['type'];
-  appliedValue?: number;
+  badgeText?: string;
+  isMultiUnit: boolean;
 } {
   const productVariants = product.variants ?? [];
   if (productVariants.length === 0) {
     const info = getProductPromotionPrice(product, promotions, now);
+    if (!info.promotion) {
+      return {
+        hasPromo: false,
+        onlyCertainVariants: false,
+        applicableVariants: [],
+        minFinalPrice: product.price,
+        isMultiUnit: false,
+      };
+    }
+    const badgeText =
+      !info.isMultiUnit && info.appliedType && info.appliedValue !== undefined
+        ? formatPromotionBadge(info.promotion, {
+            type: info.appliedType === 'monto_fijo' ? 'monto_fijo' : 'porcentaje',
+            value: info.appliedValue,
+          })
+        : formatPromotionBadge(info.promotion);
     return {
-      hasPromo: Boolean(info.promotion),
+      hasPromo: true,
       onlyCertainVariants: false,
       applicableVariants: [],
       minFinalPrice: info.finalPrice,
       promotion: info.promotion,
-      appliedType: info.appliedType,
-      appliedValue: info.appliedValue,
+      badgeText,
+      isMultiUnit: Boolean(info.isMultiUnit),
     };
   }
 
@@ -911,18 +990,181 @@ export function getProductPromotionDisplay(
       onlyCertainVariants: false,
       applicableVariants: [],
       minFinalPrice: product.price,
+      isMultiUnit: false,
     };
   }
 
   const best = matched.reduce((a, b) => (b.finalPrice < a.finalPrice ? b : a));
+  const bestPromo = best.promotion!;
+  const badgeText =
+    !best.isMultiUnit && best.appliedType && best.appliedValue !== undefined
+      ? formatPromotionBadge(bestPromo, {
+          type: best.appliedType === 'monto_fijo' ? 'monto_fijo' : 'porcentaje',
+          value: best.appliedValue,
+        })
+      : formatPromotionBadge(bestPromo);
+
   return {
     hasPromo: true,
     onlyCertainVariants: matched.length < productVariants.length,
     applicableVariants: matched.map((m) => m.variant),
     minFinalPrice: best.finalPrice,
-    promotion: best.promotion,
-    appliedType: best.appliedType,
-    appliedValue: best.appliedValue,
+    promotion: bestPromo,
+    badgeText,
+    isMultiUnit: Boolean(best.isMultiUnit),
+  };
+}
+
+export interface AppliedPromotionSummary {
+  promotionId: string;
+  name: string;
+  code: string;
+  badge: string;
+  discountAmount: number;
+}
+
+export interface CartPromotionsResult {
+  totalPromoDiscount: number;
+  appliedPromotions: AppliedPromotionSummary[];
+  promotionName?: string;
+}
+
+/**
+ * Calcula las promociones activas aplicables al carrito (2x1, 3x2, 2do plato, 3er plato y descuentos directos).
+ * Cada unidad del carrito participa como máximo en la promoción que mayor ahorro le dé al cliente.
+ */
+export function calculateCartPromotions(
+  items: Pick<CartItem, 'productId' | 'unitPrice' | 'quantity' | 'variant'>[],
+  promotions: Promotion[],
+  now: Date = new Date()
+): CartPromotionsResult {
+  const activePromos = promotions.filter((p) => isPromotionCurrentlyActive(p, now));
+  if (activePromos.length === 0 || items.length === 0) {
+    return { totalPromoDiscount: 0, appliedPromotions: [] };
+  }
+
+  interface UnitSlot {
+    idx: number;
+    productId: string;
+    variant?: string;
+    unitPrice: number;
+  }
+
+  const units: UnitSlot[] = [];
+  for (const item of items) {
+    const qty = Math.max(0, Math.floor(item.quantity));
+    for (let i = 0; i < qty; i++) {
+      units.push({
+        idx: units.length,
+        productId: item.productId,
+        variant: item.variant,
+        unitPrice: Math.max(0, item.unitPrice),
+      });
+    }
+  }
+
+  if (units.length === 0) {
+    return { totalPromoDiscount: 0, appliedPromotions: [] };
+  }
+
+  const claimed = new Set<number>();
+  const appliedPromotions: AppliedPromotionSummary[] = [];
+
+  const evaluatePromoOnUnclaimed = (promo: Promotion) => {
+    const targets = getPromotionTargets(promo);
+    if (targets.length === 0) return { savings: 0, consumed: [] as number[] };
+
+    const matching: { unit: UnitSlot; target: PromotionTarget }[] = [];
+    for (const u of units) {
+      if (claimed.has(u.idx)) continue;
+      const target = targets.find(
+        (t) => t.productId === u.productId && targetMatchesVariant(t, u.variant)
+      );
+      if (target) matching.push({ unit: u, target });
+    }
+    if (matching.length === 0) return { savings: 0, consumed: [] as number[] };
+
+    if (isMultiUnitPromotionType(promo.type)) {
+      const groupSize = promo.type === 'dos_por_uno' || promo.type === 'segundo_plato' ? 2 : 3;
+      if (matching.length < groupSize) return { savings: 0, consumed: [] as number[] };
+
+      const sorted = [...matching].sort((a, b) => b.unit.unitPrice - a.unit.unitPrice);
+      const numGroups = Math.floor(sorted.length / groupSize);
+      let savings = 0;
+      const consumed: number[] = [];
+
+      for (let g = 0; g < numGroups; g++) {
+        const start = g * groupSize;
+        for (let offset = 0; offset < groupSize; offset++) {
+          consumed.push(sorted[start + offset].unit.idx);
+        }
+        const discountedUnit = sorted[start + groupSize - 1].unit;
+        if (promo.type === 'dos_por_uno' || promo.type === 'tres_por_dos') {
+          savings = roundMoney(savings + discountedUnit.unitPrice);
+        } else {
+          const mode = promo.discountMode ?? 'porcentaje';
+          const after = computeDiscountedPrice(discountedUnit.unitPrice, mode, promo.value);
+          savings = roundMoney(savings + Math.max(0, discountedUnit.unitPrice - after));
+        }
+      }
+
+      return { savings, consumed };
+    }
+
+    // Descuento directo por unidad ('porcentaje' | 'monto_fijo')
+    let savings = 0;
+    const consumed: number[] = [];
+    const baseType = promo.type === 'monto_fijo' ? 'monto_fijo' : 'porcentaje';
+    for (const { unit, target } of matching) {
+      const effType = target.type ?? baseType;
+      const effVal = target.value ?? promo.value;
+      const after = computeDiscountedPrice(unit.unitPrice, effType, effVal);
+      const diff = roundMoney(Math.max(0, unit.unitPrice - after));
+      if (diff > 0) {
+        savings = roundMoney(savings + diff);
+        consumed.push(unit.idx);
+      }
+    }
+    return { savings, consumed };
+  };
+
+  while (true) {
+    let best: {
+      promo: Promotion;
+      savings: number;
+      consumed: number[];
+    } | null = null;
+
+    for (const promo of activePromos) {
+      const res = evaluatePromoOnUnclaimed(promo);
+      if (res.savings > 0 && (!best || res.savings > best.savings)) {
+        best = { promo, savings: res.savings, consumed: res.consumed };
+      }
+    }
+
+    if (!best) break;
+    best.consumed.forEach((id) => claimed.add(id));
+    appliedPromotions.push({
+      promotionId: best.promo.id,
+      name: best.promo.name,
+      code: best.promo.code,
+      badge: formatPromotionBadge(best.promo),
+      discountAmount: best.savings,
+    });
+  }
+
+  const totalPromoDiscount = roundMoney(
+    appliedPromotions.reduce((sum, p) => sum + p.discountAmount, 0)
+  );
+  const promotionName =
+    appliedPromotions.length > 0
+      ? appliedPromotions.map((p) => `${p.name} (${p.badge})`).join(', ')
+      : undefined;
+
+  return {
+    totalPromoDiscount,
+    appliedPromotions,
+    promotionName,
   };
 }
 
