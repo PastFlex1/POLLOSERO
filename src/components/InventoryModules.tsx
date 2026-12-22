@@ -31,6 +31,7 @@ interface CategoriasViewProps {
   categories: CategoryItem[];
   products: Product[];
   onAddCategory: (cat: { label: string; description: string }) => void;
+  onUpdateCategory: (id: string, cat: { label: string; description: string }) => void;
   onToggleCategory: (id: string) => void;
   onDeleteCategory: (id: string) => void;
 }
@@ -39,11 +40,17 @@ export function CategoriasView({
   categories,
   products,
   onAddCategory,
+  onUpdateCategory,
   onToggleCategory,
   onDeleteCategory,
 }: CategoriasViewProps) {
   const [label, setLabel] = useState('');
   const [description, setDescription] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editLabel, setEditLabel] = useState('');
+  const [editDescription, setEditDescription] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const pagination = usePagination(categories, 10);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -51,6 +58,23 @@ export function CategoriasView({
     onAddCategory({ label: label.trim(), description: description.trim() });
     setLabel('');
     setDescription('');
+  };
+
+  const startEdit = (cat: CategoryItem) => {
+    setConfirmDeleteId(null);
+    setEditingId(cat.id);
+    setEditLabel(cat.label);
+    setEditDescription(cat.description || '');
+  };
+
+  const saveEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingId || !editLabel.trim()) return;
+    onUpdateCategory(editingId, {
+      label: editLabel.trim(),
+      description: editDescription.trim(),
+    });
+    setEditingId(null);
   };
 
   return (
@@ -77,6 +101,7 @@ export function CategoriasView({
             <input
               id="cat-label"
               type="text"
+              required
               value={label}
               onChange={(e) => setLabel(e.target.value)}
               placeholder="Ej. Pollo Broaster"
@@ -112,8 +137,75 @@ export function CategoriasView({
             </h2>
           </div>
           <div className="divide-y divide-[#F3F4F6]">
-            {categories.map((cat) => {
+            {pagination.pageItems.map((cat) => {
               const count = products.filter((p) => p.category === cat.id).length;
+              const isEditing = editingId === cat.id;
+              const isConfirmingDelete = confirmDeleteId === cat.id;
+              const canDelete = categories.length > 1;
+              const fallbackCategory = categories.find((c) => c.id !== cat.id);
+
+              if (isEditing) {
+                return (
+                  <form
+                    key={cat.id}
+                    onSubmit={saveEdit}
+                    className="px-4 sm:px-5 py-3.5 bg-[#FFFBF7] space-y-2.5"
+                  >
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <label
+                          htmlFor={`edit-cat-label-${cat.id}`}
+                          className="block text-[11px] font-semibold text-[#4B5563] mb-1"
+                        >
+                          Nombre *
+                        </label>
+                        <input
+                          id={`edit-cat-label-${cat.id}`}
+                          type="text"
+                          required
+                          autoFocus
+                          value={editLabel}
+                          onChange={(e) => setEditLabel(e.target.value)}
+                          className="w-full px-3 py-1.5 text-sm font-semibold bg-white border border-[#FDBA74] rounded-lg focus:outline-none focus:border-[#F26B21]"
+                        />
+                      </div>
+                      <div>
+                        <label
+                          htmlFor={`edit-cat-desc-${cat.id}`}
+                          className="block text-[11px] font-semibold text-[#4B5563] mb-1"
+                        >
+                          Descripción
+                        </label>
+                        <input
+                          id={`edit-cat-desc-${cat.id}`}
+                          type="text"
+                          value={editDescription}
+                          onChange={(e) => setEditDescription(e.target.value)}
+                          placeholder="Sin descripción"
+                          className="w-full px-3 py-1.5 text-sm bg-white border border-[#D1D5DB] rounded-lg focus:outline-none focus:border-[#F26B21]"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingId(null)}
+                        className="px-3 py-1.5 text-xs font-semibold text-[#4B5563] bg-white border border-[#D1D5DB] hover:bg-[#F3F4F6] rounded-lg cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="submit"
+                        className="inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-bold text-white bg-[#F26B21] hover:bg-[#EA580C] rounded-lg cursor-pointer"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Guardar</span>
+                      </button>
+                    </div>
+                  </form>
+                );
+              }
+
               return (
                 <div
                   key={cat.id}
@@ -128,7 +220,7 @@ export function CategoriasView({
                     </p>
                     <p className="text-xs text-[#6B7280]">{cat.description || 'Sin descripción'}</p>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <button
                       type="button"
                       onClick={() => onToggleCategory(cat.id)}
@@ -140,21 +232,70 @@ export function CategoriasView({
                     >
                       {cat.active ? 'Activa en POS' : 'Oculta'}
                     </button>
-                    {count === 0 && (
-                      <button
-                        type="button"
-                        onClick={() => onDeleteCategory(cat.id)}
-                        aria-label={`Eliminar categoría ${cat.label}`}
-                        className="p-1.5 text-[#9CA3AF] hover:text-[#B91C1C] rounded-lg cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => startEdit(cat)}
+                      aria-label={`Editar categoría ${cat.label}`}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#374151] bg-[#F3F4F6] hover:bg-[#E5E7EB] rounded-lg cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      <span>Editar</span>
+                    </button>
+
+                    {canDelete &&
+                      (isConfirmingDelete ? (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onDeleteCategory(cat.id);
+                              setConfirmDeleteId(null);
+                            }}
+                            title={
+                              count > 0 && fallbackCategory
+                                ? `Moverá ${count} producto(s) a "${fallbackCategory.label}"`
+                                : undefined
+                            }
+                            className="px-2.5 py-1.5 text-xs font-bold text-white bg-[#B91C1C] hover:bg-[#991B1B] rounded-lg cursor-pointer"
+                          >
+                            {count > 0 && fallbackCategory
+                              ? `Mover ${count} a ${fallbackCategory.label} y borrar`
+                              : 'Confirmar'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="px-2 py-1.5 text-xs font-semibold text-[#4B5563] bg-white border border-[#D1D5DB] rounded-lg cursor-pointer"
+                          >
+                            No
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(cat.id)}
+                          aria-label={`Eliminar categoría ${cat.label}`}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#B91C1C] bg-[#FEF2F2] hover:bg-[#FEE2E2] rounded-lg cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Eliminar</span>
+                        </button>
+                      ))}
                   </div>
                 </div>
               );
             })}
           </div>
+          <TablePagination
+            page={pagination.page}
+            totalPages={pagination.totalPages}
+            totalItems={pagination.totalItems}
+            startIndex={pagination.startIndex}
+            endIndex={pagination.endIndex}
+            onPageChange={pagination.setPage}
+            itemLabel="categorías"
+          />
         </section>
       </div>
     </main>

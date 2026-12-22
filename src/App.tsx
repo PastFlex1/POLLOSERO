@@ -1430,12 +1430,32 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
       .replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-z0-9]+/g, '_')
       .replace(/^_|_$/g, '');
-    const id = slug || `cat_${Date.now()}`;
+    const baseId = slug || `cat_${Date.now()}`;
+    setPosState((prev) => {
+      const id = prev.categories.some((c) => c.id === baseId)
+        ? `${baseId}_${Date.now().toString(36)}`
+        : baseId;
+      return {
+        ...prev,
+        categories: [...prev.categories, { id, label, description, active: true }],
+      };
+    });
+    showToast(`Categoría "${label}" creada.`);
+  };
+
+  const handleUpdateCategory = (
+    id: string,
+    updates: { label: string; description: string }
+  ) => {
     setPosState((prev) => ({
       ...prev,
-      categories: [...prev.categories, { id, label, description, active: true }],
+      categories: prev.categories.map((c) =>
+        c.id === id
+          ? { ...c, label: updates.label, description: updates.description }
+          : c
+      ),
     }));
-    showToast(`Categoría "${label}" creada.`);
+    showToast(`Categoría "${updates.label}" actualizada.`);
   };
 
   const handleToggleCategory = (id: string) => {
@@ -1448,10 +1468,18 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
   };
 
   const handleDeleteCategory = (id: string) => {
-    setPosState((prev) => ({
-      ...prev,
-      categories: prev.categories.filter((c) => c.id !== id),
-    }));
+    setPosState((prev) => {
+      const remaining = prev.categories.filter((c) => c.id !== id);
+      if (remaining.length === 0) return prev;
+      const fallbackId = remaining[0].id;
+      return {
+        ...prev,
+        categories: remaining,
+        products: prev.products.map((p) =>
+          p.category === id ? { ...p, category: fallbackId } : p
+        ),
+      };
+    });
     showToast('Categoría eliminada.');
   };
 
@@ -1999,6 +2027,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
             categories={posState.categories}
             products={posState.products}
             onAddCategory={handleAddCategory}
+            onUpdateCategory={handleUpdateCategory}
             onToggleCategory={handleToggleCategory}
             onDeleteCategory={handleDeleteCategory}
           />
