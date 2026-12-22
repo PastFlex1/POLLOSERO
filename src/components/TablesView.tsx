@@ -6,6 +6,7 @@ import {
   Plus,
   ReceiptText,
   ShoppingCart,
+  Split,
   Trash2,
   Users,
   UtensilsCrossed,
@@ -31,6 +32,7 @@ interface TablesViewProps {
   onFreeTable: (id: string) => void;
   onOpenTableInPos: (table: RestaurantTable) => void;
   onCheckoutTable: (table: RestaurantTable) => void;
+  onSplitTable?: (table: RestaurantTable) => void;
 }
 
 function formatOccupiedSince(iso?: string): string {
@@ -61,6 +63,7 @@ export function TablesView({
   onFreeTable,
   onOpenTableInPos,
   onCheckoutTable,
+  onSplitTable,
 }: TablesViewProps) {
   const [filter, setFilter] = useState<'all' | 'libre' | 'ocupada'>('all');
   const [formOpen, setFormOpen] = useState(false);
@@ -455,8 +458,20 @@ export function TablesView({
                           className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 text-xs font-semibold text-[#18181B] bg-white border border-[#D1D5DB] hover:bg-[#F3F4F6] rounded-lg transition-colors cursor-pointer"
                         >
                           <ShoppingCart className="w-3.5 h-3.5 text-[#6B7280]" aria-hidden="true" />
-                          <span>{hasTicketItems ? 'Agregar productos' : 'Tomar pedido'}</span>
+                          <span>{hasTicketItems ? 'Agregar' : 'Tomar pedido'}</span>
                         </button>
+
+                        {hasTicketItems && totals && totals.totalItems > 1 && onSplitTable && (
+                          <button
+                            type="button"
+                            onClick={() => onSplitTable(table)}
+                            title="Dividir cuenta por productos (cuentas separadas)"
+                            className="inline-flex items-center justify-center gap-1 py-1.5 px-2.5 text-xs font-bold text-[#C2410C] bg-[#FFF3EC] hover:bg-[#FFEDD5] border border-[#FED7AA] rounded-lg transition-colors cursor-pointer shrink-0"
+                          >
+                            <Split className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Dividir</span>
+                          </button>
+                        )}
 
                         {confirmFreeId === table.id ? (
                           <button

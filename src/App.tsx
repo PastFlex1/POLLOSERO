@@ -26,6 +26,7 @@ import { CajaTurnosView, CloseShiftPayload } from './components/CajaTurnosView';
 import { ClientesView, DevueltasSriView } from './components/SalesModules';
 import { SettingsModules } from './components/SettingsModules';
 import { ShiftCloseModal } from './components/ShiftCloseModal';
+import { SplitBillModal } from './components/SplitBillModal';
 import { TablesView } from './components/TablesView';
 import { TopBar } from './components/TopBar';
 import {
@@ -165,6 +166,21 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
   const [customerPhone, setCustomerPhone] = useState<string>('');
   const [deliveryAddress, setDeliveryAddress] = useState<string>('');
   const [discountPercent, setDiscountPercent] = useState<number>(0);
+  const [splitModalTarget, setSplitModalTarget] = useState<
+    | { source: 'pos' }
+    | { source: 'table'; table: RestaurantTable; ticket: HeldTicket }
+    | null
+  >(null);
+  const [pendingSplitCheckout, setPendingSplitCheckout] = useState<{
+    source: 'pos' | 'table';
+    tableId?: string;
+    tableNumber?: number;
+    selectedItems: CartItem[];
+    remainingItems: CartItem[];
+    customer: Customer;
+    documentType: '01' | '02';
+    discountPercent: number;
+  } | null>(null);
   const [documentType, setDocumentTypeState] = useState<'01' | '02'>(() => {
     try {
       const saved = window.sessionStorage.getItem('pos_selected_document_type');
@@ -632,26 +648,44 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
     cashReceived?: number;
     changeGiven?: number;
   }) => {
-    if (checkoutBusy.current || cart.length === 0) return;
+    const split = pendingSplitCheckout;
+    const activeItems = split ? split.selectedItems : cart;
+    if (checkoutBusy.current || activeItems.length === 0) return;
+
+    const effectiveServiceType: ServiceType = split
+      ? split.tableNumber
+        ? 'mesa'
+        : serviceType
+      : serviceType;
+    const effectiveTableNum = split ? split.tableNumber : tableNumber;
+    const effectiveDiscount = split ? split.discountPercent : discountPercent;
+    const effectiveCustomerId = split ? split.customer.id : selectedCustomerId;
+    const effectiveCustomerName = split ? split.customer.name : customerName;
+    const effectiveCustomerPhone = split ? split.customer.phone : customerPhone;
+
     checkoutBusy.current = true;
     let newOrder: Order;
     try {
       // Folio, secuencial SRI, clave de acceso, totales, stock, kardex y horno los calcula el servidor.
       newOrder = await server.createOrder({
         documentType,
-        items: cart.map((ci) => ({
+        items: activeItems.map((ci) => ({
           productId: ci.productId,
           quantity: ci.quantity,
           note: ci.note,
           ...(ci.variant ? { variant: ci.variant } : {}),
         })),
-        discountPercent,
-        serviceType,
-        tableNumber: serviceType === 'mesa' ? tableNumber : undefined,
-        customerId: selectedCustomerId || undefined,
-        customerName: customerName.trim() || undefined,
-        customerPhone: customerPhone.trim() || undefined,
-        deliveryAddress: serviceType === 'domicilio' ? deliveryAddress.trim() : undefined,
+        discountPercent: effectiveDiscount,
+        serviceType: effectiveServiceType,
+        tableNumber:
+          effectiveServiceType === 'mesa' ? effectiveTableNum : undefined,
+        customerId: effectiveCustomerId || undefined,
+        customerName: effectiveCustomerName.trim() || undefined,
+        customerPhone: effectiveCustomerPhone.trim() || undefined,
+        deliveryAddress:
+          effectiveServiceType === 'domicilio'
+            ? deliveryAddress.trim()
+            : undefined,
         paymentMethod,
         paymentBank,
         paymentReference,
@@ -662,6 +696,81 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
       return;
     } finally {
       checkoutBusy.current = false;
+    }
+
+    const docLabel = documentType === '02' ? 'Nota de Venta' : 'Factura';
+
+    if (split) {
+      const remCount = split.remainingItems.reduce((s, i) => s + i.quantity, 0);
+      if (split.remainingItems.length > 0) {
+        if (split.source === 'table' && split.tableNumber) {
+          const tblNum = split.tableNumber;
+          setPosState((prev) => ({
+            ...prev,
+            heldTickets: prev.heldTickets.map((tk) =>
+              tk.serviceType === 'mesa' && tk.tableNumber === tblNum
+                ? { ...tk, items: split.remainingItems }
+                : tk
+            ),
+          }));
+        } else {
+          setCart(split.remainingItems);
+        }
+        setPendingSplitCheckout(null);
+        setCheckoutOpen(false);
+        if (posState.config.register.autoPrintReceipt) {
+          setReceiptInitialStep('comanda');
+          setReceiptOrder(newOrder);
+        }
+        showToast(
+          `${docLabel} ${newOrder.invoiceNumber} cobrada. Quedan ${remCount} artículo(s) pendientes${
+            effectiveServiceType === 'mesa' && effectiveTableNum
+              ? ` en Mesa ${effectiveTableNum}`
+              : ''
+          }.`
+        );
+      } else {
+        if (effectiveServiceType === 'mesa' && effectiveTableNum) {
+          const paidTableNum = effectiveTableNum;
+          setPosState((prev) => ({
+            ...prev,
+            tables: (prev.tables ?? []).map((t) =>
+              t.number === paidTableNum
+                ? {
+                    id: t.id,
+                    number: t.number,
+                    name: t.name,
+                    ...(t.capacity !== undefined ? { capacity: t.capacity } : {}),
+                    status: 'libre',
+                  }
+                : t
+            ),
+            heldTickets: prev.heldTickets.filter(
+              (tk) => !(tk.serviceType === 'mesa' && tk.tableNumber === paidTableNum)
+            ),
+          }));
+        }
+        if (split.source === 'pos') {
+          handleClearCart();
+          setServiceType('para_llevar');
+        }
+        setPendingSplitCheckout(null);
+        setCheckoutOpen(false);
+        if (posState.config.register.autoPrintReceipt) {
+          setReceiptInitialStep('comanda');
+          setReceiptOrder(newOrder);
+        }
+        showToast(
+          effectiveServiceType === 'mesa' && effectiveTableNum
+            ? `${docLabel} ${newOrder.invoiceNumber} cobrada y Mesa ${effectiveTableNum} desocupada.`
+            : `${docLabel} ${newOrder.invoiceNumber} cobrada por completo.`
+        );
+      }
+
+      if (documentType === '01' && posState.config.admin.autoSendSri) {
+        void sendOrderToSriReal(newOrder, posState.config);
+      }
+      return;
     }
 
     if (serviceType === 'mesa') {
@@ -694,12 +803,8 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
     handleClearCart();
     showToast(
       serviceType === 'mesa'
-        ? `${
-            documentType === '02' ? 'Nota de Venta' : 'Factura'
-          } ${newOrder.invoiceNumber} cobrada y Mesa ${tableNumber} desocupada.`
-        : `${
-            documentType === '02' ? 'Nota de Venta' : 'Factura'
-          } ${newOrder.invoiceNumber} cobrada y enviada a cocina.`
+        ? `${docLabel} ${newOrder.invoiceNumber} cobrada y Mesa ${tableNumber} desocupada.`
+        : `${docLabel} ${newOrder.invoiceNumber} cobrada y enviada a cocina.`
     );
 
     if (documentType === '01' && posState.config.admin.autoSendSri) {
@@ -1620,8 +1725,12 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
             onDeliveryAddressChange={setDeliveryAddress}
             onDiscountPercentChange={setDiscountPercent}
             onDocumentTypeChange={setDocumentType}
-            onOpenCheckout={() => setCheckoutOpen(true)}
+            onOpenCheckout={() => {
+              setPendingSplitCheckout(null);
+              setCheckoutOpen(true);
+            }}
             onSaveToTable={handleSaveCurrentCartToTable}
+            onOpenSplitBill={() => setSplitModalTarget({ source: 'pos' })}
             onOpenHeldTickets={() => setOpenTicketsModalOpen(true)}
             onScanNotFound={(code) =>
               showToast(`Código "${code}" no encontrado en el menú.`)
@@ -1642,6 +1751,16 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
             onFreeTable={handleFreeTable}
             onOpenTableInPos={(tbl) => handleOpenTableInPos(tbl, false)}
             onCheckoutTable={(tbl) => handleOpenTableInPos(tbl, true)}
+            onSplitTable={(tbl) => {
+              const ticket = posState.heldTickets.find(
+                (tk) => tk.serviceType === 'mesa' && tk.tableNumber === tbl.number
+              );
+              if (ticket && ticket.items.length > 0) {
+                setSplitModalTarget({ source: 'table', table: tbl, ticket });
+              } else {
+                showToast(`No hay productos cargados en ${tbl.name} para dividir.`);
+              }
+            }}
           />
         )}
 
@@ -1833,26 +1952,107 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
       </div>
 
       {/* Modals */}
-      <CheckoutModal
-        open={checkoutOpen}
-        items={cart}
-        promotions={posState.promotions}
-        serviceType={serviceType}
-        tableNumber={tableNumber}
-        customerName={customerName}
-        customerIdentification={
-          posState.customers.find((c) => c.id === selectedCustomerId)
-            ?.identification ?? '9999999999999'
+      <SplitBillModal
+        open={Boolean(splitModalTarget)}
+        title={
+          splitModalTarget?.source === 'table'
+            ? splitModalTarget.table.name
+            : serviceType === 'mesa'
+            ? `Mesa ${tableNumber || 1}`
+            : 'Ticket POS'
         }
-        deliveryAddress={deliveryAddress}
-        discountPercent={discountPercent}
+        items={
+          splitModalTarget?.source === 'table'
+            ? splitModalTarget.ticket.items
+            : cart
+        }
+        customers={posState.customers}
+        initialCustomerId={
+          splitModalTarget?.source === 'table'
+            ? splitModalTarget.ticket.customerId || 'cust-cf'
+            : selectedCustomerId
+        }
+        promotions={posState.promotions}
+        discountPercent={
+          splitModalTarget?.source === 'table'
+            ? splitModalTarget.ticket.discountPercent
+            : discountPercent
+        }
         taxRate={activeTaxRate}
         pricesIncludeTax={pricesIncludeTax}
         defaultDocumentType={documentType}
+        onQuickCreateCustomer={handleAddCustomer}
+        onClose={() => setSplitModalTarget(null)}
+        onConfirmSplit={({ selectedItems, remainingItems, customer, documentType: splitDocType }) => {
+          const target = splitModalTarget;
+          if (!target) return;
+          setPendingSplitCheckout({
+            source: target.source,
+            tableId: target.source === 'table' ? target.table.id : undefined,
+            tableNumber:
+              target.source === 'table'
+                ? target.table.number
+                : serviceType === 'mesa'
+                ? tableNumber
+                : undefined,
+            selectedItems,
+            remainingItems,
+            customer,
+            documentType: splitDocType,
+            discountPercent:
+              target.source === 'table'
+                ? target.ticket.discountPercent
+                : discountPercent,
+          });
+          setSplitModalTarget(null);
+          setCheckoutOpen(true);
+        }}
+      />
+
+      <CheckoutModal
+        open={checkoutOpen}
+        items={pendingSplitCheckout ? pendingSplitCheckout.selectedItems : cart}
+        promotions={posState.promotions}
+        serviceType={
+          pendingSplitCheckout?.tableNumber ? 'mesa' : serviceType
+        }
+        tableNumber={
+          pendingSplitCheckout?.tableNumber ?? tableNumber
+        }
+        customerName={
+          pendingSplitCheckout
+            ? pendingSplitCheckout.customer.name
+            : customerName
+        }
+        customerIdentification={
+          pendingSplitCheckout
+            ? pendingSplitCheckout.customer.identification
+            : posState.customers.find((c) => c.id === selectedCustomerId)
+                ?.identification ?? '9999999999999'
+        }
+        deliveryAddress={deliveryAddress}
+        discountPercent={
+          pendingSplitCheckout
+            ? pendingSplitCheckout.discountPercent
+            : discountPercent
+        }
+        taxRate={activeTaxRate}
+        pricesIncludeTax={pricesIncludeTax}
+        defaultDocumentType={
+          pendingSplitCheckout
+            ? pendingSplitCheckout.documentType
+            : documentType
+        }
+        splitBadgeLabel={
+          pendingSplitCheckout ? 'Cuenta separada' : undefined
+        }
         onDocumentTypeChange={setDocumentType}
-        onServiceTypeChange={setServiceType}
-        onTableNumberChange={setTableNumber}
-        onClose={() => setCheckoutOpen(false)}
+        onServiceTypeChange={pendingSplitCheckout ? undefined : setServiceType}
+        onTableNumberChange={pendingSplitCheckout ? undefined : setTableNumber}
+        onClose={() => {
+          setCheckoutOpen(false);
+          setPendingSplitCheckout(null);
+        }}
         onConfirmPayment={handleConfirmPayment}
       />
 

@@ -1326,3 +1326,32 @@ export function getPromotionRemainingLabel(
   if (hours >= 1) return `Quedan ${hours}h ${mins}m`;
   return `Quedan ${Math.max(1, mins)}m`;
 }
+
+/**
+ * Divide una lista de ítems de una cuenta en los ítems seleccionados para cobrar ahora
+ * y los ítems que quedan pendientes en la mesa / ticket.
+ */
+export function splitCartItemsBySelection(
+  items: CartItem[],
+  selectedQuantities: Record<string, number>
+): { selectedItems: CartItem[]; remainingItems: CartItem[] } {
+  const selectedItems: CartItem[] = [];
+  const remainingItems: CartItem[] = [];
+
+  for (const item of items) {
+    const rawQty = Number(selectedQuantities[item.cartItemId] ?? 0);
+    const take = Math.max(
+      0,
+      Math.min(item.quantity, Number.isFinite(rawQty) ? Math.floor(rawQty) : 0)
+    );
+    const rem = item.quantity - take;
+    if (take > 0) {
+      selectedItems.push({ ...item, quantity: take });
+    }
+    if (rem > 0) {
+      remainingItems.push({ ...item, quantity: rem });
+    }
+  }
+
+  return { selectedItems, remainingItems };
+}

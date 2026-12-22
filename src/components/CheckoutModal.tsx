@@ -31,6 +31,7 @@ interface CheckoutModalProps {
   taxRate?: number;
   pricesIncludeTax?: boolean;
   defaultDocumentType?: '01' | '02';
+  splitBadgeLabel?: string;
   onDocumentTypeChange?: (docType: '01' | '02') => void;
   onServiceTypeChange?: (type: ServiceType) => void;
   onTableNumberChange?: (table: number) => void;
@@ -68,6 +69,7 @@ export function CheckoutModal({
   taxRate = 15,
   pricesIncludeTax = true,
   defaultDocumentType = '01',
+  splitBadgeLabel,
   onDocumentTypeChange,
   onServiceTypeChange,
   onTableNumberChange,
@@ -181,50 +183,61 @@ export function CheckoutModal({
             >
               Cobrar pedido
             </h2>
-            <div className="inline-flex items-center gap-1 bg-[#F3F4F6] border border-[#E5E7EB] rounded-lg p-0.5 text-[11px]">
-              <button
-                type="button"
-                onClick={() => onServiceTypeChange?.('para_llevar')}
-                className={`px-2 py-0.5 rounded-md font-bold cursor-pointer transition-colors ${
-                  serviceType !== 'mesa'
-                    ? 'bg-white text-[#C2410C] shadow-2xs border border-[#FED7AA]'
-                    : 'text-[#57534E] hover:text-[#18181B]'
-                }`}
-              >
-                Para llevar
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onServiceTypeChange?.('mesa');
-                  if (!tableNumber || tableNumber < 1) onTableNumberChange?.(1);
-                }}
-                className={`px-2 py-0.5 rounded-md font-bold cursor-pointer transition-colors ${
-                  serviceType === 'mesa'
-                    ? 'bg-white text-[#C2410C] shadow-2xs border border-[#FED7AA]'
-                    : 'text-[#57534E] hover:text-[#18181B]'
-                }`}
-              >
-                Mesa
-              </button>
-              {serviceType === 'mesa' && (
-                <input
-                  type="number"
-                  min={1}
-                  max={99}
-                  aria-label="Número de mesa"
-                  value={tableNumber || 1}
-                  onFocus={(e) => e.target.select()}
-                  onChange={(e) => {
-                    const n = parseInt(e.target.value, 10);
-                    if (Number.isFinite(n) && n >= 1) {
-                      onTableNumberChange?.(Math.min(99, n));
-                    }
+            {splitBadgeLabel && (
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FFF3EC] text-[#C2410C] border border-[#FED7AA]">
+                {splitBadgeLabel}
+              </span>
+            )}
+            {onServiceTypeChange ? (
+              <div className="inline-flex items-center gap-1 bg-[#F3F4F6] border border-[#E5E7EB] rounded-lg p-0.5 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => onServiceTypeChange('para_llevar')}
+                  className={`px-2 py-0.5 rounded-md font-bold cursor-pointer transition-colors ${
+                    serviceType !== 'mesa'
+                      ? 'bg-white text-[#C2410C] shadow-2xs border border-[#FED7AA]'
+                      : 'text-[#57534E] hover:text-[#18181B]'
+                  }`}
+                >
+                  Para llevar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onServiceTypeChange('mesa');
+                    if (!tableNumber || tableNumber < 1) onTableNumberChange?.(1);
                   }}
-                  className="w-10 text-center font-mono font-extrabold text-[#18181B] bg-white border border-[#FED7AA] rounded-md py-0.5 focus:outline-none focus:border-[#F26B21]"
-                />
-              )}
-            </div>
+                  className={`px-2 py-0.5 rounded-md font-bold cursor-pointer transition-colors ${
+                    serviceType === 'mesa'
+                      ? 'bg-white text-[#C2410C] shadow-2xs border border-[#FED7AA]'
+                      : 'text-[#57534E] hover:text-[#18181B]'
+                  }`}
+                >
+                  Mesa
+                </button>
+                {serviceType === 'mesa' && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={99}
+                    aria-label="Número de mesa"
+                    value={tableNumber || 1}
+                    onFocus={(e) => e.target.select()}
+                    onChange={(e) => {
+                      const n = parseInt(e.target.value, 10);
+                      if (Number.isFinite(n) && n >= 1) {
+                        onTableNumberChange?.(Math.min(99, n));
+                      }
+                    }}
+                    className="w-10 text-center font-mono font-extrabold text-[#18181B] bg-white border border-[#FED7AA] rounded-md py-0.5 focus:outline-none focus:border-[#F26B21]"
+                  />
+                )}
+              </div>
+            ) : (
+              <span className="text-xs font-semibold text-[#57534E]">
+                {serviceType === 'mesa' ? `Mesa ${tableNumber || 1}` : 'Para llevar'}
+              </span>
+            )}
           </div>
           <button
             type="button"

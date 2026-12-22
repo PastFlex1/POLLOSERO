@@ -550,3 +550,41 @@ test('combos: descuentan cada componente (porciones → su pollo principal)', as
   assert.equal(availableUnits(combo, products), 2);
   assert.equal(describeCombo(combo, products), '1 Medio + 2 Papas + 1 Cola');
 });
+
+test('splitCartItemsBySelection separa los ítems elegidos y deja el resto pendiente', async () => {
+  const { splitCartItemsBySelection } = await import('./posLogic');
+  const a: CartItem = {
+    cartItemId: 'c1',
+    productId: 'p1',
+    name: 'Pollo Entero',
+    variant: 'Ala y Pechuga',
+    unitPrice: 20,
+    quantity: 2,
+    chickenUnits: 1,
+    note: '',
+  };
+  const b: CartItem = {
+    cartItemId: 'c2',
+    productId: 'p2',
+    name: 'Cola 300ml',
+    unitPrice: 0.5,
+    quantity: 3,
+    chickenUnits: 0,
+    note: '',
+  };
+
+  const split1 = splitCartItemsBySelection([a, b], { c1: 1, c2: 2 });
+  assert.deepEqual(
+    split1.selectedItems.map((i) => [i.cartItemId, i.quantity]),
+    [['c1', 1], ['c2', 2]]
+  );
+  assert.deepEqual(
+    split1.remainingItems.map((i) => [i.cartItemId, i.quantity]),
+    [['c1', 1], ['c2', 1]]
+  );
+
+  const splitAll = splitCartItemsBySelection([a, b], { c1: 99, c2: 3 });
+  assert.equal(splitAll.selectedItems.length, 2);
+  assert.equal(splitAll.selectedItems[0].quantity, 2);
+  assert.equal(splitAll.remainingItems.length, 0);
+});

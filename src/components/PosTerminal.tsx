@@ -77,6 +77,7 @@ interface PosTerminalProps {
   onDocumentTypeChange?: (docType: '01' | '02') => void;
   onOpenCheckout: () => void;
   onSaveToTable?: () => void;
+  onOpenSplitBill?: () => void;
   onOpenHeldTickets: () => void;
   onScanNotFound: (code: string) => void;
 }
@@ -115,6 +116,7 @@ export function PosTerminal({
   onDocumentTypeChange,
   onOpenCheckout,
   onSaveToTable,
+  onOpenSplitBill,
   onScanNotFound,
 }: PosTerminalProps) {
   const [selectedCategory, setSelectedCategory] = useState<'todos' | CategoryId>('todos');
@@ -760,6 +762,16 @@ export function PosTerminal({
             </p>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
+            {totals.totalItems > 1 && onOpenSplitBill && (
+              <button
+                type="button"
+                onClick={onOpenSplitBill}
+                title="Dividir cuenta por productos"
+                className="text-xs font-bold text-[#C2410C] bg-[#FFF3EC] hover:bg-[#FFEDD5] border border-[#FED7AA] px-2 py-1 rounded-md transition-colors cursor-pointer"
+              >
+                Dividir
+              </button>
+            )}
             {cart.length > 0 && (
               <button
                 type="button"
