@@ -1,4 +1,4 @@
-import { Banknote, Building2, CreditCard, Plus, Smartphone, X } from 'lucide-react';
+import { Banknote, Building2, CreditCard, Plus, Smartphone, Split, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { CartItem, PaymentMethod, Promotion, ServiceType } from '../types/pos';
 import {
@@ -32,6 +32,7 @@ interface CheckoutModalProps {
   pricesIncludeTax?: boolean;
   defaultDocumentType?: '01' | '02';
   splitBadgeLabel?: string;
+  onOpenSplitBill?: () => void;
   onDocumentTypeChange?: (docType: '01' | '02') => void;
   onServiceTypeChange?: (type: ServiceType) => void;
   onTableNumberChange?: (table: number) => void;
@@ -70,6 +71,7 @@ export function CheckoutModal({
   pricesIncludeTax = true,
   defaultDocumentType = '01',
   splitBadgeLabel,
+  onOpenSplitBill,
   onDocumentTypeChange,
   onServiceTypeChange,
   onTableNumberChange,
@@ -625,7 +627,17 @@ export function CheckoutModal({
           )}
 
           {/* Footer Actions */}
-          <div className="pt-1 flex items-center justify-end gap-2.5 border-t border-[#F1EFEA]">
+          <div className="pt-1 flex flex-wrap items-center justify-end gap-2.5 border-t border-[#F1EFEA]">
+            {!splitBadgeLabel && totals.totalItems > 1 && onOpenSplitBill && (
+              <button
+                type="button"
+                onClick={onOpenSplitBill}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-bold text-[#C2410C] bg-[#FFF3EC] hover:bg-[#FFEDD5] border border-[#FED7AA] rounded-lg transition-colors cursor-pointer mr-auto"
+              >
+                <Split className="w-4 h-4" aria-hidden="true" />
+                <span>Dividir cuenta</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}

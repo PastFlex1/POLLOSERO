@@ -2046,6 +2046,14 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
         splitBadgeLabel={
           pendingSplitCheckout ? 'Cuenta separada' : undefined
         }
+        onOpenSplitBill={
+          !pendingSplitCheckout
+            ? () => {
+                setCheckoutOpen(false);
+                setSplitModalTarget({ source: 'pos' });
+              }
+            : undefined
+        }
         onDocumentTypeChange={setDocumentType}
         onServiceTypeChange={pendingSplitCheckout ? undefined : setServiceType}
         onTableNumberChange={pendingSplitCheckout ? undefined : setTableNumber}
