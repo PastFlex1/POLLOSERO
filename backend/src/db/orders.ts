@@ -86,7 +86,7 @@ export interface NewCreditNoteInput {
 
 export const ORDER_STATUSES: readonly OrderStatus[] = ['preparando', 'listo', 'entregado', 'cancelado'];
 export const SRI_STATUSES: readonly SriStatus[] = ['autorizada', 'devuelta', 'pendiente', 'anulada'];
-const SERVICE_TYPES: readonly ServiceType[] = ['para_llevar', 'mesa', 'domicilio'];
+const SERVICE_TYPES: readonly ServiceType[] = ['local', 'para_llevar', 'mesa', 'domicilio'];
 const PAYMENT_METHODS: readonly PaymentMethod[] = ['efectivo', 'tarjeta', 'transferencia'];
 
 /* ------------------------------ validación ------------------------------ */

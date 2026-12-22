@@ -662,7 +662,11 @@ export function PosTerminal({
               )}
               <span aria-hidden="true"> · </span>
               <span className="font-bold text-[#C2410C]">
-                {serviceType === 'mesa' ? `Mesa ${tableNumber || 1}` : 'Para llevar'}
+                {serviceType === 'mesa'
+                  ? `Mesa ${tableNumber || 1}`
+                  : serviceType === 'para_llevar'
+                  ? 'Para llevar'
+                  : 'En el local'}
               </span>
             </p>
           </div>

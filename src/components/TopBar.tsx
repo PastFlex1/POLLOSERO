@@ -65,7 +65,7 @@ export function TopBar({
   onTabChange,
   sriReturnedCount,
   occupiedTablesCount = 0,
-  serviceType = 'para_llevar',
+  serviceType = 'local',
   tableNumber,
   onSelectTakeaway,
   companyName,
@@ -210,7 +210,7 @@ export function TopBar({
                 }
               }}
               className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === 'caja' && serviceType !== 'mesa'
+                activeTab === 'caja' && serviceType === 'para_llevar'
                   ? 'bg-white text-[#C2410C]'
                   : 'text-white bg-white/15 hover:bg-white/25'
               }`}

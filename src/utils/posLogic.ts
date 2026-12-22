@@ -622,10 +622,13 @@ export function formatServiceLabel(
   if (order.serviceType === 'mesa') {
     return `Mesa ${order.tableNumber ?? 1}`;
   }
+  if (order.serviceType === 'para_llevar') {
+    return 'Para llevar';
+  }
   if (order.serviceType === 'domicilio') {
     return 'Domicilio';
   }
-  return 'Para llevar';
+  return 'En el local';
 }
 
 export function formatPaymentLabel(method: PaymentMethod): string {

@@ -194,9 +194,20 @@ export function CheckoutModal({
               <div className="inline-flex items-center gap-1 bg-[#F3F4F6] border border-[#E5E7EB] rounded-lg p-0.5 text-[11px]">
                 <button
                   type="button"
+                  onClick={() => onServiceTypeChange('local')}
+                  className={`px-2 py-0.5 rounded-md font-bold cursor-pointer transition-colors ${
+                    serviceType !== 'mesa' && serviceType !== 'para_llevar'
+                      ? 'bg-white text-[#C2410C] shadow-2xs border border-[#FED7AA]'
+                      : 'text-[#57534E] hover:text-[#18181B]'
+                  }`}
+                >
+                  En el local
+                </button>
+                <button
+                  type="button"
                   onClick={() => onServiceTypeChange('para_llevar')}
                   className={`px-2 py-0.5 rounded-md font-bold cursor-pointer transition-colors ${
-                    serviceType !== 'mesa'
+                    serviceType === 'para_llevar'
                       ? 'bg-white text-[#C2410C] shadow-2xs border border-[#FED7AA]'
                       : 'text-[#57534E] hover:text-[#18181B]'
                   }`}
@@ -237,7 +248,11 @@ export function CheckoutModal({
               </div>
             ) : (
               <span className="text-xs font-semibold text-[#57534E]">
-                {serviceType === 'mesa' ? `Mesa ${tableNumber || 1}` : 'Para llevar'}
+                {serviceType === 'mesa'
+                  ? `Mesa ${tableNumber || 1}`
+                  : serviceType === 'para_llevar'
+                  ? 'Para llevar'
+                  : 'En el local'}
               </span>
             )}
           </div>

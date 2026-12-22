@@ -159,7 +159,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
 
   // Active Ticket (Draft Order) state
   const [cart, setCart] = useState<CartItem[]>([]);
-  const [serviceType, setServiceType] = useState<ServiceType>('para_llevar');
+  const [serviceType, setServiceType] = useState<ServiceType>('local');
   const [tableNumber, setTableNumber] = useState<number>(1);
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>('cust-cf');
   const [customerName, setCustomerName] = useState<string>('');
@@ -337,7 +337,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
         : `Mesa ${tableNumber}`;
     }
     if (customerName.trim()) return customerName.trim();
-    return serviceType === 'domicilio' ? 'Pedido a domicilio' : 'Ticket mostrador';
+    return serviceType === 'para_llevar' ? 'Para llevar' : 'En el local';
   };
 
   const handleParkCurrentTicket = (customLabel: string) => {
@@ -360,7 +360,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
       heldTickets: [held, ...prev.heldTickets],
     }));
     handleClearCart();
-    setServiceType('para_llevar');
+    setServiceType('local');
     setOpenTicketsModalOpen(false);
     showToast(`Ticket "${held.label}" guardado en tickets abiertos.`);
   };
@@ -514,7 +514,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
     }));
     if (target && serviceType === 'mesa' && tableNumber === target.number) {
       handleClearCart();
-      setServiceType('para_llevar');
+      setServiceType('local');
     }
     showToast(`${target?.name || 'Mesa'} marcada como libre.`);
   };
@@ -555,7 +555,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
     }));
 
     handleClearCart();
-    setServiceType('para_llevar');
+    setServiceType('local');
     showToast(`Pedido guardado en Mesa ${targetNum}.`);
   };
 
@@ -752,7 +752,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
         }
         if (split.source === 'pos') {
           handleClearCart();
-          setServiceType('para_llevar');
+          setServiceType('local');
         }
         setPendingSplitCheckout(null);
         setCheckoutOpen(false);
@@ -792,7 +792,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
           (tk) => !(tk.serviceType === 'mesa' && tk.tableNumber === paidTableNum)
         ),
       }));
-      setServiceType('para_llevar');
+      setServiceType('local');
     }
 
     setCheckoutOpen(false);
@@ -801,6 +801,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
       setReceiptOrder(newOrder);
     }
     handleClearCart();
+    if (serviceType === 'para_llevar') setServiceType('local');
     showToast(
       serviceType === 'mesa'
         ? `${docLabel} ${newOrder.invoiceNumber} cobrada y Mesa ${tableNumber} desocupada.`
@@ -1661,7 +1662,9 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
         serviceType={serviceType}
         tableNumber={tableNumber}
         onSelectTakeaway={() => {
-          setServiceType('para_llevar');
+          setServiceType((prev) =>
+            activeTab === 'caja' && prev === 'para_llevar' ? 'local' : 'para_llevar'
+          );
           setActiveTab('caja');
         }}
         ovenAvailable={posState.ovenAvailable}

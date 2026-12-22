@@ -75,7 +75,7 @@ export interface StockMovement {
   quantity: number;
 }
 
-export type ServiceType = 'para_llevar' | 'mesa' | 'domicilio';
+export type ServiceType = 'local' | 'para_llevar' | 'mesa' | 'domicilio';
 
 export type PaymentMethod = 'efectivo' | 'tarjeta' | 'transferencia';
 
