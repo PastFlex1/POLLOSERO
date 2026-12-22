@@ -12,9 +12,12 @@ interface ComboItemsFieldProps {
   onEnabledChange: (enabled: boolean) => void;
   items: ComboItem[];
   onItemsChange: (items: ComboItem[]) => void;
+  /** Si antes tenía una sola materia prima seleccionada, la conserva al activar múltiples. */
+  fallbackParentId?: string;
+  fallbackParentQty?: number;
 }
 
-/** "Es un combo": lista de productos que lleva; al venderlo se descuenta cada uno. */
+/** "Receta o combo": lista de materias primas/productos que lleva; al venderlo descuenta cada uno. */
 export function ComboItemsField({
   idPrefix,
   products,
@@ -23,10 +26,12 @@ export function ComboItemsField({
   onEnabledChange,
   items,
   onItemsChange,
+  fallbackParentId,
+  fallbackParentQty = 1,
 }: ComboItemsFieldProps) {
   const options = products
     .filter((p) => p.id !== selfId && !isCombo(p))
-    .map((p) => ({ value: p.id, label: p.name, badge: `#${p.sku}` }));
+    .map((p) => ({ value: p.id, label: p.name, badge: `stock ${p.stock}` }));
 
   const update = (index: number, patch: Partial<ComboItem>) =>
     onItemsChange(items.map((it, i) => (i === index ? { ...it, ...patch } : it)));
@@ -39,14 +44,22 @@ export function ComboItemsField({
           type="checkbox"
           checked={enabled}
           onChange={(e) => {
-            onEnabledChange(e.target.checked);
-            if (e.target.checked && items.length === 0) {
-              onItemsChange([{ productId: '', quantity: 1 }]);
+            const checked = e.target.checked;
+            onEnabledChange(checked);
+            if (checked && items.length === 0) {
+              if (fallbackParentId) {
+                onItemsChange([
+                  { productId: fallbackParentId, quantity: fallbackParentQty > 0 ? fallbackParentQty : 1 },
+                  { productId: '', quantity: 1 },
+                ]);
+              } else {
+                onItemsChange([{ productId: '', quantity: 1 }]);
+              }
             }
           }}
           className="accent-[#C2410C]"
         />
-        Es un combo (descuenta del inventario cada producto que lleva)
+        Receta o combo (descuenta varias materias primas / productos del inventario)
       </label>
 
       {enabled && (
@@ -56,27 +69,27 @@ export function ComboItemsField({
               <div className="flex-1 min-w-0">
                 <CustomSelect
                   id={`${idPrefix}-combo-item-${index}`}
-                  ariaLabel={`Producto ${index + 1} del combo`}
+                  ariaLabel={`Materia prima o producto ${index + 1}`}
                   size="sm"
                   searchable
-                  placeholder="Elegir producto..."
+                  placeholder="Elegir materia prima o producto..."
                   value={item.productId}
                   onChange={(val) => update(index, { productId: val })}
                   options={options}
                 />
               </div>
               <input
-                aria-label={`Cantidad del producto ${index + 1}`}
+                aria-label={`Cantidad de materia prima ${index + 1}`}
                 type="number"
-                min={1}
-                step={1}
+                min={0.001}
+                step="any"
                 value={item.quantity}
                 onChange={(e) => update(index, { quantity: Number(e.target.value) })}
-                className="w-16 px-2 py-1.5 text-xs font-mono tabular-nums bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] focus:outline-none focus:border-[#C2410C]"
+                className="w-20 px-2 py-1.5 text-xs font-mono tabular-nums bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] focus:outline-none focus:border-[#C2410C]"
               />
               <button
                 type="button"
-                aria-label={`Quitar producto ${index + 1} del combo`}
+                aria-label={`Quitar materia prima ${index + 1}`}
                 onClick={() => onItemsChange(items.filter((_, i) => i !== index))}
                 className="p-1.5 rounded-lg text-[#B91C1C] hover:bg-[#FEF2F2] cursor-pointer"
               >
@@ -90,10 +103,10 @@ export function ComboItemsField({
             className="inline-flex items-center gap-1 text-xs font-semibold text-[#C2410C] hover:text-[#9A3412] cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-            Agregar producto
+            Agregar materia prima / producto
           </button>
           <p className="text-[11px] text-[#57534E]">
-            Para medio pollo, presas o cuartos, elige la porción: descuenta de su pollo principal.
+            Ideal para platos con varios ingredientes (ej. 1 Pan + 1 Carne + 1 Huevo + 1 Queso) o combos. Al venderlo descuenta cada uno.
           </p>
         </div>
       )}
@@ -101,15 +114,19 @@ export function ComboItemsField({
   );
 }
 
-/** Errores del contenido de un combo antes de guardar. */
+/** Errores del contenido de una receta o combo antes de guardar. */
 export function validateComboItems(items: ComboItem[]): string[] {
-  if (items.length === 0) return ['Agrega al menos un producto al combo.'];
+  if (items.length === 0) return ['Agrega al menos una materia prima o producto.'];
   const errors: string[] = [];
-  if (items.some((it) => !it.productId)) errors.push('Elige el producto de cada línea del combo.');
-  if (items.some((it) => !Number.isInteger(it.quantity) || it.quantity < 1)) {
-    errors.push('La cantidad de cada producto del combo debe ser un entero mayor a 0.');
+  if (items.some((it) => !it.productId)) {
+    errors.push('Elige la materia prima o producto de cada línea.');
+  }
+  if (items.some((it) => !Number.isFinite(it.quantity) || it.quantity <= 0)) {
+    errors.push('La cantidad de cada ingrediente debe ser mayor a 0.');
   }
   const ids = items.map((it) => it.productId).filter(Boolean);
-  if (new Set(ids).size !== ids.length) errors.push('Un producto aparece dos veces en el combo: suma las cantidades.');
+  if (new Set(ids).size !== ids.length) {
+    errors.push('Una materia prima aparece dos veces: suma sus cantidades en una sola línea.');
+  }
   return errors;
 }

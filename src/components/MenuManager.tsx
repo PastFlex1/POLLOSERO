@@ -379,7 +379,7 @@ export function MenuManager({
       cost: cleanCost,
       stock: cleanStock,
       minStock: cleanMinStock,
-      chickenUnits: parsedUnits,
+      chickenUnits: formIsCombo ? 0 : parsedUnits,
       portionOfId: !formIsCombo && formPortionOfId ? formPortionOfId : undefined,
       comboItems: formIsCombo ? formComboItems : undefined,
       available: formAvailable,
@@ -865,6 +865,8 @@ export function MenuManager({
                 onEnabledChange={setFormIsCombo}
                 items={formComboItems}
                 onItemsChange={setFormComboItems}
+                fallbackParentId={formPortionOfId || undefined}
+                fallbackParentQty={parseFloat(formChickenUnits) || 1}
               />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {!formIsCombo && (

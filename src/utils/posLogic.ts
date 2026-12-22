@@ -61,6 +61,15 @@ export function effectiveChickenUnits(
   product: Pick<Product, 'id' | 'category' | 'chickenUnits' | 'name' | 'portionOfId' | 'comboItems'>,
   products: Product[]
 ): number {
+  const components = getComboComponents(product, products);
+  if (components.length > 0) {
+    return roundChickens(
+      components.reduce(
+        (sum, c) => sum + c.quantity * effectiveChickenUnits(c.product, products),
+        0
+      )
+    );
+  }
   const parent = getPortionParent(product, products);
   if (parent) {
     return isChickenProduct(parent) ? product.chickenUnits : 0;

@@ -605,4 +605,28 @@ test('effectiveChickenUnits devuelve 0 cuando una porción descuenta de un produ
   assert.deepEqual(computeStockMovements([{ productId: 'burg', quantity: 2 }], catalog), [
     { productId: 'pan', quantity: 2 },
   ]);
+
+  const carne = { ...base, id: 'carne', name: 'Carne molida', category: 'guarniciones', stock: 10, chickenUnits: 0, portionOfId: undefined, comboItems: undefined };
+  const queso = { ...base, id: 'queso', name: 'Queso chedar', category: 'guarniciones', stock: 15, chickenUnits: 0, portionOfId: undefined, comboItems: undefined };
+  const receta = {
+    ...base,
+    id: 'receta-burg',
+    name: 'Hamburguesa completa',
+    category: 'combos',
+    stock: 0,
+    chickenUnits: 1,
+    portionOfId: undefined,
+    comboItems: [
+      { productId: 'pan', quantity: 1 },
+      { productId: 'carne', quantity: 0.25 },
+      { productId: 'queso', quantity: 1 },
+    ],
+  };
+  const catalogReceta = [...catalog, carne, queso, receta];
+  assert.equal(effectiveChickenUnits(receta, catalogReceta), 0);
+  assert.deepEqual(computeStockMovements([{ productId: 'receta-burg', quantity: 2 }], catalogReceta), [
+    { productId: 'pan', quantity: 2 },
+    { productId: 'carne', quantity: 0.5 },
+    { productId: 'queso', quantity: 2 },
+  ]);
 });
