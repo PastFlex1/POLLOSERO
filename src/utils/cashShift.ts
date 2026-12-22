@@ -4,6 +4,7 @@ import {
   CashShiftSummary,
   Order,
   Purchase,
+  RegisterConfig,
   ShiftClosure,
 } from '../types/pos';
 
@@ -33,16 +34,91 @@ export const isWithinShift = (dateStr: string, shift: Pick<CashShift, 'openedAt'
 };
 
 /** Detecta si un turno abierto viene de un día calendario anterior */
-export const isShiftFromPreviousDay = (shift: Pick<CashShift, 'status' | 'openedAt'>): boolean => {
+export const isShiftFromPreviousDay = (
+  shift: Pick<CashShift, 'status' | 'openedAt'>,
+  now: Date = new Date()
+): boolean => {
   if (shift.status !== 'open') return false;
   const opened = new Date(shift.openedAt);
-  const now = new Date();
+  if (Number.isNaN(opened.getTime())) return false;
   return (
     opened.getFullYear() !== now.getFullYear() ||
     opened.getMonth() !== now.getMonth() ||
     opened.getDate() !== now.getDate()
   );
 };
+
+export const DEFAULT_CASH_CLOSE_REMINDER_HOUR = '21:00';
+
+export interface CloseReminderCheck {
+  remind: boolean;
+  reason: 'previous_day' | 'closing_hour' | 'long_shift' | null;
+  title: string;
+  message: string;
+}
+
+function parseHourMinutes(hhmm: string | undefined): number {
+  const match = /^(\d{1,2}):(\d{2})$/.exec((hhmm || '').trim());
+  if (!match) return 21 * 60;
+  const h = Math.min(23, Math.max(0, Number(match[1])));
+  const m = Math.min(59, Math.max(0, Number(match[2])));
+  return h * 60 + m;
+}
+
+/**
+ * Determina si conviene recordar al cajero que cierre el turno de caja:
+ * - Si el turno quedó abierto desde un día anterior.
+ * - Si lleva más de 12 horas abierto.
+ * - Si superó la hora programada de cierre (por defecto 21:00).
+ */
+export function shouldRemindCloseCashShift(
+  shift: Pick<CashShift, 'status' | 'openedAt'> | undefined,
+  registerConfig?: Pick<RegisterConfig, 'cashReminderEnabled' | 'cashReminderHour'>,
+  now: Date = new Date()
+): CloseReminderCheck {
+  if (!shift || shift.status !== 'open') {
+    return { remind: false, reason: null, title: '', message: '' };
+  }
+
+  if (isShiftFromPreviousDay(shift, now)) {
+    const openedDate = new Date(shift.openedAt).toLocaleDateString('es-EC');
+    return {
+      remind: true,
+      reason: 'previous_day',
+      title: 'Turno abierto de un día anterior',
+      message: `Tienes un turno de caja abierto desde el ${openedDate}. Haz el arqueo y cierra la caja antes de continuar con la jornada de hoy.`,
+    };
+  }
+
+  if (registerConfig?.cashReminderEnabled === false) {
+    return { remind: false, reason: null, title: '', message: '' };
+  }
+
+  const targetHour = registerConfig?.cashReminderHour || DEFAULT_CASH_CLOSE_REMINDER_HOUR;
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  const targetMinutes = parseHourMinutes(targetHour);
+
+  if (nowMinutes >= targetMinutes) {
+    return {
+      remind: true,
+      reason: 'closing_hour',
+      title: 'Hora sugerida de cierre de caja',
+      message: `Ya pasó la hora programada de cierre (${targetHour}). Recuerda cuadrar y cerrar la caja al finalizar el turno.`,
+    };
+  }
+
+  const openedMs = new Date(shift.openedAt).getTime();
+  if (!Number.isNaN(openedMs) && now.getTime() - openedMs >= 12 * 3_600_000) {
+    return {
+      remind: true,
+      reason: 'long_shift',
+      title: 'Recordatorio de cierre de caja',
+      message: 'El turno actual supera las 12 horas abierto. Recuerda realizar tu arqueo y cierre de caja.',
+    };
+  }
+
+  return { remind: false, reason: null, title: '', message: '' };
+}
 
 export interface ShiftTransaction {
   id: string;

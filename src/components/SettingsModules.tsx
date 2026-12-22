@@ -491,11 +491,18 @@ function CashConfigPanel({
     setForm({ ...config.register });
   }, [config.register]);
 
+  const formReminderEnabled = form.cashReminderEnabled !== false;
+  const savedReminderEnabled = config.register.cashReminderEnabled !== false;
+  const formReminderHour = form.cashReminderHour || '21:00';
+  const savedReminderHour = config.register.cashReminderHour || '21:00';
+
   const dirty =
     form.registerName !== config.register.registerName ||
     form.defaultOpeningFloat !== config.register.defaultOpeningFloat ||
     form.allowNegativeStock !== config.register.allowNegativeStock ||
-    form.autoPrintReceipt !== config.register.autoPrintReceipt;
+    form.autoPrintReceipt !== config.register.autoPrintReceipt ||
+    formReminderEnabled !== savedReminderEnabled ||
+    formReminderHour !== savedReminderHour;
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -510,6 +517,8 @@ function CashConfigPanel({
           defaultOpeningFloat: cleanedFloat,
           allowNegativeStock: form.allowNegativeStock,
           autoPrintReceipt: form.autoPrintReceipt,
+          cashReminderEnabled: formReminderEnabled,
+          cashReminderHour: formReminderHour,
         },
       }),
       'Configuración de caja guardada.'
@@ -590,6 +599,39 @@ function CashConfigPanel({
             }}
           />
         </label>
+
+        <div className="p-3.5 bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl flex flex-wrap items-center justify-between gap-3">
+          <label className="flex items-center gap-2.5 text-xs font-semibold text-[#18181B] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={formReminderEnabled}
+              onChange={(e) => {
+                setForm((prev) => ({
+                  ...prev,
+                  cashReminderEnabled: e.target.checked,
+                }));
+                setSavedMsg(null);
+              }}
+            />
+            <span>Recordatorio automático para cerrar caja al final del día</span>
+          </label>
+          <div className="flex items-center gap-2">
+            <label htmlFor="rcfg-reminder-hour" className="text-xs text-[#6B7280] font-medium">
+              Hora aviso:
+            </label>
+            <input
+              id="rcfg-reminder-hour"
+              type="time"
+              disabled={!formReminderEnabled}
+              value={formReminderHour}
+              onChange={(e) => {
+                setForm((prev) => ({ ...prev, cashReminderHour: e.target.value }));
+                setSavedMsg(null);
+              }}
+              className="px-2.5 py-1 text-xs font-mono font-bold bg-white border border-[#D1D5DB] rounded-lg disabled:opacity-50"
+            />
+          </div>
+        </div>
       </div>
 
       <SectionSaveFooter

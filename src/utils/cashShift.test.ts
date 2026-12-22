@@ -8,6 +8,7 @@ import {
   denomKey,
   isShiftFromPreviousDay,
   isWithinShift,
+  shouldRemindCloseCashShift,
   totalFromDenominations,
 } from './cashShift';
 
@@ -50,6 +51,63 @@ test('isWithinShift and isShiftFromPreviousDay respect shift boundaries', () => 
     closedAt: undefined,
   };
   assert.equal(isShiftFromPreviousDay(yesterdayShift), true);
+});
+
+test('shouldRemindCloseCashShift detects previous day, long shift, and closing hour', () => {
+  const openTodayMorning: CashShift = {
+    id: 's-today',
+    shiftNumber: 'T-010',
+    status: 'open',
+    openedAt: new Date(2026, 11, 22, 8, 0, 0).toISOString(),
+    openedBy: 'Cajero',
+    openingCash: 100,
+    movements: [],
+  };
+
+  assert.equal(
+    shouldRemindCloseCashShift(
+      openTodayMorning,
+      { cashReminderEnabled: true, cashReminderHour: '21:00' },
+      new Date(2026, 11, 22, 15, 0, 0)
+    ).remind,
+    false
+  );
+
+  assert.equal(
+    shouldRemindCloseCashShift(
+      openTodayMorning,
+      { cashReminderEnabled: true, cashReminderHour: '21:00' },
+      new Date(2026, 11, 22, 21, 5, 0)
+    ).reason,
+    'closing_hour'
+  );
+
+  assert.equal(
+    shouldRemindCloseCashShift(
+      openTodayMorning,
+      { cashReminderEnabled: true, cashReminderHour: '23:30' },
+      new Date(2026, 11, 22, 20, 30, 0)
+    ).reason,
+    'long_shift'
+  );
+
+  assert.equal(
+    shouldRemindCloseCashShift(
+      openTodayMorning,
+      { cashReminderEnabled: true, cashReminderHour: '21:00' },
+      new Date(2026, 11, 23, 9, 0, 0)
+    ).reason,
+    'previous_day'
+  );
+
+  assert.equal(
+    shouldRemindCloseCashShift(
+      { ...openTodayMorning, status: 'closed' },
+      { cashReminderEnabled: true, cashReminderHour: '21:00' },
+      new Date(2026, 11, 22, 22, 0, 0)
+    ).remind,
+    false
+  );
 });
 
 test('computeShiftSummary reconciles cash, transfers, cards, purchases, refunds, and bank deposits within shift', () => {

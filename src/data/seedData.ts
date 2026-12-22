@@ -345,6 +345,8 @@ export function createInitialConfig(): SystemConfig {
       defaultOpeningFloat: 150,
       allowNegativeStock: false,
       autoPrintReceipt: true,
+      cashReminderEnabled: true,
+      cashReminderHour: '21:00',
     },
     paymentMethods: [
       { id: 'pm-cash', key: 'efectivo', name: 'Efectivo', sriCode: '01', active: true },

@@ -1,5 +1,6 @@
 import {
   AlertCircle,
+  Bell,
   Boxes,
   Building2,
   Calculator,
@@ -11,6 +12,7 @@ import {
   FolderTree,
   History,
   LayoutDashboard,
+  Lock,
   LogOut,
   Menu,
   Percent,
@@ -39,6 +41,8 @@ interface TopBarProps {
   serviceType?: ServiceType;
   tableNumber?: number;
   onSelectTakeaway?: () => void;
+  registerOpen?: boolean;
+  closeReminderActive?: boolean;
   ovenAvailable?: number;
   companyName: string;
   branchName: string;
@@ -68,6 +72,8 @@ export function TopBar({
   serviceType = 'local',
   tableNumber,
   onSelectTakeaway,
+  registerOpen = true,
+  closeReminderActive = false,
   companyName,
   branchName,
   registerName,
@@ -244,6 +250,42 @@ export function TopBar({
                 >
                   {occupiedTablesCount}
                 </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenShiftClose}
+              title={
+                !registerOpen
+                  ? 'La caja está cerrada. Haz clic para abrir turno.'
+                  : closeReminderActive
+                  ? 'Recordatorio pendiente de cierre de caja'
+                  : 'Arqueo y cierre de caja'
+              }
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-bold rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                !registerOpen
+                  ? 'bg-[#FEF2F2] text-[#B91C1C] hover:bg-white'
+                  : closeReminderActive
+                  ? 'bg-[#FEF3C7] text-[#92400E] hover:bg-white'
+                  : 'text-white bg-white/15 hover:bg-white/25'
+              }`}
+            >
+              {!registerOpen ? (
+                <>
+                  <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Abrir Caja</span>
+                </>
+              ) : closeReminderActive ? (
+                <>
+                  <Bell className="w-3.5 h-3.5 animate-pulse" aria-hidden="true" />
+                  <span>Cerrar Caja</span>
+                </>
+              ) : (
+                <>
+                  <span className="w-2 h-2 rounded-full bg-[#4ADE80]" aria-hidden="true" />
+                  <span className="hidden sm:inline">Caja</span>
+                </>
               )}
             </button>
 

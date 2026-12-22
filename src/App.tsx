@@ -1,7 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, logout, type Session } from './api/client';
 import { loadCreditNoteXml, loadOrderXml, orderHasXml } from './api/sriXml';
 import { useServerState, type ServerState } from './api/useServerState';
+import {
+  CloseCashReminderModal,
+  OpenCashRequiredModal,
+} from './components/CashShiftGuardModal';
 import { CheckoutModal } from './components/CheckoutModal';
 import { CreditNotesView } from './components/CreditNotesView';
 import { DashboardView } from './components/DashboardView';
@@ -61,6 +65,7 @@ import {
   getProductPromotionPrice,
   roundMoney,
 } from './utils/posLogic';
+import { computeShiftSummary, shouldRemindCloseCashShift } from './utils/cashShift';
 import { clearLegacyPosState, hasLegacyPosState, loadPosState } from './utils/storage';
 import {
   checkSriAuthorizationByKey,
@@ -207,7 +212,19 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
   const [creditNoteTargetOrderId, setCreditNoteTargetOrderId] = useState<string | null>(null);
   const [shiftModalOpen, setShiftModalOpen] = useState<boolean>(false);
   const [openTicketsModalOpen, setOpenTicketsModalOpen] = useState<boolean>(false);
+  const [openCashGuard, setOpenCashGuard] = useState<{
+    description?: string;
+    onAfterOpen?: () => void;
+  } | null>(null);
+  const [reminderClock, setReminderClock] = useState<number>(() => Date.now());
+  const [reminderSnoozedUntil, setReminderSnoozedUntil] = useState<number>(0);
+  const [reminderDismissedKey, setReminderDismissedKey] = useState<string>('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setReminderClock(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -657,6 +674,13 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
         ? 'mesa'
         : serviceType
       : serviceType;
+    if (!isRegisterOpen) {
+      setOpenCashGuard({
+        description: 'La caja está cerrada; no se puede emitir el comprobante hasta abrir turno.',
+        onAfterOpen: () => setCheckoutOpen(true),
+      });
+      return;
+    }
     const effectiveTableNum = split ? split.tableNumber : tableNumber;
     const effectiveDiscount = split ? split.discountPercent : discountPercent;
     const effectiveCustomerId = split ? split.customer.id : selectedCustomerId;
@@ -992,7 +1016,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
     }));
   };
 
-  const handleEmitCreditNote = async (payload: {
+  const executeEmitCreditNote = async (payload: {
     affectedOrder: Order;
     reason: string;
     items: CartItem[];
@@ -1044,6 +1068,21 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
       }));
       showToast(msg);
     }
+  };
+
+  const handleEmitCreditNote = async (
+    payload: Parameters<typeof executeEmitCreditNote>[0]
+  ) => {
+    if (!isRegisterOpen) {
+      setOpenCashGuard({
+        description: `Para emitir la Nota de Crédito sobre la factura ${payload.affectedOrder.invoiceNumber}, primero abre la caja.`,
+        onAfterOpen: () => {
+          void executeEmitCreditNote(payload);
+        },
+      });
+      return;
+    }
+    await executeEmitCreditNote(payload);
   };
 
   const handleCheckCreditNoteAuth = async (creditNoteId: string) => {
@@ -1513,15 +1552,52 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
     openingCash: posState.openingFloat,
     movements: posState.cashMovements,
   };
+  const isRegisterOpen = Boolean(posState.registerOpen && activeShift.status === 'open');
+
+  const todayKey = new Date(reminderClock).toISOString().slice(0, 10);
+  const currentDismissKey = `${activeShift.id}:${todayKey}`;
+  const closeReminder = useMemo(
+    () =>
+      isRegisterOpen
+        ? shouldRemindCloseCashShift(
+            activeShift,
+            posState.config.register,
+            new Date(reminderClock)
+          )
+        : { remind: false, reason: null, title: '', message: '' },
+    [isRegisterOpen, activeShift, posState.config.register, reminderClock]
+  );
+  const showCloseReminderModal =
+    closeReminder.remind &&
+    reminderDismissedKey !== currentDismissKey &&
+    reminderClock >= reminderSnoozedUntil &&
+    !shiftModalOpen &&
+    !checkoutOpen &&
+    !receiptOrder;
+
+  const activeShiftSummary = useMemo(
+    () => computeShiftSummary(activeShift, posState.orders, posState.purchases).summary,
+    [activeShift, posState.orders, posState.purchases]
+  );
 
   // Register Open / Close & Shift Reconciliation
-  const handleOpenRegister = async (openingAmount: number, note: string) => {
+  const handleOpenRegister = async (openingAmount: number, note: string): Promise<boolean> => {
     try {
       const shift = await server.openShift({ openingCash: roundMoney(openingAmount), note });
       showToast(`Turno ${shift.shiftNumber} abierto correctamente.`);
+      return true;
     } catch (err) {
       showToast(errorMessage(err, 'No se pudo abrir el turno.'));
+      return false;
     }
+  };
+
+  const guardOpenCashThen = (description: string, onProceed: () => void) => {
+    if (isRegisterOpen) {
+      onProceed();
+      return;
+    }
+    setOpenCashGuard({ description, onAfterOpen: onProceed });
   };
 
   const handleAddCashMovement = async (
@@ -1668,10 +1744,18 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
           setActiveTab('caja');
         }}
         ovenAvailable={posState.ovenAvailable}
+        registerOpen={isRegisterOpen}
+        closeReminderActive={closeReminder.remind}
         companyName={posState.config.company.commercialName}
         branchName={posState.config.company.branchName}
         registerName={posState.config.register.registerName}
-        onOpenShiftClose={() => setShiftModalOpen(true)}
+        onOpenShiftClose={() => {
+          if (!isRegisterOpen) {
+            setOpenCashGuard({ description: 'Abre un turno de caja para comenzar a facturar y registrar movimientos.' });
+          } else {
+            setShiftModalOpen(true);
+          }
+        }}
         userName={activeUser.name}
         userRole={session.user.role}
         onLogout={onLogout}
@@ -1735,8 +1819,13 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
             onDiscountPercentChange={setDiscountPercent}
             onDocumentTypeChange={setDocumentType}
             onOpenCheckout={() => {
-              setPendingSplitCheckout(null);
-              setCheckoutOpen(true);
+              guardOpenCashThen(
+                'Antes de cobrar o emitir un comprobante debes tener la caja abierta.',
+                () => {
+                  setPendingSplitCheckout(null);
+                  setCheckoutOpen(true);
+                }
+              );
             }}
             onSaveToTable={handleSaveCurrentCartToTable}
             onOpenSplitBill={() => setSplitModalTarget({ source: 'pos' })}
@@ -1759,7 +1848,12 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
             onOccupyTable={handleOccupyTable}
             onFreeTable={handleFreeTable}
             onOpenTableInPos={(tbl) => handleOpenTableInPos(tbl, false)}
-            onCheckoutTable={(tbl) => handleOpenTableInPos(tbl, true)}
+            onCheckoutTable={(tbl) =>
+              guardOpenCashThen(
+                `Para cobrar ${tbl.name} y emitir su comprobante, primero abre la caja.`,
+                () => handleOpenTableInPos(tbl, true)
+              )
+            }
             onSplitTable={(tbl) => {
               const ticket = posState.heldTickets.find(
                 (tk) => tk.serviceType === 'mesa' && tk.tableNumber === tbl.number
@@ -1995,26 +2089,37 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
         onConfirmSplit={({ selectedItems, remainingItems, customer, documentType: splitDocType }) => {
           const target = splitModalTarget;
           if (!target) return;
-          setPendingSplitCheckout({
-            source: target.source,
-            tableId: target.source === 'table' ? target.table.id : undefined,
-            tableNumber:
-              target.source === 'table'
-                ? target.table.number
-                : serviceType === 'mesa'
-                ? tableNumber
-                : undefined,
-            selectedItems,
-            remainingItems,
-            customer,
-            documentType: splitDocType,
-            discountPercent:
-              target.source === 'table'
-                ? target.ticket.discountPercent
-                : discountPercent,
-          });
-          setSplitModalTarget(null);
-          setCheckoutOpen(true);
+          const proceedToCheckout = () => {
+            setPendingSplitCheckout({
+              source: target.source,
+              tableId: target.source === 'table' ? target.table.id : undefined,
+              tableNumber:
+                target.source === 'table'
+                  ? target.table.number
+                  : serviceType === 'mesa'
+                  ? tableNumber
+                  : undefined,
+              selectedItems,
+              remainingItems,
+              customer,
+              documentType: splitDocType,
+              discountPercent:
+                target.source === 'table'
+                  ? target.ticket.discountPercent
+                  : discountPercent,
+            });
+            setSplitModalTarget(null);
+            setCheckoutOpen(true);
+          };
+          if (!isRegisterOpen) {
+            setSplitModalTarget(null);
+            setOpenCashGuard({
+              description: 'Antes de cobrar la cuenta separada debes abrir la caja.',
+              onAfterOpen: proceedToCheckout,
+            });
+            return;
+          }
+          proceedToCheckout();
         }}
       />
 
@@ -2104,6 +2209,47 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
         onResumeTicket={handleResumeHeldTicket}
         onDeleteTicket={handleDeleteHeldTicket}
         onClose={() => setOpenTicketsModalOpen(false)}
+      />
+
+      <OpenCashRequiredModal
+        open={Boolean(openCashGuard)}
+        defaultFloat={posState.config.register.defaultOpeningFloat}
+        registerName={posState.config.register.registerName}
+        actionDescription={openCashGuard?.description}
+        onConfirmOpen={async (openingCash, note) => {
+          const ok = await handleOpenRegister(openingCash, note);
+          if (ok) {
+            const next = openCashGuard?.onAfterOpen;
+            setOpenCashGuard(null);
+            next?.();
+          }
+          return ok;
+        }}
+        onGoToFullCaja={() => {
+          setOpenCashGuard(null);
+          setActiveTab('caja_turnos');
+        }}
+        onClose={() => setOpenCashGuard(null)}
+      />
+
+      <CloseCashReminderModal
+        open={showCloseReminderModal}
+        reason={closeReminder.reason}
+        title={closeReminder.title}
+        message={closeReminder.message}
+        shift={activeShift}
+        summary={activeShiftSummary}
+        onCloseShiftNow={() => {
+          setReminderDismissedKey(currentDismissKey);
+          setShiftModalOpen(true);
+        }}
+        onSnooze={() => {
+          setReminderSnoozedUntil(Date.now() + 30 * 60_000);
+          showToast('Te recordaremos cerrar la caja en 30 minutos.');
+        }}
+        onDismissToday={() => {
+          setReminderDismissedKey(currentDismissKey);
+        }}
       />
 
       {/* Transient Confirmation Toast */}

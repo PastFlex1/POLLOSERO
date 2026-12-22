@@ -431,6 +431,8 @@ export interface RegisterConfig {
   defaultOpeningFloat: number;
   allowNegativeStock: boolean;
   autoPrintReceipt: boolean;
+  cashReminderEnabled?: boolean;
+  cashReminderHour?: string;
 }
 
 export interface PaymentMethodConfig {
