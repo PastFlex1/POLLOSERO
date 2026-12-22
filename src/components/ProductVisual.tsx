@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Product } from '../types/pos';
 
 interface ProductVisualProps {
@@ -215,11 +215,16 @@ function CustomDishSvg({ product }: { product: Product }) {
 export function ProductVisual({ product }: ProductVisualProps) {
   const [imgError, setImgError] = useState(false);
 
+  useEffect(() => {
+    setImgError(false);
+  }, [product.imageUrl]);
+
   if (product.imageUrl && !imgError) {
     return (
       <img
         src={product.imageUrl}
         alt={product.name}
+        decoding="async"
         referrerPolicy="no-referrer"
         onError={() => setImgError(true)}
         className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"

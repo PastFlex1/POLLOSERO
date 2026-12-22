@@ -22,6 +22,7 @@ import {
   kardexToCsv,
   validateNewProduct,
 } from '../utils/posLogic';
+import { ProductImageField } from './ProductImageField';
 import { CustomDatePicker } from './ui/CustomDatePicker';
 import { CustomSelect } from './ui/CustomSelect';
 import { TablePagination, usePagination } from './ui/TablePagination';
@@ -1430,6 +1431,7 @@ export function AjusteStockView({
   const [newMinStock, setNewMinStock] = useState('6');
   const [newAvailable, setNewAvailable] = useState(true);
   const [newHideInPos, setNewHideInPos] = useState(false);
+  const [newImageUrl, setNewImageUrl] = useState('');
   const [newProductErrors, setNewProductErrors] = useState<string[]>([]);
 
   useEffect(() => {
@@ -1520,6 +1522,7 @@ export function AjusteStockView({
     setNewMinStock('6');
     setNewAvailable(true);
     setNewHideInPos(false);
+    setNewImageUrl('');
     setNewProductErrors([]);
     setNewProductOpen(true);
   };
@@ -1568,6 +1571,7 @@ export function AjusteStockView({
       chickenUnits: 0,
       available: newHideInPos ? true : newAvailable,
       hideInPos: newHideInPos ? true : undefined,
+      imageUrl: newImageUrl.trim() || undefined,
       supportsCutNotes: newCategory === 'pollos' || newCategory === 'combos',
       visualVariant:
         newCategory === 'bebidas'
@@ -1891,6 +1895,12 @@ export function AjusteStockView({
                   className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-lg focus:outline-none focus:border-[#F26B21]"
                 />
               </div>
+
+              <ProductImageField
+                idPrefix="adj-new"
+                imageUrl={newImageUrl}
+                onChange={setNewImageUrl}
+              />
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>

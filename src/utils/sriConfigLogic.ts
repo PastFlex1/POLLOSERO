@@ -412,6 +412,40 @@ export async function prepareCompanyLogo(file: File): Promise<string> {
   }
 }
 
+/** Optimiza la foto de un producto para mostrarla en las tarjetas del POS sin saturar el estado/sync. */
+export async function prepareProductImage(file: File): Promise<string> {
+  if (
+    !['image/png', 'image/jpeg', 'image/webp'].includes(file.type) ||
+    file.size > 5 * 1024 * 1024
+  ) {
+    throw new Error('Selecciona una imagen PNG, JPG o WebP de hasta 5 MB.');
+  }
+  const image = await createImageBitmap(file);
+  try {
+    const scale = Math.min(1, 600 / Math.max(image.width, image.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('El navegador no pudo preparar la imagen.');
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    if (file.type === 'image/png') {
+      const png = canvas.toDataURL('image/png');
+      if (png.length <= 240 * 1024) return png;
+    }
+    let dataUrl = canvas.toDataURL('image/jpeg', 0.86);
+    if (dataUrl.length > 240 * 1024) {
+      dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+    }
+    if (dataUrl.length > 320 * 1024) {
+      throw new Error('Usa una imagen más ligera o con menor resolución.');
+    }
+    return dataUrl;
+  } finally {
+    image.close();
+  }
+}
+
 /* ==================== FIRMA ELECTRÓNICA (.P12 / .PFX) ==================== */
 
 export function computeSignatureStatus(

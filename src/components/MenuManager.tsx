@@ -20,6 +20,8 @@ import {
 } from '../utils/posLogic';
 import { PortionFields } from './ChickenUnitsField';
 import { ComboItemsField, validateComboItems } from './ComboItemsField';
+import { ProductImageField } from './ProductImageField';
+import { ProductVisual } from './ProductVisual';
 import { CustomSelect } from './ui/CustomSelect';
 import { TablePagination, usePagination } from './ui/TablePagination';
 
@@ -204,6 +206,7 @@ export function MenuManager({
   const [formComboItems, setFormComboItems] = useState<ComboItem[]>([]);
   const [formAvailable, setFormAvailable] = useState(true);
   const [formHideInPos, setFormHideInPos] = useState(false);
+  const [formImageUrl, setFormImageUrl] = useState('');
   const [formVariants, setFormVariants] = useState<string[]>([]);
   const [formErrors, setFormErrors] = useState<string[]>([]);
   const [savedCustomVariants, setSavedCustomVariants] = useState<string[]>(loadSavedCustomVariants);
@@ -303,6 +306,7 @@ export function MenuManager({
     setFormComboItems([]);
     setFormAvailable(true);
     setFormHideInPos(false);
+    setFormImageUrl('');
     setFormVariants([]);
     setFormErrors([]);
     setModalOpen(true);
@@ -323,6 +327,7 @@ export function MenuManager({
     setFormComboItems(product.comboItems ? product.comboItems.map((it) => ({ ...it })) : []);
     setFormAvailable(product.available);
     setFormHideInPos(Boolean(product.hideInPos));
+    setFormImageUrl(product.imageUrl ?? '');
     setFormVariants(product.variants ? [...product.variants] : []);
     setFormErrors([]);
     setModalOpen(true);
@@ -393,15 +398,17 @@ export function MenuManager({
       variants: formVariants.length > 0 ? formVariants : undefined,
     };
 
+    const cleanImageUrl = formImageUrl.trim() || undefined;
     if (editingProduct) {
       onUpdateProduct(editingProduct.id, {
         ...commonData,
-        imageUrl: editingProduct.imageUrl,
+        imageUrl: cleanImageUrl,
         visualVariant: editingProduct.visualVariant,
       });
     } else {
       onAddProduct({
         ...commonData,
+        imageUrl: cleanImageUrl,
         visualVariant:
           formCategory === 'bebidas'
             ? 'horchata'
@@ -602,17 +609,24 @@ export function MenuManager({
                     className="hover:bg-[#FAF9F7]/70 transition-colors"
                   >
                     <td className="py-3 px-5">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-[11px] font-semibold text-[#6B7280] bg-[#F3F4F6] px-1.5 py-0.5 rounded shrink-0">
-                          #{product.sku}
-                        </span>
-                        <p className="font-semibold text-[#18181B]">
-                          {product.name}
-                        </p>
+                      <div className="flex items-center gap-3">
+                        <div className="w-11 h-8 rounded-md overflow-hidden border border-[#E5E2DC] bg-[#FAF9F7] shrink-0">
+                          <ProductVisual product={product} />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-[11px] font-semibold text-[#6B7280] bg-[#F3F4F6] px-1.5 py-0.5 rounded shrink-0">
+                              #{product.sku}
+                            </span>
+                            <p className="font-semibold text-[#18181B]">
+                              {product.name}
+                            </p>
+                          </div>
+                          <p className="text-xs text-[#78716C] max-w-md truncate mt-0.5">
+                            {product.description}
+                          </p>
+                        </div>
                       </div>
-                      <p className="text-xs text-[#78716C] max-w-md truncate mt-0.5">
-                        {product.description}
-                      </p>
                       {product.variants && product.variants.length > 0 && (
                         <div className="flex flex-wrap gap-1 mt-1">
                           {product.variants.map((v) => (
@@ -809,6 +823,12 @@ export function MenuManager({
                   className="w-full px-3 py-2 text-sm bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] placeholder:text-[#78716C] focus:outline-none focus:border-[#C2410C]"
                 />
               </div>
+
+              <ProductImageField
+                idPrefix="modal-prod"
+                imageUrl={formImageUrl}
+                onChange={setFormImageUrl}
+              />
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>
