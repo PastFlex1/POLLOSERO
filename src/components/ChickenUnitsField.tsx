@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Product } from '../types/pos';
+import { isChickenProduct } from '../utils/posLogic';
 import { CustomSelect } from './ui/CustomSelect';
 
 /** Fracciones de pollo entero que un producto descuenta del horno. */
@@ -14,29 +15,44 @@ export const CHICKEN_UNIT_PRESETS: { value: string; label: string; badge: string
   { value: '2', label: 'Dos pollos enteros', badge: '2' },
 ];
 
+export const GENERAL_UNIT_PRESETS: { value: string; label: string; badge: string }[] = [
+  { value: '0.5', label: 'Media unidad (0.5)', badge: '½' },
+  { value: '1', label: '1 unidad', badge: '1' },
+  { value: '2', label: '2 unidades', badge: '2' },
+  { value: '3', label: '3 unidades', badge: '3' },
+  { value: '4', label: '4 unidades', badge: '4' },
+];
+
 const CUSTOM = 'custom';
 
-function isPreset(value: string): boolean {
+function isPreset(value: string, presets: { value: string }[]): boolean {
   const n = Number(value);
-  return CHICKEN_UNIT_PRESETS.some((p) => Number(p.value) === n);
+  return presets.some((p) => Number(p.value) === n);
 }
 
 interface ChickenUnitsFieldProps {
   id: string;
   value: string;
   onChange: (value: string) => void;
+  chickenMode?: boolean;
 }
 
-export function ChickenUnitsField({ id, value, onChange }: ChickenUnitsFieldProps) {
-  const [customMode, setCustomMode] = useState(() => value.trim() !== '' && !isPreset(value));
+export function ChickenUnitsField({
+  id,
+  value,
+  onChange,
+  chickenMode = true,
+}: ChickenUnitsFieldProps) {
+  const presets = chickenMode ? CHICKEN_UNIT_PRESETS : GENERAL_UNIT_PRESETS;
+  const [customMode, setCustomMode] = useState(() => value.trim() !== '' && !isPreset(value, presets));
   const lastEmitted = useRef(value);
 
   // Valor cambiado desde fuera (otro producto abierto, formulario reiniciado): recalcula el modo.
   useEffect(() => {
     if (value === lastEmitted.current) return;
     lastEmitted.current = value;
-    setCustomMode(value.trim() !== '' && !isPreset(value));
-  }, [value]);
+    setCustomMode(value.trim() !== '' && !isPreset(value, presets));
+  }, [value, presets]);
 
   const emit = (next: string) => {
     lastEmitted.current = next;
@@ -44,7 +60,7 @@ export function ChickenUnitsField({ id, value, onChange }: ChickenUnitsFieldProp
   };
   const selectValue = customMode
     ? CUSTOM
-    : CHICKEN_UNIT_PRESETS.find((p) => Number(p.value) === Number(value))?.value ?? '0';
+    : presets.find((p) => Number(p.value) === Number(value))?.value ?? (chickenMode ? '0' : '1');
 
   return (
     <div className="space-y-1.5">
@@ -60,22 +76,22 @@ export function ChickenUnitsField({ id, value, onChange }: ChickenUnitsFieldProp
           emit(val);
         }}
         options={[
-          ...CHICKEN_UNIT_PRESETS,
+          ...presets,
           { value: CUSTOM, label: 'Otra cantidad…', badge: '#' },
         ]}
       />
       {customMode && (
         <input
           id={`${id}-custom`}
-          aria-label="Cantidad de pollo que descuenta (ej. 0.375)"
+          aria-label={chickenMode ? 'Cantidad de pollo que descuenta (ej. 0.375)' : 'Cantidad de unidades que descuenta'}
           type="number"
           inputMode="decimal"
           min={0}
-          max={10}
-          step={0.125}
+          max={100}
+          step={chickenMode ? 0.125 : 'any'}
           value={value}
           onChange={(e) => emit(e.target.value)}
-          placeholder="Ej. 0.375 (3 presas)"
+          placeholder={chickenMode ? 'Ej. 0.375 (3 presas)' : 'Ej. 1.5'}
           className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] placeholder:text-[#78716C] focus:outline-none focus:border-[#C2410C]"
         />
       )}
@@ -148,7 +164,12 @@ export function PortionFields({
           >
             Cuánto de {parent?.name ?? 'el principal'} consume
           </label>
-          <ChickenUnitsField id={`${idPrefix}-chickens`} value={units} onChange={onUnitsChange} />
+          <ChickenUnitsField
+            id={`${idPrefix}-chickens`}
+            value={units}
+            onChange={onUnitsChange}
+            chickenMode={isChickenProduct(parent)}
+          />
         </div>
       )}
     </>

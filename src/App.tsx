@@ -61,6 +61,7 @@ import {
   addProductToCartTop,
   applyStockAdjustment,
   calculatePurchaseTotals,
+  effectiveChickenUnits,
   generateSriAccessKey,
   getProductPromotionPrice,
   roundMoney,
@@ -287,10 +288,14 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
         : promotion?.type === 'tres_por_dos'
         ? 3
         : 1;
+    const cartProduct = {
+      ...product,
+      chickenUnits: effectiveChickenUnits(product, posState.products),
+    };
     setCart((prev) => {
       let next = prev;
       for (let i = 0; i < qtyToAdd; i++) {
-        next = addProductToCartTop(next, product, variant);
+        next = addProductToCartTop(next, cartProduct, variant);
       }
       return next;
     });

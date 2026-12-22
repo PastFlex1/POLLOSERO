@@ -1414,7 +1414,7 @@ export function AjusteStockView({
         : Math.round(cleanPrice * 0.45 * 100) / 100;
     const created = onAddProduct({
       name: newName.trim(),
-      description: newDescription.trim() || 'Preparado al momento en asadero.',
+      description: newDescription.trim(),
       category: newCategory,
       price: cleanPrice,
       cost: cleanCost,

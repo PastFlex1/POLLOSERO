@@ -12,6 +12,7 @@ import {
   formatChickenCount,
   formatPolloStock,
   getPortionParent,
+  isChickenProduct,
   isCombo,
   describeCombo,
   formatCurrency,
@@ -372,7 +373,7 @@ export function MenuManager({
     const cleanMinStock = Math.round(parsedMinStock * 1000) / 1000;
     const commonData = {
       name: formName.trim(),
-      description: formDescription.trim() || 'Preparado al momento en asadero.',
+      description: formDescription.trim(),
       category: formCategory,
       price: cleanPrice,
       cost: cleanCost,
@@ -453,6 +454,7 @@ export function MenuManager({
               product.category;
             const portionParent = getPortionParent(product, products);
             const isMainProduct = products.some((p) => getPortionParent(p, products)?.id === product.id);
+            const isChickenMain = isMainProduct && isChickenProduct(product);
             const lowStock = !portionParent && !isCombo(product) && product.stock <= product.minStock;
             const isConfirmingDelete = confirmDeleteId === product.id;
             return (
@@ -493,7 +495,7 @@ export function MenuManager({
                       <strong className={lowStock ? 'text-[#B91C1C]' : 'text-[#18181B]'}>
                         {portionParent || isCombo(product)
                           ? availableUnits(product, products)
-                          : isMainProduct
+                          : isChickenMain
                           ? formatPolloStock(product.stock)
                           : product.stock}
                       </strong>
@@ -576,6 +578,7 @@ export function MenuManager({
                   product.category;
                 const portionParent = getPortionParent(product, products);
                 const isMainProduct = products.some((p) => getPortionParent(p, products)?.id === product.id);
+                const isChickenMain = isMainProduct && isChickenProduct(product);
                 const lowStock = !portionParent && !isCombo(product) && product.stock <= product.minStock;
                 const isConfirmingDelete = confirmDeleteId === product.id;
                 return (
@@ -615,7 +618,7 @@ export function MenuManager({
                       <span className={lowStock ? 'font-bold text-[#B91C1C]' : 'font-semibold text-[#18181B]'}>
                         {portionParent || isCombo(product)
                           ? availableUnits(product, products)
-                          : isMainProduct
+                          : isChickenMain
                           ? formatPolloStock(product.stock)
                           : product.stock}
                       </span>
@@ -870,7 +873,17 @@ export function MenuManager({
                     products={products}
                     selfId={editingProduct?.id}
                     portionOfId={formPortionOfId}
-                    onPortionOfIdChange={setFormPortionOfId}
+                    onPortionOfIdChange={(nextId) => {
+                      setFormPortionOfId(nextId);
+                      if (nextId && formChickenUnits === '0') {
+                        const targetParent = products.find((p) => p.id === nextId);
+                        if (targetParent && !isChickenProduct(targetParent)) {
+                          setFormChickenUnits('1');
+                        }
+                      } else if (!nextId) {
+                        setFormChickenUnits('0');
+                      }
+                    }}
                     units={formChickenUnits}
                     onUnitsChange={setFormChickenUnits}
                   />

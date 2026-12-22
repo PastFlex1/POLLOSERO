@@ -44,6 +44,30 @@ export function getPortionParent(
   return parent;
 }
 
+/** Indica si un producto representa pollo (por categoría, unidades o nombre). */
+export function isChickenProduct(
+  product?: Pick<Product, 'category' | 'chickenUnits' | 'name' | 'portionOfId'>
+): boolean {
+  if (!product) return false;
+  if (product.category === 'pollos' || /\bpollo/i.test(product.name)) return true;
+  return !product.portionOfId && (product.chickenUnits ?? 0) > 0;
+}
+
+/**
+ * Unidades reales de pollo para reportes/horno.
+ * Si el producto descuenta stock de otro producto que NO es pollo (ej. pan de hamburguesa), devuelve 0.
+ */
+export function effectiveChickenUnits(
+  product: Pick<Product, 'id' | 'category' | 'chickenUnits' | 'name' | 'portionOfId' | 'comboItems'>,
+  products: Product[]
+): number {
+  const parent = getPortionParent(product, products);
+  if (parent) {
+    return isChickenProduct(parent) ? product.chickenUnits : 0;
+  }
+  return product.chickenUnits ?? 0;
+}
+
 /** Un combo es un producto con contenido: vende sus componentes, no tiene stock propio. */
 export function isCombo(product: Pick<Product, 'comboItems'>): boolean {
   return Array.isArray(product.comboItems) && product.comboItems.length > 0;

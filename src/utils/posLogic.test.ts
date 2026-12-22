@@ -588,3 +588,21 @@ test('splitCartItemsBySelection separa los ítems elegidos y deja el resto pendi
   assert.equal(splitAll.selectedItems[0].quantity, 2);
   assert.equal(splitAll.remainingItems.length, 0);
 });
+
+test('effectiveChickenUnits devuelve 0 cuando una porción descuenta de un producto que no es pollo', async () => {
+  const { effectiveChickenUnits, isChickenProduct, computeStockMovements } = await import('./posLogic');
+  const base = INITIAL_PRODUCTS[0];
+  const pan = { ...base, id: 'pan', name: 'Pan de hamburguesa', category: 'guarniciones', stock: 20, chickenUnits: 0, portionOfId: undefined, comboItems: undefined };
+  const burg = { ...base, id: 'burg', name: 'Hamburguesa sencilla', category: 'combos', stock: 0, chickenUnits: 1, portionOfId: 'pan', comboItems: undefined };
+  const pollo = { ...base, id: 'pollo', name: 'Pollo entero', category: 'pollos', stock: 10, chickenUnits: 1, portionOfId: undefined, comboItems: undefined };
+  const medio = { ...base, id: 'medio', name: 'Medio pollo', category: 'pollos', stock: 0, chickenUnits: 0.5, portionOfId: 'pollo', comboItems: undefined };
+  const catalog = [pan, burg, pollo, medio];
+
+  assert.equal(isChickenProduct(pan), false);
+  assert.equal(isChickenProduct(pollo), true);
+  assert.equal(effectiveChickenUnits(burg, catalog), 0);
+  assert.equal(effectiveChickenUnits(medio, catalog), 0.5);
+  assert.deepEqual(computeStockMovements([{ productId: 'burg', quantity: 2 }], catalog), [
+    { productId: 'pan', quantity: 2 },
+  ]);
+});
