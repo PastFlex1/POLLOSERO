@@ -1429,6 +1429,7 @@ export function AjusteStockView({
   const [newStock, setNewStock] = useState('20');
   const [newMinStock, setNewMinStock] = useState('6');
   const [newAvailable, setNewAvailable] = useState(true);
+  const [newHideInPos, setNewHideInPos] = useState(false);
   const [newProductErrors, setNewProductErrors] = useState<string[]>([]);
 
   useEffect(() => {
@@ -1518,13 +1519,15 @@ export function AjusteStockView({
     setNewStock('20');
     setNewMinStock('6');
     setNewAvailable(true);
+    setNewHideInPos(false);
     setNewProductErrors([]);
     setNewProductOpen(true);
   };
 
   const handleCreateProduct = (e: React.FormEvent) => {
     e.preventDefault();
-    const parsedPrice = parseFloat(newPrice);
+    const parsedPrice =
+      newHideInPos && newPrice.trim() === '' ? 0 : parseFloat(newPrice);
     const parsedCost = parseFloat(newCost);
     const parsedStock = parseFloat(newStock);
     const parsedMinStock = parseFloat(newMinStock);
@@ -1535,6 +1538,7 @@ export function AjusteStockView({
       category: newCategory,
       price: parsedPrice,
       chickenUnits: 0,
+      allowZeroPrice: newHideInPos,
     });
     const extraErrors = [...validation.errors];
     if (!Number.isFinite(parsedStock) || parsedStock < 0) {
@@ -1562,7 +1566,8 @@ export function AjusteStockView({
       stock: Math.round(parsedStock * 1000) / 1000,
       minStock: Math.round(parsedMinStock * 1000) / 1000,
       chickenUnits: 0,
-      available: newAvailable,
+      available: newHideInPos ? true : newAvailable,
+      hideInPos: newHideInPos ? true : undefined,
       supportsCutNotes: newCategory === 'pollos' || newCategory === 'combos',
       visualVariant:
         newCategory === 'bebidas'
@@ -1957,11 +1962,30 @@ export function AjusteStockView({
                 </label>
                 <CustomSelect
                   id="adj-new-status"
-                  value={newAvailable ? 'disponible' : 'agotado'}
-                  onChange={(val) => setNewAvailable(val === 'disponible')}
+                  value={
+                    newHideInPos
+                      ? 'insumo'
+                      : newAvailable
+                      ? 'disponible'
+                      : 'agotado'
+                  }
+                  onChange={(val) => {
+                    if (val === 'insumo') {
+                      setNewHideInPos(true);
+                      setNewAvailable(true);
+                    } else {
+                      setNewHideInPos(false);
+                      setNewAvailable(val === 'disponible');
+                    }
+                    setNewProductErrors([]);
+                  }}
                   options={[
-                    { value: 'disponible', label: 'Disponible' },
-                    { value: 'agotado', label: 'Agotado' },
+                    { value: 'disponible', label: 'Disponible en POS' },
+                    { value: 'agotado', label: 'Agotado en POS' },
+                    {
+                      value: 'insumo',
+                      label: 'Solo materia prima (oculto en POS)',
+                    },
                   ]}
                 />
               </div>

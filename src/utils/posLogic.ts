@@ -399,6 +399,7 @@ export interface NewProductInput {
   category: CategoryId;
   price: number;
   chickenUnits: number;
+  allowZeroPrice?: boolean;
 }
 
 export function validateNewProduct(input: NewProductInput): ValidationResult {
@@ -408,8 +409,15 @@ export function validateNewProduct(input: NewProductInput): ValidationResult {
     errors.push('El nombre del producto debe tener al menos 2 caracteres.');
   }
 
-  if (!Number.isFinite(input.price) || input.price <= 0) {
-    errors.push('El precio debe ser mayor a $0.00.');
+  if (
+    !Number.isFinite(input.price) ||
+    (input.allowZeroPrice ? input.price < 0 : input.price <= 0)
+  ) {
+    errors.push(
+      input.allowZeroPrice
+        ? 'El precio debe ser $0.00 o mayor.'
+        : 'El precio debe ser mayor a $0.00.'
+    );
   }
 
   if (
@@ -635,6 +643,42 @@ export function formatPolloStock(stock: number): string {
   if (presas === 0) return pollos;
   const sueltas = `${presas} ${presas === 1 ? 'presa' : 'presas'}`;
   return whole === 0 ? sueltas : `${pollos} y ${sueltas}`;
+}
+
+/**
+ * Formatea una cantidad de stock según si el producto representa pollo o un insumo/producto general.
+ * Evita mostrar "pollo / pollos" en ingredientes o platos que no son pollo.
+ */
+export function formatStockQuantity(
+  product: Pick<Product, 'category' | 'chickenUnits' | 'name' | 'portionOfId'>,
+  quantity: number
+): string {
+  if (isChickenProduct(product)) {
+    return formatPolloStock(quantity);
+  }
+  return String(roundChickens(Math.max(0, quantity)));
+}
+
+/**
+ * Determina si un producto debe mostrarse como vendible en el POS:
+ * se oculta cuando está marcado como materia prima/insumo (`hideInPos`)
+ * o cuando su categoría está marcada como oculta (`active === false`).
+ */
+export function isProductVisibleInPos(
+  product: Pick<Product, 'category' | 'hideInPos'>,
+  categories: { id: string; label?: string; active: boolean }[]
+): boolean {
+  if (product.hideInPos) return false;
+  const rawCat = String(product.category ?? '').trim();
+  const normalizedCat = rawCat.toLowerCase();
+  const category = categories.find(
+    (c) =>
+      c.id === product.category ||
+      c.id.trim().toLowerCase() === normalizedCat ||
+      (c.label && c.label.trim().toLowerCase() === normalizedCat)
+  );
+  if (category && category.active === false) return false;
+  return true;
 }
 
 export function formatChickenCount(units: number): string {

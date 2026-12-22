@@ -46,6 +46,8 @@ export interface Product {
    */
   comboItems?: ComboItem[];
   available: boolean;
+  /** Solo materia prima / insumo: se usa en inventario, compras y recetas, pero no aparece como producto vendible en el POS. */
+  hideInPos?: boolean;
   imageUrl?: string;
   visualVariant?: VisualVariant;
   supportsCutNotes?: boolean;

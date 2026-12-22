@@ -630,3 +630,30 @@ test('effectiveChickenUnits devuelve 0 cuando una porción descuenta de un produ
     { productId: 'queso', quantity: 2 },
   ]);
 });
+
+test('formatStockQuantity y isProductVisibleInPos distinguen insumos no pollo y categorías ocultas', async () => {
+  const { formatStockQuantity, isProductVisibleInPos, validateNewProduct } = await import('./posLogic');
+  const base = INITIAL_PRODUCTS[0];
+  const pan = { ...base, id: 'pan', name: 'pan de hamburguesa', category: 'ingredientes', stock: 0, chickenUnits: 0, hideInPos: true };
+  const pollo = { ...base, id: 'pollo', name: 'Pollo entero', category: 'pollos', stock: 2.5, chickenUnits: 1, hideInPos: false };
+
+  assert.equal(formatStockQuantity(pan, 1), '1');
+  assert.equal(formatStockQuantity(pan, 0), '0');
+  assert.equal(formatStockQuantity(pan, 0.25), '0.25');
+  assert.equal(formatStockQuantity(pollo, 1), '1 pollo');
+  assert.equal(formatStockQuantity(pollo, 0), '0 pollos');
+  assert.equal(formatStockQuantity(pollo, 2.5), '2 pollos y 4 presas');
+
+  const cats = [
+    { id: 'pollos', active: true },
+    { id: 'ingredientes', active: false },
+    { id: 'combos', active: true },
+  ];
+  assert.equal(isProductVisibleInPos(pan, cats), false);
+  assert.equal(isProductVisibleInPos({ ...pan, hideInPos: false }, cats), false);
+  assert.equal(isProductVisibleInPos(pollo, cats), true);
+  assert.equal(isProductVisibleInPos({ ...pollo, hideInPos: true }, cats), false);
+
+  assert.equal(validateNewProduct({ name: 'Queso', description: '', category: 'ingredientes', price: 0, chickenUnits: 0 }).valid, false);
+  assert.equal(validateNewProduct({ name: 'Queso', description: '', category: 'ingredientes', price: 0, chickenUnits: 0, allowZeroPrice: true }).valid, true);
+});

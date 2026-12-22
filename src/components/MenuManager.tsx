@@ -203,6 +203,7 @@ export function MenuManager({
   const [formIsCombo, setFormIsCombo] = useState(false);
   const [formComboItems, setFormComboItems] = useState<ComboItem[]>([]);
   const [formAvailable, setFormAvailable] = useState(true);
+  const [formHideInPos, setFormHideInPos] = useState(false);
   const [formVariants, setFormVariants] = useState<string[]>([]);
   const [formErrors, setFormErrors] = useState<string[]>([]);
   const [savedCustomVariants, setSavedCustomVariants] = useState<string[]>(loadSavedCustomVariants);
@@ -301,6 +302,7 @@ export function MenuManager({
     setFormIsCombo(false);
     setFormComboItems([]);
     setFormAvailable(true);
+    setFormHideInPos(false);
     setFormVariants([]);
     setFormErrors([]);
     setModalOpen(true);
@@ -320,6 +322,7 @@ export function MenuManager({
     setFormIsCombo(isCombo(product));
     setFormComboItems(product.comboItems ? product.comboItems.map((it) => ({ ...it })) : []);
     setFormAvailable(product.available);
+    setFormHideInPos(Boolean(product.hideInPos));
     setFormVariants(product.variants ? [...product.variants] : []);
     setFormErrors([]);
     setModalOpen(true);
@@ -327,7 +330,8 @@ export function MenuManager({
 
   const handleProductSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const parsedPrice = parseFloat(formPrice);
+    const parsedPrice =
+      formHideInPos && formPrice.trim() === '' ? 0 : parseFloat(formPrice);
     const parsedCost = parseFloat(formCost);
     const parsedStock = parseFloat(formStock);
     const parsedMinStock = parseFloat(formMinStock);
@@ -339,6 +343,7 @@ export function MenuManager({
       category: formCategory,
       price: parsedPrice,
       chickenUnits: parsedUnits,
+      allowZeroPrice: formHideInPos,
     });
 
     const extraErrors = [...validation.errors];
@@ -382,7 +387,8 @@ export function MenuManager({
       chickenUnits: formIsCombo ? 0 : parsedUnits,
       portionOfId: !formIsCombo && formPortionOfId ? formPortionOfId : undefined,
       comboItems: formIsCombo ? formComboItems : undefined,
-      available: formAvailable,
+      available: formHideInPos ? true : formAvailable,
+      hideInPos: formHideInPos ? true : undefined,
       supportsCutNotes: formCategory === 'pollos' || formCategory === 'combos',
       variants: formVariants.length > 0 ? formVariants : undefined,
     };
@@ -505,10 +511,19 @@ export function MenuManager({
                     </span>
                     <span
                       className={`font-semibold ${
-                        product.available ? 'text-[#15803D]' : 'text-[#B91C1C]'
+                        product.hideInPos
+                          ? 'text-[#57534E]'
+                          : product.available
+                          ? 'text-[#15803D]'
+                          : 'text-[#B91C1C]'
                       }`}
                     >
-                      · {product.available ? 'Disponible' : 'Agotado'}
+                      ·{' '}
+                      {product.hideInPos
+                        ? 'Solo insumo'
+                        : product.available
+                        ? 'Disponible'
+                        : 'Agotado'}
                     </span>
                   </div>
 
@@ -639,10 +654,18 @@ export function MenuManager({
                     <td className="py-3 px-4 text-xs font-semibold">
                       <span
                         className={
-                          product.available ? 'text-[#15803D]' : 'text-[#B91C1C]'
+                          product.hideInPos
+                            ? 'text-[#57534E]'
+                            : product.available
+                            ? 'text-[#15803D]'
+                            : 'text-[#B91C1C]'
                         }
                       >
-                        {product.available ? 'Disponible' : 'Agotado'}
+                        {product.hideInPos
+                          ? 'Solo insumo'
+                          : product.available
+                          ? 'Disponible'
+                          : 'Agotado'}
                       </span>
                     </td>
                     <td className="py-3 px-5 text-right whitespace-nowrap space-x-1.5">
@@ -790,7 +813,7 @@ export function MenuManager({
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>
                   <label htmlFor="modal-prod-price" className="block text-xs font-semibold text-[#57534E] mb-1">
-                    Precio (USD) *
+                    {formHideInPos ? 'Precio (USD)' : 'Precio (USD) *'}
                   </label>
                   <input
                     id="modal-prod-price"
@@ -802,7 +825,7 @@ export function MenuManager({
                       setFormPrice(e.target.value);
                       setFormErrors([]);
                     }}
-                    placeholder="4.50"
+                    placeholder={formHideInPos ? '0.00' : '4.50'}
                     className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-[#D6D3CD] rounded-lg text-[#18181B] placeholder:text-[#78716C] focus:outline-none focus:border-[#C2410C]"
                   />
                 </div>
@@ -897,11 +920,30 @@ export function MenuManager({
                   </label>
                   <CustomSelect
                     id="modal-prod-status"
-                    value={formAvailable ? 'disponible' : 'agotado'}
-                    onChange={(val) => setFormAvailable(val === 'disponible')}
+                    value={
+                      formHideInPos
+                        ? 'insumo'
+                        : formAvailable
+                        ? 'disponible'
+                        : 'agotado'
+                    }
+                    onChange={(val) => {
+                      if (val === 'insumo') {
+                        setFormHideInPos(true);
+                        setFormAvailable(true);
+                      } else {
+                        setFormHideInPos(false);
+                        setFormAvailable(val === 'disponible');
+                      }
+                      setFormErrors([]);
+                    }}
                     options={[
-                      { value: 'disponible', label: 'Disponible' },
-                      { value: 'agotado', label: 'Agotado' },
+                      { value: 'disponible', label: 'Disponible en POS' },
+                      { value: 'agotado', label: 'Agotado en POS' },
+                      {
+                        value: 'insumo',
+                        label: 'Solo materia prima (oculto en POS)',
+                      },
                     ]}
                   />
                 </div>

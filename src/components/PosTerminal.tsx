@@ -27,9 +27,10 @@ import {
   availableUnits,
   computeStockMovements,
   formatChickenCount,
-  formatPolloStock,
+  formatStockQuantity,
   getPortionParent,
   isCombo,
+  isProductVisibleInPos,
   getProductPromotionDisplay,
   getProductPromotionPrice,
   formatCurrency,
@@ -228,10 +229,20 @@ export function PosTerminal({
     [categories]
   );
 
+  const effectiveSelectedCategory = visibleCategories.some((c) => c.id === selectedCategory)
+    ? selectedCategory
+    : 'todos';
+
+  const posVisibleProducts = useMemo(
+    () => products.filter((p) => isProductVisibleInPos(p, categories)),
+    [products, categories]
+  );
+
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return products.filter((p) => {
-      const matchCategory = selectedCategory === 'todos' || p.category === selectedCategory;
+    return posVisibleProducts.filter((p) => {
+      const matchCategory =
+        effectiveSelectedCategory === 'todos' || p.category === effectiveSelectedCategory;
       const matchSearch =
         !q ||
         p.name.toLowerCase().includes(q) ||
@@ -239,7 +250,7 @@ export function PosTerminal({
         p.description.toLowerCase().includes(q);
       return matchCategory && matchSearch;
     });
-  }, [products, selectedCategory, searchQuery]);
+  }, [posVisibleProducts, effectiveSelectedCategory, searchQuery]);
 
   const promoResult = useMemo(
     () => calculateCartPromotions(cart, promotions, promoClock),
@@ -280,7 +291,7 @@ export function PosTerminal({
     e.preventDefault();
     const trimmed = searchQuery.trim();
     if (!trimmed) return;
-    const match = findProductByScanCode(products, trimmed);
+    const match = findProductByScanCode(posVisibleProducts, trimmed);
     if (match) {
       handleProductSelect(match);
       setSearchQuery('');
@@ -294,7 +305,7 @@ export function PosTerminal({
 
   const handleScanSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const match = findProductByScanCode(products, scanCode);
+    const match = findProductByScanCode(posVisibleProducts, scanCode);
     if (match) {
       handleProductSelect(match);
       setScanCode('');
@@ -339,7 +350,7 @@ export function PosTerminal({
           className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap sm:overflow-visible"
         >
           {visibleCategories.map((cat) => {
-            const active = selectedCategory === cat.id;
+            const active = effectiveSelectedCategory === cat.id;
             return (
               <button
                 key={cat.id}
@@ -550,7 +561,9 @@ export function PosTerminal({
                         <span className="text-[9px] sm:text-[10px] font-semibold text-[#FDBA74] truncate">
                           {product.variants.length} var.
                         </span>
-                      ) : getPortionParent(product, products) || isCombo(product) ? (
+                      ) : getPortionParent(product, products) ||
+                        isCombo(product) ||
+                        availableUnits(product, products) <= 0 ? (
                         <span className="text-[9px] sm:text-[10px] font-medium text-white/80 tabular-nums">
                           quedan {availableUnits(product, products)}
                         </span>
@@ -999,7 +1012,10 @@ export function PosTerminal({
             >
               Stock insuficiente:{' '}
               {stockShortages
-                .map((s) => `${s.product.name} (pide ${formatPolloStock(s.needed)}, quedan ${formatPolloStock(s.product.stock)})`)
+                .map(
+                  (s) =>
+                    `${s.product.name} (pide ${formatStockQuantity(s.product, s.needed)}, quedan ${formatStockQuantity(s.product, s.product.stock)})`
+                )
                 .join(', ')}
               .
             </p>
