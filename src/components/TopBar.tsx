@@ -43,6 +43,7 @@ interface TopBarProps {
   onSelectTakeaway?: () => void;
   registerOpen?: boolean;
   closeReminderActive?: boolean;
+  openedBy?: string;
   ovenAvailable?: number;
   companyName: string;
   branchName: string;
@@ -74,6 +75,7 @@ export function TopBar({
   onSelectTakeaway,
   registerOpen = true,
   closeReminderActive = false,
+  openedBy,
   companyName,
   branchName,
   registerName,
@@ -198,6 +200,7 @@ export function TopBar({
                 <span className="block text-[10px] sm:text-[11px] text-white/85 leading-tight whitespace-nowrap truncate">
                   {companyName ? `${companyName} · ` : ''}
                   {branchName} · {registerName}
+                  {registerOpen && openedBy ? ` · Abierta por: ${openedBy}` : ''}
                 </span>
               </span>
             </button>
@@ -260,8 +263,8 @@ export function TopBar({
                 !registerOpen
                   ? 'La caja está cerrada. Haz clic para abrir turno.'
                   : closeReminderActive
-                  ? 'Recordatorio pendiente de cierre de caja'
-                  : 'Arqueo y cierre de caja'
+                  ? `Recordatorio de cierre de caja${openedBy ? ` (Abierta por ${openedBy})` : ''}`
+                  : `Caja abierta${openedBy ? ` por ${openedBy}` : ''}`
               }
               className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-bold rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 !registerOpen
@@ -279,12 +282,16 @@ export function TopBar({
               ) : closeReminderActive ? (
                 <>
                   <Bell className="w-3.5 h-3.5 animate-pulse" aria-hidden="true" />
-                  <span>Cerrar Caja</span>
+                  <span className="max-w-[140px] truncate">
+                    Cerrar{openedBy ? ` · ${openedBy}` : ' Caja'}
+                  </span>
                 </>
               ) : (
                 <>
-                  <span className="w-2 h-2 rounded-full bg-[#4ADE80]" aria-hidden="true" />
-                  <span className="hidden sm:inline">Caja</span>
+                  <span className="w-2 h-2 rounded-full bg-[#4ADE80] shrink-0" aria-hidden="true" />
+                  <span className="hidden sm:inline max-w-[150px] truncate">
+                    {openedBy ? `Caja · ${openedBy}` : 'Caja'}
+                  </span>
                 </>
               )}
             </button>

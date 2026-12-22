@@ -97,14 +97,18 @@ export function openShift(db: DatabaseSync, raw: unknown, user: SessionUser): Ca
     throw new ShiftError(400, 'openingCash inválido');
   }
   if (raw.note !== undefined && raw.note !== null && typeof raw.note !== 'string') throw new ShiftError(400, 'note inválida');
+  if (raw.openedBy !== undefined && raw.openedBy !== null && typeof raw.openedBy !== 'string') {
+    throw new ShiftError(400, 'openedBy inválido');
+  }
   const note = typeof raw.note === 'string' ? raw.note : '';
+  const customOpenedBy = typeof raw.openedBy === 'string' ? raw.openedBy.trim().slice(0, 80) : '';
   const openingCash = roundMoney(raw.openingCash);
   return inImmediateTx(db, () => {
     if (openShiftId(db)) throw new ShiftError(409, 'Ya hay un turno abierto');
     const floor = (db.prepare('SELECT COUNT(*) AS n FROM shifts').get() as { n: number }).n;
     const seq = nextCounter(db, 'shift', floor);
     const nowIso = new Date().toISOString();
-    const name = userName(db, user);
+    const name = customOpenedBy || userName(db, user);
     const opening: CashMovement = {
       id: `cm-${randomUUID()}`,
       createdAt: nowIso,

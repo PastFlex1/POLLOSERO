@@ -177,7 +177,9 @@ export function ShiftCloseModal({
                 : 'Estado de caja'}
             </h2>
             <p className="text-xs text-[#57534E] tabular-nums">
-              {registerOpen ? 'Caja abierta' : 'Caja cerrada'}
+              {registerOpen
+                ? `Caja abierta por ${currentShift.openedBy}`
+                : 'Caja cerrada'}
               <span aria-hidden="true"> · </span>
               {summary.invoicesCount} ventas vigentes
               <span aria-hidden="true"> · </span>

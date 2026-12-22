@@ -1581,10 +1581,18 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
   );
 
   // Register Open / Close & Shift Reconciliation
-  const handleOpenRegister = async (openingAmount: number, note: string): Promise<boolean> => {
+  const handleOpenRegister = async (
+    openingAmount: number,
+    note: string,
+    openedBy?: string
+  ): Promise<boolean> => {
     try {
-      const shift = await server.openShift({ openingCash: roundMoney(openingAmount), note });
-      showToast(`Turno ${shift.shiftNumber} abierto correctamente.`);
+      const shift = await server.openShift({
+        openingCash: roundMoney(openingAmount),
+        note,
+        ...(openedBy?.trim() ? { openedBy: openedBy.trim() } : {}),
+      });
+      showToast(`Turno ${shift.shiftNumber} abierto por ${shift.openedBy}.`);
       return true;
     } catch (err) {
       showToast(errorMessage(err, 'No se pudo abrir el turno.'));
@@ -1746,6 +1754,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
         ovenAvailable={posState.ovenAvailable}
         registerOpen={isRegisterOpen}
         closeReminderActive={closeReminder.remind}
+        openedBy={isRegisterOpen ? activeShift.openedBy : undefined}
         companyName={posState.config.company.commercialName}
         branchName={posState.config.company.branchName}
         registerName={posState.config.register.registerName}
@@ -2214,10 +2223,12 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
       <OpenCashRequiredModal
         open={Boolean(openCashGuard)}
         defaultFloat={posState.config.register.defaultOpeningFloat}
+        defaultOpenedBy={activeUser?.name ?? 'Cajero'}
+        users={posState.config.users}
         registerName={posState.config.register.registerName}
         actionDescription={openCashGuard?.description}
-        onConfirmOpen={async (openingCash, note) => {
-          const ok = await handleOpenRegister(openingCash, note);
+        onConfirmOpen={async (openingCash, openedBy) => {
+          const ok = await handleOpenRegister(openingCash, 'Apertura de turno', openedBy);
           if (ok) {
             const next = openCashGuard?.onAfterOpen;
             setOpenCashGuard(null);

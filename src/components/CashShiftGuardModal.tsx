@@ -1,14 +1,16 @@
 import { AlertTriangle, Bell, Calculator, Clock, Lock, Unlock, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { CashShift, CashShiftSummary } from '../types/pos';
+import { AppUser, CashShift, CashShiftSummary } from '../types/pos';
 import { formatCurrency } from '../utils/posLogic';
 
 interface OpenCashRequiredModalProps {
   open: boolean;
   defaultFloat: number;
+  defaultOpenedBy: string;
+  users?: AppUser[];
   registerName: string;
   actionDescription?: string;
-  onConfirmOpen: (openingCash: number, note: string) => Promise<boolean>;
+  onConfirmOpen: (openingCash: number, openedBy: string) => Promise<boolean>;
   onGoToFullCaja: () => void;
   onClose: () => void;
 }
@@ -16,6 +18,8 @@ interface OpenCashRequiredModalProps {
 export function OpenCashRequiredModal({
   open,
   defaultFloat,
+  defaultOpenedBy,
+  users = [],
   registerName,
   actionDescription,
   onConfirmOpen,
@@ -23,18 +27,18 @@ export function OpenCashRequiredModal({
   onClose,
 }: OpenCashRequiredModalProps) {
   const [amountStr, setAmountStr] = useState(String(defaultFloat || 0));
-  const [note, setNote] = useState('Apertura de turno');
+  const [openedBy, setOpenedBy] = useState(defaultOpenedBy);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (open) {
       setAmountStr(String(defaultFloat || 0));
-      setNote('Apertura de turno');
+      setOpenedBy(defaultOpenedBy);
       setError('');
       setBusy(false);
     }
-  }, [open, defaultFloat]);
+  }, [open, defaultFloat, defaultOpenedBy]);
 
   useEffect(() => {
     if (!open) return;
@@ -55,10 +59,15 @@ export function OpenCashRequiredModal({
       setError('Ingresa un fondo inicial válido ($0.00 o mayor).');
       return;
     }
+    const cleanOpenedBy = openedBy.trim();
+    if (!cleanOpenedBy) {
+      setError('Ingresa el nombre de la persona que abre la caja.');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
-      const ok = await onConfirmOpen(parsed, note.trim() || 'Apertura de turno');
+      const ok = await onConfirmOpen(parsed, cleanOpenedBy);
       if (!ok) setBusy(false);
     } catch {
       setBusy(false);
@@ -130,19 +139,33 @@ export function OpenCashRequiredModal({
 
             <div>
               <label
-                htmlFor="guard-open-note"
+                htmlFor="guard-open-person"
                 className="block text-xs font-semibold text-[#374151] mb-1"
               >
-                Nota de apertura
+                Persona que abre la caja *
               </label>
               <input
-                id="guard-open-note"
+                id="guard-open-person"
                 type="text"
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                placeholder="Turno mañana"
-                className="w-full px-3 py-2 text-sm bg-white border border-[#D1D5DB] rounded-xl focus:outline-none focus:border-[#F26B21]"
+                required
+                list="guard-open-users"
+                value={openedBy}
+                onChange={(e) => {
+                  setOpenedBy(e.target.value);
+                  setError('');
+                }}
+                placeholder="Nombre del cajero / responsable"
+                className="w-full px-3 py-2 text-sm font-semibold bg-white border border-[#D1D5DB] rounded-xl focus:outline-none focus:border-[#F26B21]"
               />
+              {users.length > 0 && (
+                <datalist id="guard-open-users">
+                  {users
+                    .filter((u) => u.active !== false)
+                    .map((u) => (
+                      <option key={u.id} value={u.name} />
+                    ))}
+                </datalist>
+              )}
             </div>
           </div>
 
@@ -257,7 +280,7 @@ export function CloseCashReminderModal({
                 {title}
               </h2>
               <p className="text-xs text-[#6B7280]">
-                Turno {shift.shiftNumber} · Abierto {openedLabel}
+                Turno {shift.shiftNumber} · Abierta por <strong className="text-[#18181B]">{shift.openedBy}</strong> ({openedLabel})
               </p>
             </div>
           </div>

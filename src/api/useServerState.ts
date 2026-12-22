@@ -380,7 +380,7 @@ export class ServerStore {
       return creditNote;
     });
 
-  openShift = (input: { openingCash: number; note?: string }): Promise<CashShift> =>
+  openShift = (input: { openingCash: number; note?: string; openedBy?: string }): Promise<CashShift> =>
     this.op(async () => {
       const { shift } = await this.client.apiJson<{ shift: CashShift }>('/api/shifts/open', {
         method: 'POST',
