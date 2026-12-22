@@ -123,12 +123,14 @@ export function CheckoutModal({
   const parsedCash = parseFloat(cashInput) || 0;
   const changeResult = calculateChange(taxBreakdown.grandTotal, parsedCash);
 
-  const quickAmounts = Array.from(
-    new Set([
-      taxBreakdown.grandTotal,
-      ...[5, 10, 20, 50, 100].filter((bill) => bill >= taxBreakdown.grandTotal),
-    ])
-  ).slice(0, 4);
+  const quickCashOptions = [
+    { key: 'exact', label: `Exacto (${formatCurrency(taxBreakdown.grandTotal)})`, amount: taxBreakdown.grandTotal },
+    ...[5, 10, 20, 50, ...(taxBreakdown.grandTotal > 50 ? [100] : [])].map((bill) => ({
+      key: `bill-${bill}`,
+      label: formatCurrency(bill),
+      amount: bill,
+    })),
+  ];
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -439,17 +441,17 @@ export function CheckoutModal({
               </div>
 
               <div className="flex flex-wrap gap-1.5">
-                {quickAmounts.map((amt, index) => (
+                {quickCashOptions.map((opt) => (
                   <button
-                    key={amt}
+                    key={opt.key}
                     type="button"
                     onClick={() => {
-                      setCashInput(amt.toFixed(2));
+                      setCashInput(opt.amount.toFixed(2));
                       setErrors([]);
                     }}
                     className="px-2.5 py-1 text-xs font-mono tabular-nums font-semibold bg-[#F1EFEA] hover:bg-[#E7E4DC] text-[#18181B] rounded-md transition-colors cursor-pointer"
                   >
-                    {index === 0 ? `Exacto (${formatCurrency(amt)})` : formatCurrency(amt)}
+                    {opt.label}
                   </button>
                 ))}
               </div>
