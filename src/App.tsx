@@ -1578,6 +1578,8 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
         pricesIncludeTax={pricesIncludeTax}
         defaultDocumentType={documentType}
         onDocumentTypeChange={setDocumentType}
+        onServiceTypeChange={setServiceType}
+        onTableNumberChange={setTableNumber}
         onClose={() => setCheckoutOpen(false)}
         onConfirmPayment={handleConfirmPayment}
       />

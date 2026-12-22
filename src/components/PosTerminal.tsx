@@ -3,9 +3,11 @@ import {
   Plus,
   ScanBarcode,
   Search,
+  ShoppingBag,
   ShoppingCart,
   Trash2,
   UserPlus,
+  UtensilsCrossed,
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -119,6 +121,10 @@ export function PosTerminal({
   const [scanCode, setScanCode] = useState('');
   const [quickSriId, setQuickSriId] = useState('');
   const [quickSriFeedback, setQuickSriFeedback] = useState('');
+  const [tableDraft, setTableDraft] = useState(() => String(Math.max(1, tableNumber || 1)));
+  useEffect(() => {
+    setTableDraft(String(Math.max(1, tableNumber || 1)));
+  }, [tableNumber]);
   const [variantModalProduct, setVariantModalProduct] = useState<Product | null>(null);
   const [manualCustomerOpen, setManualCustomerOpen] = useState(false);
   const [manualNotice, setManualNotice] = useState('');
@@ -710,6 +716,94 @@ export function PosTerminal({
                 </button>
               );
             })}
+          </div>
+
+          {/* Modalidad del pedido: solo Para llevar o Mesa N° */}
+          <div className="flex items-center gap-1.5">
+            <div
+              role="radiogroup"
+              aria-label="Modalidad del pedido"
+              className="grid grid-cols-2 gap-1 p-1 bg-[#F3F4F6] border border-[#E5E7EB] rounded-xl flex-1"
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={serviceType !== 'mesa'}
+                onClick={() => onServiceTypeChange('para_llevar')}
+                className={`inline-flex items-center justify-center gap-1.5 py-1 px-2 text-xs font-bold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                  serviceType !== 'mesa'
+                    ? 'bg-white text-[#C2410C] shadow-xs border border-[#FED7AA]'
+                    : 'text-[#6B7280] hover:text-[#18181B]'
+                }`}
+              >
+                <ShoppingBag className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Para llevar</span>
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={serviceType === 'mesa'}
+                onClick={() => {
+                  onServiceTypeChange('mesa');
+                  if (!tableNumber || tableNumber < 1) onTableNumberChange(1);
+                }}
+                className={`inline-flex items-center justify-center gap-1.5 py-1 px-2 text-xs font-bold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                  serviceType === 'mesa'
+                    ? 'bg-white text-[#C2410C] shadow-xs border border-[#FED7AA]'
+                    : 'text-[#6B7280] hover:text-[#18181B]'
+                }`}
+              >
+                <UtensilsCrossed className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Mesa</span>
+              </button>
+            </div>
+
+            {serviceType === 'mesa' && (
+              <div className="flex items-center gap-1 bg-[#FFF3EC] border border-[#F26B21] rounded-xl px-1.5 py-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onTableNumberChange(Math.max(1, (tableNumber || 1) - 1))}
+                  aria-label="Disminuir número de mesa"
+                  className="w-5 h-5 rounded-md bg-white border border-[#FED7AA] text-[#C2410C] font-bold text-xs flex items-center justify-center hover:bg-[#FFEDD5] cursor-pointer"
+                >
+                  -
+                </button>
+                <label htmlFor="pos-table-number" className="sr-only">
+                  Número de mesa
+                </label>
+                <input
+                  id="pos-table-number"
+                  type="number"
+                  min={1}
+                  max={99}
+                  value={tableDraft}
+                  onFocus={(e) => e.target.select()}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setTableDraft(val);
+                    const n = parseInt(val, 10);
+                    if (Number.isFinite(n) && n >= 1) {
+                      onTableNumberChange(Math.min(99, n));
+                    }
+                  }}
+                  onBlur={() => {
+                    const n = parseInt(tableDraft, 10);
+                    const clamped = Number.isFinite(n) && n >= 1 ? Math.min(99, n) : 1;
+                    setTableDraft(String(clamped));
+                    onTableNumberChange(clamped);
+                  }}
+                  className="w-9 text-center font-mono tabular-nums text-xs font-extrabold text-[#18181B] bg-white border border-[#FED7AA] rounded-md py-0.5 focus:outline-none focus:border-[#F26B21]"
+                />
+                <button
+                  type="button"
+                  onClick={() => onTableNumberChange(Math.min(99, (tableNumber || 1) + 1))}
+                  aria-label="Aumentar número de mesa"
+                  className="w-5 h-5 rounded-md bg-white border border-[#FED7AA] text-[#C2410C] font-bold text-xs flex items-center justify-center hover:bg-[#FFEDD5] cursor-pointer"
+                >
+                  +
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl p-2 space-y-1.5">
