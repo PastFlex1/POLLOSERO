@@ -3,11 +3,9 @@ import {
   Plus,
   ScanBarcode,
   Search,
-  ShoppingBag,
   ShoppingCart,
   Trash2,
   UserPlus,
-  UtensilsCrossed,
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -125,10 +123,6 @@ export function PosTerminal({
   const [scanCode, setScanCode] = useState('');
   const [quickSriId, setQuickSriId] = useState('');
   const [quickSriFeedback, setQuickSriFeedback] = useState('');
-  const [tableDraft, setTableDraft] = useState(() => String(Math.max(1, tableNumber || 1)));
-  useEffect(() => {
-    setTableDraft(String(Math.max(1, tableNumber || 1)));
-  }, [tableNumber]);
   const [variantModalProduct, setVariantModalProduct] = useState<Product | null>(null);
   const [manualCustomerOpen, setManualCustomerOpen] = useState(false);
   const [manualNotice, setManualNotice] = useState('');
@@ -338,120 +332,31 @@ export function PosTerminal({
         aria-label="Catálogo de productos"
         className="flex-1 min-w-0 px-3 sm:px-5 py-3.5 pb-24 lg:pb-5 space-y-3"
       >
-        {/* Row 1: Category Filter Pills + Para llevar / Mesa selector */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div
-            role="tablist"
-            aria-label="Categorías del menú"
-            className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap sm:overflow-visible min-w-0"
-          >
-            {visibleCategories.map((cat) => {
-              const active = selectedCategory === cat.id;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setSelectedCategory(cat.id)}
-                  className={`px-3.5 sm:px-4 py-1.5 text-xs font-semibold rounded-full border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    active
-                      ? 'bg-[#FFF3EC] border-[#F26B21] text-[#C2410C]'
-                      : 'bg-white border-[#E5E7EB] text-[#4B5563] hover:border-[#D1D5DB] hover:text-[#18181B]'
-                  }`}
-                >
-                  {cat.label}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex items-center gap-1.5 ml-auto shrink-0">
-            <div
-              role="radiogroup"
-              aria-label="Modalidad del pedido"
-              className="inline-flex items-center gap-1 p-1 bg-white border border-[#E5E7EB] rounded-full shadow-2xs"
-            >
+        {/* Row 1: Category Filter Pills (Horizontal swipe on mobile, wrap on sm+) */}
+        <div
+          role="tablist"
+          aria-label="Categorías del menú"
+          className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap sm:overflow-visible"
+        >
+          {visibleCategories.map((cat) => {
+            const active = selectedCategory === cat.id;
+            return (
               <button
+                key={cat.id}
                 type="button"
-                role="radio"
-                aria-checked={serviceType !== 'mesa'}
-                onClick={() => onServiceTypeChange('para_llevar')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-full transition-colors whitespace-nowrap cursor-pointer ${
-                  serviceType !== 'mesa'
-                    ? 'bg-[#FFF3EC] text-[#C2410C] border border-[#FED7AA]'
-                    : 'text-[#6B7280] hover:text-[#18181B]'
+                role="tab"
+                aria-selected={active}
+                onClick={() => setSelectedCategory(cat.id)}
+                className={`px-3.5 sm:px-4 py-1.5 text-xs font-semibold rounded-full border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  active
+                    ? 'bg-[#FFF3EC] border-[#F26B21] text-[#C2410C]'
+                    : 'bg-white border-[#E5E7EB] text-[#4B5563] hover:border-[#D1D5DB] hover:text-[#18181B]'
                 }`}
               >
-                <ShoppingBag className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>Para llevar</span>
+                {cat.label}
               </button>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={serviceType === 'mesa'}
-                onClick={() => {
-                  onServiceTypeChange('mesa');
-                  if (!tableNumber || tableNumber < 1) onTableNumberChange(1);
-                }}
-                className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-full transition-colors whitespace-nowrap cursor-pointer ${
-                  serviceType === 'mesa'
-                    ? 'bg-[#FFF3EC] text-[#C2410C] border border-[#FED7AA]'
-                    : 'text-[#6B7280] hover:text-[#18181B]'
-                }`}
-              >
-                <UtensilsCrossed className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>Mesa</span>
-              </button>
-            </div>
-
-            {serviceType === 'mesa' && (
-              <div className="inline-flex items-center gap-1 bg-white border border-[#F26B21] rounded-full px-2 py-1 shadow-2xs">
-                <button
-                  type="button"
-                  onClick={() => onTableNumberChange(Math.max(1, (tableNumber || 1) - 1))}
-                  aria-label="Disminuir número de mesa"
-                  className="w-5 h-5 rounded-full bg-[#FFF3EC] text-[#C2410C] font-bold text-xs flex items-center justify-center hover:bg-[#FFEDD5] cursor-pointer"
-                >
-                  -
-                </button>
-                <label htmlFor="pos-table-number" className="sr-only">
-                  Número de mesa
-                </label>
-                <input
-                  id="pos-table-number"
-                  type="number"
-                  min={1}
-                  max={99}
-                  value={tableDraft}
-                  onFocus={(e) => e.target.select()}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setTableDraft(val);
-                    const n = parseInt(val, 10);
-                    if (Number.isFinite(n) && n >= 1) {
-                      onTableNumberChange(Math.min(99, n));
-                    }
-                  }}
-                  onBlur={() => {
-                    const n = parseInt(tableDraft, 10);
-                    const clamped = Number.isFinite(n) && n >= 1 ? Math.min(99, n) : 1;
-                    setTableDraft(String(clamped));
-                    onTableNumberChange(clamped);
-                  }}
-                  className="w-9 text-center font-mono tabular-nums text-xs font-extrabold text-[#18181B] bg-[#FAF9F7] border border-[#FED7AA] rounded-full py-0.5 focus:outline-none focus:border-[#F26B21]"
-                />
-                <button
-                  type="button"
-                  onClick={() => onTableNumberChange(Math.min(99, (tableNumber || 1) + 1))}
-                  aria-label="Aumentar número de mesa"
-                  className="w-5 h-5 rounded-full bg-[#FFF3EC] text-[#C2410C] font-bold text-xs flex items-center justify-center hover:bg-[#FFEDD5] cursor-pointer"
-                >
-                  +
-                </button>
-              </div>
-            )}
-          </div>
+            );
+          })}
         </div>
 
         {/* Row 2: Wide Search Input + Orange Search Button + SCAN Button */}

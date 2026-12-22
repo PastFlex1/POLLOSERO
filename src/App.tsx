@@ -1658,6 +1658,12 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
         onTabChange={setActiveTab}
         sriReturnedCount={sriReturnedCount}
         occupiedTablesCount={occupiedTablesCount}
+        serviceType={serviceType}
+        tableNumber={tableNumber}
+        onSelectTakeaway={() => {
+          setServiceType('para_llevar');
+          setActiveTab('caja');
+        }}
         ovenAvailable={posState.ovenAvailable}
         companyName={posState.config.company.commercialName}
         branchName={posState.config.company.branchName}

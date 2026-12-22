@@ -29,13 +29,16 @@ import {
 } from 'lucide-react';
 import { APP_LOGO_URL, APP_NAME, APP_TAGLINE } from '../brand';
 import { useEffect, useState } from 'react';
-import { ActiveTab } from '../types/pos';
+import { ActiveTab, ServiceType } from '../types/pos';
 
 interface TopBarProps {
   activeTab: ActiveTab;
   onTabChange: (tab: ActiveTab) => void;
   sriReturnedCount: number;
   occupiedTablesCount?: number;
+  serviceType?: ServiceType;
+  tableNumber?: number;
+  onSelectTakeaway?: () => void;
   ovenAvailable?: number;
   companyName: string;
   branchName: string;
@@ -62,6 +65,9 @@ export function TopBar({
   onTabChange,
   sriReturnedCount,
   occupiedTablesCount = 0,
+  serviceType = 'para_llevar',
+  tableNumber,
+  onSelectTakeaway,
   companyName,
   branchName,
   registerName,
@@ -191,23 +197,47 @@ export function TopBar({
             </button>
           </div>
 
-          {/* Right: Mesas + Dashboard + User Logout */}
+          {/* Right: Para llevar + Mesas + Dashboard + User Logout */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setDrawerOpen(false);
+                if (onSelectTakeaway) {
+                  onSelectTakeaway();
+                } else {
+                  handleSelectTab('caja');
+                }
+              }}
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeTab === 'caja' && serviceType !== 'mesa'
+                  ? 'bg-white text-[#C2410C]'
+                  : 'text-white bg-white/15 hover:bg-white/25'
+              }`}
+            >
+              <ShoppingBag className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Para llevar</span>
+            </button>
+
             <button
               type="button"
               onClick={() => handleSelectTab(activeTab === 'mesas' ? 'caja' : 'mesas')}
               className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === 'mesas'
+                activeTab === 'mesas' || (activeTab === 'caja' && serviceType === 'mesa')
                   ? 'bg-white text-[#C2410C]'
                   : 'text-white bg-white/15 hover:bg-white/25'
               }`}
             >
               <UtensilsCrossed className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Mesas</span>
+              <span>
+                {activeTab === 'caja' && serviceType === 'mesa' && tableNumber
+                  ? `Mesa ${tableNumber}`
+                  : 'Mesas'}
+              </span>
               {occupiedTablesCount > 0 && (
                 <span
                   className={`font-mono text-[10px] font-bold px-1.5 py-0.2 rounded-full ${
-                    activeTab === 'mesas'
+                    activeTab === 'mesas' || (activeTab === 'caja' && serviceType === 'mesa')
                       ? 'bg-[#FFF3EC] text-[#C2410C]'
                       : 'bg-white text-[#C2410C]'
                   }`}
