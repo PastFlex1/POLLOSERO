@@ -86,6 +86,7 @@ function normalize(raw: unknown): PosState {
     purchases: pick('purchases', d.purchases),
     promotions: pick('promotions', d.promotions),
     heldTickets: pick('heldTickets', []),
+    tables: pick('tables', []),
     orders,
     creditNotes,
     kardex,
@@ -124,6 +125,7 @@ export function importState(db: DatabaseSync, raw: unknown): Record<string, numb
       purchases: s.purchases,
       promotions: s.promotions,
       heldTickets: s.heldTickets,
+      tables: s.tables ?? [],
       oven,
       config: s.config,
     };

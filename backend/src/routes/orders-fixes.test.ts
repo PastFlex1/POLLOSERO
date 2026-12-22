@@ -70,7 +70,7 @@ const ovenOf = (db: DatabaseSync) => (getDoc(db, 'oven').value as { ovenAvailabl
 
 test('base nueva: los documentos iniciales se siembran y la primera factura se vende', async () => {
   await withFreshServer(async ({ base, caja, db }) => {
-    for (const name of ['products', 'categories', 'customers', 'suppliers', 'purchases', 'promotions', 'heldTickets', 'oven', 'config']) {
+    for (const name of ['products', 'categories', 'customers', 'suppliers', 'purchases', 'promotions', 'heldTickets', 'tables', 'oven', 'config']) {
       assert.ok(getDoc(db, name).rev >= 1, `documento ${name} sembrado`);
     }
     const p = seedProduct();

@@ -26,6 +26,7 @@ import { CajaTurnosView, CloseShiftPayload } from './components/CajaTurnosView';
 import { ClientesView, DevueltasSriView } from './components/SalesModules';
 import { SettingsModules } from './components/SettingsModules';
 import { ShiftCloseModal } from './components/ShiftCloseModal';
+import { TablesView } from './components/TablesView';
 import { TopBar } from './components/TopBar';
 import {
   ActiveTab,
@@ -45,6 +46,7 @@ import {
   Promotion,
   Purchase,
   PurchaseItem,
+  RestaurantTable,
   ServiceType,
   ShiftClosure,
   Supplier,
@@ -392,6 +394,229 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
     showToast('Ticket abierto descartado.');
   };
 
+  // Mesas: CRUD, ocupar, guardar pedido en mesa, retomar y cobrar
+  const handleCreateTable = (data: { number: number; name: string; capacity?: number }) => {
+    const newTable: RestaurantTable = {
+      id: `tbl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      number: data.number,
+      name: data.name,
+      ...(data.capacity ? { capacity: data.capacity } : {}),
+      status: 'libre',
+    };
+    setPosState((prev) => ({
+      ...prev,
+      tables: [...(prev.tables ?? []), newTable],
+    }));
+    showToast(`${newTable.name} creada.`);
+  };
+
+  const handleCreateBatchTables = (from: number, to: number, capacity?: number) => {
+    const existingNums = new Set((posState.tables ?? []).map((t) => t.number));
+    const created: RestaurantTable[] = [];
+    for (let n = from; n <= to; n++) {
+      if (existingNums.has(n)) continue;
+      created.push({
+        id: `tbl-${Date.now()}-${n}-${Math.random().toString(36).slice(2, 5)}`,
+        number: n,
+        name: `Mesa ${n}`,
+        ...(capacity ? { capacity } : {}),
+        status: 'libre',
+      });
+    }
+    if (created.length === 0) {
+      showToast('Todas las mesas de ese rango ya existen.');
+      return;
+    }
+    setPosState((prev) => ({
+      ...prev,
+      tables: [...(prev.tables ?? []), ...created],
+    }));
+    showToast(`${created.length} mesa(s) creada(s).`);
+  };
+
+  const handleUpdateTable = (
+    id: string,
+    patch: { number: number; name: string; capacity?: number }
+  ) => {
+    setPosState((prev) => ({
+      ...prev,
+      tables: (prev.tables ?? []).map((t) =>
+        t.id === id
+          ? {
+              ...t,
+              number: patch.number,
+              name: patch.name,
+              capacity: patch.capacity,
+            }
+          : t
+      ),
+    }));
+    showToast(`${patch.name} actualizada.`);
+  };
+
+  const handleDeleteTable = (id: string) => {
+    setPosState((prev) => ({
+      ...prev,
+      tables: (prev.tables ?? []).filter((t) => t.id !== id),
+    }));
+    showToast('Mesa eliminada.');
+  };
+
+  const handleOccupyTable = (id: string) => {
+    const now = new Date().toISOString();
+    setPosState((prev) => ({
+      ...prev,
+      tables: (prev.tables ?? []).map((t) =>
+        t.id === id
+          ? { ...t, status: 'ocupada', occupiedAt: t.occupiedAt || now }
+          : t
+      ),
+    }));
+    showToast('Mesa marcada como ocupada.');
+  };
+
+  const handleFreeTable = (id: string) => {
+    const target = (posState.tables ?? []).find((t) => t.id === id);
+    setPosState((prev) => ({
+      ...prev,
+      tables: (prev.tables ?? []).map((t) =>
+        t.id === id
+          ? {
+              id: t.id,
+              number: t.number,
+              name: t.name,
+              ...(t.capacity !== undefined ? { capacity: t.capacity } : {}),
+              status: 'libre',
+            }
+          : t
+      ),
+      heldTickets: target
+        ? prev.heldTickets.filter(
+            (tk) => !(tk.serviceType === 'mesa' && tk.tableNumber === target.number)
+          )
+        : prev.heldTickets,
+    }));
+    if (target && serviceType === 'mesa' && tableNumber === target.number) {
+      handleClearCart();
+      setServiceType('para_llevar');
+    }
+    showToast(`${target?.name || 'Mesa'} marcada como libre.`);
+  };
+
+  const handleSaveCurrentCartToTable = () => {
+    if (cart.length === 0) return;
+    const targetNum = Math.max(1, tableNumber || 1);
+    const now = new Date().toISOString();
+    const tableTicket: HeldTicket = {
+      id: `held-mesa-${targetNum}-${Date.now()}`,
+      label: customerName.trim()
+        ? `Mesa ${targetNum} · ${customerName.trim()}`
+        : `Mesa ${targetNum}`,
+      createdAt: now,
+      serviceType: 'mesa',
+      tableNumber: targetNum,
+      customerId: selectedCustomerId,
+      customerName,
+      customerPhone,
+      deliveryAddress,
+      discountPercent,
+      items: cart,
+    };
+
+    setPosState((prev) => ({
+      ...prev,
+      heldTickets: [
+        tableTicket,
+        ...prev.heldTickets.filter(
+          (tk) => !(tk.serviceType === 'mesa' && tk.tableNumber === targetNum)
+        ),
+      ],
+      tables: (prev.tables ?? []).map((t) =>
+        t.number === targetNum
+          ? { ...t, status: 'ocupada', occupiedAt: t.occupiedAt || now }
+          : t
+      ),
+    }));
+
+    handleClearCart();
+    setServiceType('para_llevar');
+    showToast(`Pedido guardado en Mesa ${targetNum}.`);
+  };
+
+  const handleOpenTableInPos = (
+    table: RestaurantTable,
+    openCheckoutNow = false
+  ) => {
+    const now = new Date().toISOString();
+    const tableTicket = posState.heldTickets.find(
+      (tk) => tk.serviceType === 'mesa' && tk.tableNumber === table.number
+    );
+    const isSameTableAlreadyInPos =
+      serviceType === 'mesa' && tableNumber === table.number;
+
+    setPosState((prev) => {
+      let nextHeld = prev.heldTickets.filter(
+        (tk) => !(tk.serviceType === 'mesa' && tk.tableNumber === table.number)
+      );
+      if (cart.length > 0 && !isSameTableAlreadyInPos) {
+        const parkNum = tableNumber;
+        const autoParked: HeldTicket = {
+          id: `held-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          label: buildDefaultTicketLabel(),
+          createdAt: now,
+          serviceType,
+          tableNumber: parkNum,
+          customerId: selectedCustomerId,
+          customerName,
+          customerPhone,
+          deliveryAddress,
+          discountPercent,
+          items: cart,
+        };
+        if (serviceType === 'mesa' && parkNum) {
+          nextHeld = nextHeld.filter(
+            (tk) => !(tk.serviceType === 'mesa' && tk.tableNumber === parkNum)
+          );
+        }
+        nextHeld = [autoParked, ...nextHeld];
+      }
+      return {
+        ...prev,
+        heldTickets: nextHeld,
+        tables: (prev.tables ?? []).map((t) =>
+          t.id === table.id
+            ? { ...t, status: 'ocupada', occupiedAt: t.occupiedAt || now }
+            : t
+        ),
+      };
+    });
+
+    if (tableTicket) {
+      setCart(tableTicket.items);
+      setSelectedCustomerId(tableTicket.customerId || 'cust-cf');
+      setCustomerName(tableTicket.customerName);
+      setCustomerPhone(tableTicket.customerPhone);
+      setDeliveryAddress(tableTicket.deliveryAddress);
+      setDiscountPercent(tableTicket.discountPercent);
+    } else if (!isSameTableAlreadyInPos) {
+      handleClearCart();
+    }
+
+    setServiceType('mesa');
+    setTableNumber(table.number);
+    setActiveTab('caja');
+
+    const hasItemsAfterLoad = Boolean(
+      (tableTicket && tableTicket.items.length > 0) ||
+        (isSameTableAlreadyInPos && cart.length > 0)
+    );
+    if (openCheckoutNow && hasItemsAfterLoad) {
+      setCheckoutOpen(true);
+    } else if (openCheckoutNow) {
+      showToast(`Agrega los productos de ${table.name} y presiona COBRAR para desocuparla.`);
+    }
+  };
+
   // Complete Checkout (SRI Invoice / Nota de Venta + Stock & Kardex deduction)
   const handleConfirmPayment = async ({
     paymentMethod,
@@ -439,6 +664,28 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
       checkoutBusy.current = false;
     }
 
+    if (serviceType === 'mesa') {
+      const paidTableNum = tableNumber;
+      setPosState((prev) => ({
+        ...prev,
+        tables: (prev.tables ?? []).map((t) =>
+          t.number === paidTableNum
+            ? {
+                id: t.id,
+                number: t.number,
+                name: t.name,
+                ...(t.capacity !== undefined ? { capacity: t.capacity } : {}),
+                status: 'libre',
+              }
+            : t
+        ),
+        heldTickets: prev.heldTickets.filter(
+          (tk) => !(tk.serviceType === 'mesa' && tk.tableNumber === paidTableNum)
+        ),
+      }));
+      setServiceType('para_llevar');
+    }
+
     setCheckoutOpen(false);
     if (posState.config.register.autoPrintReceipt) {
       setReceiptInitialStep('comanda');
@@ -446,9 +693,13 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
     }
     handleClearCart();
     showToast(
-      `${
-        documentType === '02' ? 'Nota de Venta' : 'Factura'
-      } ${newOrder.invoiceNumber} cobrada y enviada a cocina.`
+      serviceType === 'mesa'
+        ? `${
+            documentType === '02' ? 'Nota de Venta' : 'Factura'
+          } ${newOrder.invoiceNumber} cobrada y Mesa ${tableNumber} desocupada.`
+        : `${
+            documentType === '02' ? 'Nota de Venta' : 'Factura'
+          } ${newOrder.invoiceNumber} cobrada y enviada a cocina.`
     );
 
     if (documentType === '01' && posState.config.admin.autoSendSri) {
@@ -1267,6 +1518,9 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
   const sriReturnedCount = posState.orders.filter(
     (o) => o.sriStatus === 'devuelta'
   ).length;
+  const occupiedTablesCount = (posState.tables ?? []).filter(
+    (t) => t.status === 'ocupada'
+  ).length;
 
   const defaultTax =
     posState.config.taxes.find((t) => t.isDefault) ?? posState.config.taxes[0];
@@ -1298,6 +1552,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
         activeTab={activeTab}
         onTabChange={setActiveTab}
         sriReturnedCount={sriReturnedCount}
+        occupiedTablesCount={occupiedTablesCount}
         ovenAvailable={posState.ovenAvailable}
         companyName={posState.config.company.commercialName}
         branchName={posState.config.company.branchName}
@@ -1366,10 +1621,27 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
             onDiscountPercentChange={setDiscountPercent}
             onDocumentTypeChange={setDocumentType}
             onOpenCheckout={() => setCheckoutOpen(true)}
+            onSaveToTable={handleSaveCurrentCartToTable}
             onOpenHeldTickets={() => setOpenTicketsModalOpen(true)}
             onScanNotFound={(code) =>
               showToast(`Código "${code}" no encontrado en el menú.`)
             }
+          />
+        )}
+
+        {activeTab === 'mesas' && (
+          <TablesView
+            tables={posState.tables ?? []}
+            heldTickets={posState.heldTickets}
+            promotions={posState.promotions}
+            onCreateTable={handleCreateTable}
+            onCreateBatchTables={handleCreateBatchTables}
+            onUpdateTable={handleUpdateTable}
+            onDeleteTable={handleDeleteTable}
+            onOccupyTable={handleOccupyTable}
+            onFreeTable={handleFreeTable}
+            onOpenTableInPos={(tbl) => handleOpenTableInPos(tbl, false)}
+            onCheckoutTable={(tbl) => handleOpenTableInPos(tbl, true)}
           />
         )}
 

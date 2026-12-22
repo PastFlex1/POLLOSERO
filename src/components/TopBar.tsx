@@ -24,6 +24,7 @@ import {
   Tag,
   Truck,
   Users,
+  UtensilsCrossed,
   X,
 } from 'lucide-react';
 import { APP_LOGO_URL, APP_NAME, APP_TAGLINE } from '../brand';
@@ -34,6 +35,7 @@ interface TopBarProps {
   activeTab: ActiveTab;
   onTabChange: (tab: ActiveTab) => void;
   sriReturnedCount: number;
+  occupiedTablesCount?: number;
   ovenAvailable?: number;
   companyName: string;
   branchName: string;
@@ -59,6 +61,7 @@ export function TopBar({
   activeTab,
   onTabChange,
   sriReturnedCount,
+  occupiedTablesCount = 0,
   companyName,
   branchName,
   registerName,
@@ -94,6 +97,13 @@ export function TopBar({
       heading: '1. VENTAS',
       items: [
         { id: 'caja', label: 'POS Táctil (Por Comandos)', icon: Store },
+        {
+          id: 'mesas',
+          label: 'Mesas',
+          icon: UtensilsCrossed,
+          badge: occupiedTablesCount,
+          badgeTone: 'orange',
+        },
         { id: 'historial', label: 'Historial de Facturas', icon: ReceiptText },
         { id: 'notas_credito', label: 'Notas de Crédito', icon: FileMinus2 },
         {
@@ -181,8 +191,32 @@ export function TopBar({
             </button>
           </div>
 
-          {/* Right: Oven Quick Status & Register Status Button */}
+          {/* Right: Mesas + Dashboard + User Logout */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleSelectTab(activeTab === 'mesas' ? 'caja' : 'mesas')}
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeTab === 'mesas'
+                  ? 'bg-white text-[#C2410C]'
+                  : 'text-white bg-white/15 hover:bg-white/25'
+              }`}
+            >
+              <UtensilsCrossed className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Mesas</span>
+              {occupiedTablesCount > 0 && (
+                <span
+                  className={`font-mono text-[10px] font-bold px-1.5 py-0.2 rounded-full ${
+                    activeTab === 'mesas'
+                      ? 'bg-[#FFF3EC] text-[#C2410C]'
+                      : 'bg-white text-[#C2410C]'
+                  }`}
+                >
+                  {occupiedTablesCount}
+                </span>
+              )}
+            </button>
+
             <button
               type="button"
               onClick={() => handleSelectTab('dashboard')}

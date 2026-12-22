@@ -9,6 +9,7 @@ export const DOC_NAMES = [
   'purchases',
   'promotions',
   'heldTickets',
+  'tables',
   'oven',
   'config',
 ] as const;

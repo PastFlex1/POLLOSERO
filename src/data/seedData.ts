@@ -877,6 +877,7 @@ export function createInitialPosState(): PosState {
     orders: initialOrders,
     creditNotes: [],
     heldTickets: [],
+    tables: [],
     customers: initialCustomers,
     suppliers: initialSuppliers,
     purchases: initialPurchases,

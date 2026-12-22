@@ -23,6 +23,7 @@ const WRITE_ROLES: Record<string, Role[] | null> = {
   purchases: ['Administrador', 'Bodega'],
   customers: null,
   heldTickets: null,
+  tables: null,
   oven: null,
 };
 

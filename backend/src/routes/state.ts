@@ -78,6 +78,7 @@ export function buildState(db: DatabaseSync): PosState {
       withoutCreditNoteXml,
     ) as PosState['creditNotes'],
     heldTickets: arr('heldTickets'),
+    tables: arr('tables'),
     customers: arr('customers'),
     suppliers: arr('suppliers'),
     purchases: arr('purchases'),
@@ -137,6 +138,7 @@ export function createStateRouter(db: DatabaseSync): Router {
       resetDoc('oven', { ovenAvailable: 0, ovenCookedToday: 0, ovenBatches: [] });
 
       if (scope === 'all') {
+        resetDoc('tables', []);
         resetDoc('products', []);
         resetDoc('promotions', []);
         resetDoc('suppliers', []);
@@ -152,6 +154,18 @@ export function createStateRouter(db: DatabaseSync): Router {
             createdAt: '2026-01-01T00:00:00.000Z',
           },
         ]);
+      } else {
+        const curTablesDoc = getDoc(db, 'tables').value;
+        const existingTables = Array.isArray(curTablesDoc)
+          ? (curTablesDoc as Record<string, unknown>[]).map((t) => ({
+              id: t.id,
+              number: t.number,
+              name: t.name,
+              ...(t.capacity !== undefined ? { capacity: t.capacity } : {}),
+              status: 'libre',
+            }))
+          : [];
+        resetDoc('tables', existingTables);
       }
 
       const cfgDoc = getDoc(db, 'config');

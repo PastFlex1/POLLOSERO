@@ -96,6 +96,7 @@ export function loadPosState(): PosState {
         categories: Array.isArray(parsed.categories) ? parsed.categories : defaults.categories,
         creditNotes: Array.isArray(parsed.creditNotes) ? parsed.creditNotes : [],
         heldTickets: Array.isArray(parsed.heldTickets) ? parsed.heldTickets : [],
+        tables: Array.isArray(parsed.tables) ? parsed.tables : [],
         customers: Array.isArray(parsed.customers) ? parsed.customers : defaults.customers,
         suppliers: Array.isArray(parsed.suppliers) ? parsed.suppliers : defaults.suppliers,
         purchases: Array.isArray(parsed.purchases) ? parsed.purchases : defaults.purchases,

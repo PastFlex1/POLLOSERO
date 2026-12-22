@@ -521,10 +521,21 @@ export interface CreditNote {
   xmlAvailable?: boolean;
 }
 
+export interface RestaurantTable {
+  id: string;
+  number: number;
+  name: string;
+  capacity?: number;
+  status: 'libre' | 'ocupada';
+  occupiedAt?: string;
+  note?: string;
+}
+
 export type ActiveTab =
   | 'dashboard'
   // 1. Ventas
   | 'caja'
+  | 'mesas'
   | 'historial'
   | 'notas_credito'
   | 'devueltas_sri'
@@ -559,6 +570,7 @@ export interface PosState {
   orders: Order[];
   creditNotes: CreditNote[];
   heldTickets: HeldTicket[];
+  tables?: RestaurantTable[];
   customers: Customer[];
   suppliers: Supplier[];
   purchases: Purchase[];

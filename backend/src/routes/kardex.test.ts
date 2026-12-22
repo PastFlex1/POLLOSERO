@@ -156,7 +156,7 @@ test('GET /api/state incluye la rev de cada documento', async () => {
     assert.equal(body.revs.customers, 3);
     assert.equal(body.revs.products, 1);
     assert.deepEqual(Object.keys(body.revs).sort(), [
-      'categories', 'config', 'customers', 'heldTickets', 'oven', 'products', 'promotions', 'purchases', 'suppliers',
+      'categories', 'config', 'customers', 'heldTickets', 'oven', 'products', 'promotions', 'purchases', 'suppliers', 'tables',
     ]);
   });
 });

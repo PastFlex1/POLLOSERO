@@ -17,6 +17,7 @@ export function seedDocs(db: DatabaseSync): DocName[] {
     purchases: d.purchases,
     promotions: d.promotions,
     heldTickets: [],
+    tables: [],
     oven: { ovenAvailable: d.ovenAvailable, ovenCookedToday: d.ovenCookedToday, ovenBatches: d.ovenBatches },
     config: d.config,
   };

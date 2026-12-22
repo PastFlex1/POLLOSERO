@@ -125,7 +125,7 @@ test('roles de escritura por documento', async () => {
 test('sync: since=cursor actual devuelve vacío; since anterior devuelve los docs cambiados', async () => {
   await withServer(async ({ base, caja, db }) => {
     const first = (await (await sync(base, caja)).json()) as any;
-    assert.equal(Object.keys(first.docs).length, 9, 'since=0 trae los documentos sembrados');
+    assert.equal(Object.keys(first.docs).length, 10, 'since=0 trae los documentos sembrados');
     const c0 = first.cursor;
     const empty = (await (await sync(base, caja, `?since=${c0}`)).json()) as any;
     assert.deepEqual(empty, { cursor: c0, ...EMPTY_SYNC });
