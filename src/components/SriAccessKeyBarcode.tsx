@@ -12,7 +12,7 @@ export function SriAccessKeyBarcode({ accessKey }: SriAccessKeyBarcodeProps) {
 
   return (
     <div className="space-y-1">
-      <div className="bg-white border border-[#E5E2DC] rounded-md p-1.5">
+      <div className="bg-white border border-black rounded-md p-1.5">
         <svg
           role="img"
           aria-label={`Código de barras clave de acceso SRI ${accessKey}`}
@@ -40,7 +40,7 @@ export function SriAccessKeyBarcode({ accessKey }: SriAccessKeyBarcodeProps) {
           ))}
         </svg>
       </div>
-      <p className="text-[10px] font-mono text-center tracking-wider text-[#18181B] break-all tabular-nums">
+      <p className="text-[10px] font-mono font-bold text-center tracking-wider text-black break-all tabular-nums">
         {accessKey}
       </p>
     </div>

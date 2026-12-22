@@ -48,6 +48,7 @@ export function PrintPortal({ paperSize = '80mm', children }: PrintPortalProps) 
           padding: paperSize === '58mm' ? '1.5mm' : '2mm',
           background: '#ffffff',
           color: '#000000',
+          fontWeight: 700,
         };
 
   return createPortal(

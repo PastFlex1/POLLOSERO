@@ -69,8 +69,8 @@ export function CreditNotePrintModal({
       : 1;
 
   const thermalSheet = (
-    <div className="p-3 sm:p-5 space-y-3.5 font-mono text-xs text-[#18181B] bg-white">
-      <div className="text-center border-b border-dashed border-[#D6D3CD] pb-3">
+    <div className="p-3 sm:p-5 space-y-3.5 font-mono text-xs font-bold text-black bg-white">
+      <div className="text-center border-b border-dashed border-black pb-3">
         {company?.logoUrl && (
           <img
             src={company.logoUrl}
@@ -78,81 +78,81 @@ export function CreditNotePrintModal({
             className="max-h-20 max-w-[210px] w-auto mx-auto mb-2 object-contain"
           />
         )}
-        <p className="font-display text-base font-bold tracking-tight">{commercialName}</p>
+        <p className="font-display text-base font-extrabold tracking-tight text-black">{commercialName}</p>
         {legalName !== commercialName && (
-          <p className="text-[10px] text-[#57534E]">{legalName}</p>
+          <p className="text-[10px] font-bold text-black">{legalName}</p>
         )}
-        <p className="text-[11px] text-[#57534E] mt-0.5">RUC: {ruc}</p>
-        {address && <p className="text-[11px] text-[#57534E]">{address}</p>}
+        <p className="text-[11px] font-bold text-black mt-0.5">RUC: {ruc}</p>
+        {address && <p className="text-[11px] font-bold text-black">{address}</p>}
         {regimeLabel && (
-          <p className="text-[10px] font-semibold text-[#18181B] mt-0.5">{regimeLabel}</p>
+          <p className="text-[10px] font-extrabold text-black mt-0.5">{regimeLabel}</p>
         )}
-        <p className="font-bold text-xs uppercase mt-1.5">NOTA DE CRÉDITO ELECTRÓNICA</p>
-        <p className="font-bold tabular-nums">{creditNote.creditNoteNumber}</p>
-        <p className="text-[#57534E] mt-0.5 tabular-nums">{formattedDateTime}</p>
+        <p className="font-extrabold text-xs uppercase mt-1.5 text-black">NOTA DE CRÉDITO ELECTRÓNICA</p>
+        <p className="font-extrabold tabular-nums text-black">{creditNote.creditNoteNumber}</p>
+        <p className="font-bold text-black mt-0.5 tabular-nums">{formattedDateTime}</p>
       </div>
 
-      <div className="space-y-1 border-b border-dashed border-[#D6D3CD] pb-3 text-[11px]">
+      <div className="space-y-1 border-b border-dashed border-black pb-3 text-[11px] text-black">
         <div className="flex justify-between gap-3">
-          <span className="text-[#57534E]">Cliente:</span>
-          <span className="text-right font-semibold">{creditNote.customerName}</span>
+          <span>Cliente:</span>
+          <span className="text-right font-extrabold">{creditNote.customerName}</span>
         </div>
         <div className="flex justify-between gap-3">
-          <span className="text-[#57534E]">Cédula/RUC:</span>
-          <span className="text-right tabular-nums">{creditNote.customerIdentification}</span>
+          <span>Cédula/RUC:</span>
+          <span className="text-right font-extrabold tabular-nums">{creditNote.customerIdentification}</span>
         </div>
         <div className="flex justify-between gap-3">
-          <span className="text-[#57534E]">Factura Modif.:</span>
-          <span className="text-right font-semibold tabular-nums">
+          <span>Factura Modif.:</span>
+          <span className="text-right font-extrabold tabular-nums">
             {creditNote.affectedInvoiceNumber}
           </span>
         </div>
         <div className="flex justify-between gap-3">
-          <span className="text-[#57534E]">Fecha Sustento:</span>
-          <span className="text-right tabular-nums">{formattedSustentoDate}</span>
+          <span>Fecha Sustento:</span>
+          <span className="text-right font-extrabold tabular-nums">{formattedSustentoDate}</span>
         </div>
         <div>
-          <span className="text-[#57534E] block">Motivo:</span>
-          <span className="font-semibold break-words">{creditNote.reason}</span>
+          <span className="block">Motivo:</span>
+          <span className="font-extrabold break-words">{creditNote.reason}</span>
         </div>
       </div>
 
-      <div className="space-y-2 border-b border-dashed border-[#D6D3CD] pb-3">
+      <div className="space-y-2 border-b border-dashed border-black pb-3 text-black">
         {creditNote.items.map((item) => (
-          <div key={item.cartItemId} className="flex justify-between gap-3">
+          <div key={item.cartItemId} className="flex justify-between gap-3 font-bold">
             <span>
               {item.quantity}x {item.name}
               {item.variant ? ` (${item.variant})` : ''}
             </span>
-            <span className="tabular-nums shrink-0">
+            <span className="tabular-nums shrink-0 font-extrabold">
               {formatCurrency(item.unitPrice * item.quantity)}
             </span>
           </div>
         ))}
       </div>
 
-      <div className="space-y-1">
-        <div className="flex justify-between text-[#57534E]">
+      <div className="space-y-1 text-black">
+        <div className="flex justify-between">
           <span>Subtotal sin IVA</span>
           <span className="tabular-nums">{formatCurrency(creditNote.subtotalBeforeTax)}</span>
         </div>
-        <div className="flex justify-between text-[#57534E]">
+        <div className="flex justify-between">
           <span>IVA ({creditNote.taxRate}%)</span>
           <span className="tabular-nums">{formatCurrency(creditNote.taxAmount)}</span>
         </div>
-        <div className="flex justify-between text-sm font-bold pt-1">
+        <div className="flex justify-between text-sm font-black pt-1 border-t border-dashed border-black">
           <span>TOTAL NC</span>
           <span className="tabular-nums">{formatCurrency(creditNote.total)}</span>
         </div>
       </div>
 
       {showSriKey && creditNote.accessKey && (
-        <div className="pt-2 border-t border-dashed border-[#D6D3CD] text-[10px] text-[#57534E] break-all space-y-1.5">
+        <div className="pt-2 border-t border-dashed border-black text-[10px] font-bold text-black break-all space-y-1.5">
           <div className="flex items-center justify-between">
-            <span className="font-semibold text-[#18181B]">ESTADO SRI:</span>
-            <span className="font-bold uppercase text-[#18181B]">{creditNote.sriStatus}</span>
+            <span className="font-extrabold">ESTADO SRI:</span>
+            <span className="font-black uppercase">{creditNote.sriStatus}</span>
           </div>
-          <p className="font-semibold text-[#18181B]">
+          <p className="font-extrabold">
             {authSameAsKey
               ? 'CLAVE DE ACCESO / AUTORIZACIÓN SRI:'
               : 'CLAVE DE ACCESO SRI:'}
@@ -160,7 +160,7 @@ export function CreditNotePrintModal({
           <SriAccessKeyBarcode accessKey={creditNote.accessKey} />
           {creditNote.authorizationNumber && !authSameAsKey && (
             <>
-              <p className="font-semibold text-[#18181B]">AUTORIZACIÓN SRI:</p>
+              <p className="font-extrabold">AUTORIZACIÓN SRI:</p>
               <p>{creditNote.authorizationNumber}</p>
             </>
           )}

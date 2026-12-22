@@ -83,44 +83,44 @@ export function ReceiptModal({
   const divisor = !isNotaVenta && pricesIncludeTax && taxRate > 0 ? 1 + taxRate / 100 : 1;
 
   const thermalComandaSheet = (
-    <div className="p-3 sm:p-5 space-y-3.5 font-mono text-xs text-[#18181B] bg-white">
-      <div className="text-center border-b-2 border-dashed border-[#18181B] pb-3 space-y-1">
-        <p className="font-display text-lg font-extrabold tracking-wide uppercase">
+    <div className="p-3 sm:p-5 space-y-3.5 font-mono text-xs font-bold text-black bg-white">
+      <div className="text-center border-b-2 border-dashed border-black pb-3 space-y-1">
+        <p className="font-display text-lg font-black tracking-wide uppercase text-black">
           COMANDA DE COCINA
         </p>
-        <p className="text-base font-bold tabular-nums">
+        <p className="text-base font-extrabold tabular-nums text-black">
           {kitchenPrefix}-{comandaNumber}
         </p>
-        <p className="text-[11px] text-[#57534E] tabular-nums">{formattedDate}</p>
+        <p className="text-[11px] font-bold text-black tabular-nums">{formattedDate}</p>
       </div>
 
-      <div className="space-y-1 border-b border-dashed border-[#D6D3CD] pb-3 text-xs">
+      <div className="space-y-1 border-b border-dashed border-black pb-3 text-xs font-bold text-black">
         <div className="flex justify-between">
-          <span className="text-[#57534E]">Servicio:</span>
-          <span className="font-bold uppercase">{formatServiceLabel(order)}</span>
+          <span>Servicio:</span>
+          <span className="font-extrabold uppercase">{formatServiceLabel(order)}</span>
         </div>
         {order.customerName && (
           <div className="flex justify-between gap-4">
-            <span className="text-[#57534E]">Cliente:</span>
-            <span className="font-semibold text-right">{order.customerName}</span>
+            <span>Cliente:</span>
+            <span className="font-extrabold text-right">{order.customerName}</span>
           </div>
         )}
         {order.deliveryAddress && (
           <div className="flex justify-between gap-4">
-            <span className="text-[#57534E]">Dirección:</span>
-            <span className="text-right">{order.deliveryAddress}</span>
+            <span>Dirección:</span>
+            <span className="font-bold text-right">{order.deliveryAddress}</span>
           </div>
         )}
         <div className="flex justify-between">
-          <span className="text-[#57534E]">{docLabel}:</span>
-          <span className="tabular-nums">{order.invoiceNumber}</span>
+          <span>{docLabel}:</span>
+          <span className="font-extrabold tabular-nums">{order.invoiceNumber}</span>
         </div>
       </div>
 
-      <div className="space-y-2.5 border-b-2 border-dashed border-[#18181B] pb-3">
+      <div className="space-y-2.5 border-b-2 border-dashed border-black pb-3">
         {order.items.map((item) => (
           <div key={item.cartItemId} className="space-y-0.5">
-            <div className="flex items-baseline gap-2.5 text-sm font-bold text-[#18181B]">
+            <div className="flex items-baseline gap-2.5 text-sm font-extrabold text-black">
               <span className="tabular-nums shrink-0">{item.quantity}x</span>
               <span>
                 {item.name}
@@ -128,20 +128,20 @@ export function ReceiptModal({
               </span>
             </div>
             {item.note && (
-              <p className="text-xs font-semibold text-[#C2410C] pl-6">* {item.note}</p>
+              <p className="text-xs font-extrabold text-black pl-6">* {item.note}</p>
             )}
           </div>
         ))}
       </div>
 
       {order.promotionName && (
-        <div className="rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-3 py-2 text-xs font-bold text-[#15803D]">
+        <div className="rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-extrabold text-black">
           PROMOCIÓN: {order.promotionName}
         </div>
       )}
 
       {order.totalChickenUnits > 0 && (
-        <div className="flex justify-between text-xs font-bold pt-1">
+        <div className="flex justify-between text-xs font-extrabold text-black pt-1">
           <span>Total horno:</span>
           <span>{formatChickenCount(order.totalChickenUnits)}</span>
         </div>
@@ -219,91 +219,91 @@ export function ReceiptModal({
   );
 
   const thermalTicketSheet = (
-    <div className="p-3 sm:p-5 space-y-3.5 font-mono text-xs text-[#18181B] bg-white">
-      <div className="text-center border-b border-dashed border-[#D6D3CD] pb-3">
+    <div className="p-3 sm:p-5 space-y-3.5 font-mono text-xs font-bold text-black bg-white">
+      <div className="text-center border-b border-dashed border-black pb-3">
         {logoUrl && (
           <img src={logoUrl} alt={commercialName} className="max-h-20 max-w-[210px] w-auto mx-auto mb-2 object-contain" />
         )}
-        <p className="font-display text-base font-bold tracking-tight">{commercialName}</p>
+        <p className="font-display text-base font-extrabold tracking-tight text-black">{commercialName}</p>
         {legalName !== commercialName && (
-          <p className="text-[10px] text-[#57534E]">{legalName}</p>
+          <p className="text-[10px] font-bold text-black">{legalName}</p>
         )}
-        <p className="text-[11px] text-[#57534E] mt-0.5">RUC: {ruc}</p>
-        <p className="text-[11px] text-[#57534E]">{address}</p>
+        <p className="text-[11px] font-bold text-black mt-0.5">RUC: {ruc}</p>
+        <p className="text-[11px] font-bold text-black">{address}</p>
         {regimeLabel && (
-          <p className="text-[10px] font-semibold text-[#18181B] mt-0.5">{regimeLabel}</p>
+          <p className="text-[10px] font-extrabold text-black mt-0.5">{regimeLabel}</p>
         )}
         {config?.company.agenteRetencion && (
-          <p className="text-[10px] text-[#57534E]">
+          <p className="text-[10px] font-bold text-black">
             Agente de Retención Res. {config.company.agenteRetencion}
           </p>
         )}
         {config?.company.contribuyenteEspecial && (
-          <p className="text-[10px] text-[#57534E]">
+          <p className="text-[10px] font-bold text-black">
             Contribuyente Especial Nro. {config.company.contribuyenteEspecial}
           </p>
         )}
-        <p className="text-[#57534E] mt-1 tabular-nums">{formattedDate}</p>
+        <p className="font-bold text-black mt-1 tabular-nums">{formattedDate}</p>
       </div>
 
-      <div className="space-y-1 border-b border-dashed border-[#D6D3CD] pb-3">
+      <div className="space-y-1 border-b border-dashed border-black pb-3 text-black">
         <div className="flex justify-between">
-          <span className="text-[#57534E]">{isNotaVenta ? 'Nota de Venta:' : 'Factura:'}</span>
-          <span className="font-semibold tabular-nums">{order.invoiceNumber}</span>
+          <span>{isNotaVenta ? 'Nota de Venta:' : 'Factura:'}</span>
+          <span className="font-extrabold tabular-nums">{order.invoiceNumber}</span>
         </div>
         <div className="flex justify-between">
-          <span className="text-[#57534E]">Comanda:</span>
-          <span className="font-semibold tabular-nums">#{comandaNumber}</span>
+          <span>Comanda:</span>
+          <span className="font-extrabold tabular-nums">#{comandaNumber}</span>
         </div>
         <div className="flex justify-between">
-          <span className="text-[#57534E]">Servicio:</span>
-          <span className="font-semibold">{formatServiceLabel(order)}</span>
+          <span>Servicio:</span>
+          <span className="font-extrabold">{formatServiceLabel(order)}</span>
         </div>
         {order.customerName && (
           <div className="flex justify-between gap-4">
-            <span className="text-[#57534E]">Cliente:</span>
-            <span className="text-right">{order.customerName}</span>
+            <span>Cliente:</span>
+            <span className="font-extrabold text-right">{order.customerName}</span>
           </div>
         )}
         {order.customerIdentification && (
           <div className="flex justify-between gap-4">
-            <span className="text-[#57534E]">Cédula/RUC:</span>
-            <span className="text-right tabular-nums">{order.customerIdentification}</span>
+            <span>Cédula/RUC:</span>
+            <span className="font-extrabold text-right tabular-nums">{order.customerIdentification}</span>
           </div>
         )}
         {order.deliveryAddress && (
           <div className="flex justify-between gap-4">
-            <span className="text-[#57534E]">Dirección:</span>
-            <span className="text-right">{order.deliveryAddress}</span>
+            <span>Dirección:</span>
+            <span className="font-bold text-right">{order.deliveryAddress}</span>
           </div>
         )}
       </div>
 
-      <div className="space-y-2 border-b border-dashed border-[#D6D3CD] pb-3">
+      <div className="space-y-2 border-b border-dashed border-black pb-3 text-black">
         {order.items.map((item) => (
           <div key={item.cartItemId} className="space-y-0.5">
-            <div className="flex justify-between gap-3">
+            <div className="flex justify-between gap-3 font-bold">
               <span>
                 {item.quantity}x {item.name}
                 {item.variant ? ` (${item.variant})` : ''}
               </span>
-              <span className="tabular-nums shrink-0">
+              <span className="tabular-nums shrink-0 font-extrabold">
                 {formatCurrency(item.unitPrice * item.quantity)}
               </span>
             </div>
-            {item.note && <p className="text-[11px] text-[#57534E] pl-4">* {item.note}</p>}
+            {item.note && <p className="text-[11px] font-bold text-black pl-4">* {item.note}</p>}
           </div>
         ))}
       </div>
 
-      <div className="space-y-1">
+      <div className="space-y-1 text-black">
         {order.discountAmount > 0 && (
           <>
-            <div className="flex justify-between text-[#57534E]">
+            <div className="flex justify-between">
               <span>Subtotal</span>
               <span className="tabular-nums">{formatCurrency(order.subtotal)}</span>
             </div>
-            <div className="flex justify-between gap-2 text-[#15803D]">
+            <div className="flex justify-between gap-2 font-extrabold">
               <span className="truncate">
                 {order.promotionName
                   ? `Promo: ${order.promotionName}`
@@ -315,42 +315,42 @@ export function ReceiptModal({
         )}
         {!isNotaVenta && (
           <>
-            <div className="flex justify-between text-[#57534E]">
+            <div className="flex justify-between">
               <span>Subtotal sin IVA</span>
               <span className="tabular-nums">
                 {formatCurrency(order.subtotalBeforeTax ?? order.subtotal)}
               </span>
             </div>
-            <div className="flex justify-between text-[#57534E]">
+            <div className="flex justify-between">
               <span>IVA ({order.taxRate ?? 15}%)</span>
               <span className="tabular-nums">{formatCurrency(order.taxAmount ?? 0)}</span>
             </div>
           </>
         )}
-        <div className="flex justify-between text-sm font-bold pt-1">
+        <div className="flex justify-between text-sm font-black pt-1 border-t border-dashed border-black">
           <span>TOTAL</span>
           <span className="tabular-nums">{formatCurrency(order.total)}</span>
         </div>
-        <div className="flex justify-between text-[#57534E] pt-1">
+        <div className="flex justify-between pt-1">
           <span>Pago ({formatPaymentLabel(order.paymentMethod)})</span>
-          <span className="tabular-nums">{formatCurrency(order.cashReceived ?? order.total)}</span>
+          <span className="tabular-nums font-extrabold">{formatCurrency(order.cashReceived ?? order.total)}</span>
         </div>
         {order.paymentBank && (
-          <div className="flex justify-between gap-4 text-[11px] text-[#57534E]">
+          <div className="flex justify-between gap-4 text-[11px]">
             <span>Banco / Entidad:</span>
-            <span className="text-right font-medium text-[#18181B]">{order.paymentBank}</span>
+            <span className="text-right font-extrabold text-black">{order.paymentBank}</span>
           </div>
         )}
         {order.paymentReference && (
-          <div className="flex justify-between gap-4 text-[11px] text-[#57534E]">
+          <div className="flex justify-between gap-4 text-[11px]">
             <span>Nro. Comprobante:</span>
-            <span className="text-right font-mono font-semibold text-[#18181B]">
+            <span className="text-right font-mono font-extrabold text-black">
               {order.paymentReference}
             </span>
           </div>
         )}
         {order.paymentMethod === 'efectivo' && (
-          <div className="flex justify-between font-semibold">
+          <div className="flex justify-between font-extrabold">
             <span>Cambio</span>
             <span className="tabular-nums">{formatCurrency(order.changeGiven ?? 0)}</span>
           </div>
@@ -358,22 +358,12 @@ export function ReceiptModal({
       </div>
 
       {showSriKey && !isNotaVenta && order.accessKey && (
-        <div className="pt-2 border-t border-dashed border-[#D6D3CD] text-[10px] text-[#57534E] break-all space-y-1.5">
+        <div className="pt-2 border-t border-dashed border-black text-[10px] font-bold text-black break-all space-y-1.5">
           <div className="flex items-center justify-between">
-            <span className="font-semibold text-[#18181B]">ESTADO SRI:</span>
-            <span
-              className={`font-bold uppercase ${
-                order.sriStatus === 'autorizada'
-                  ? 'text-[#15803D]'
-                  : order.sriStatus === 'devuelta'
-                  ? 'text-[#B91C1C]'
-                  : 'text-[#B45309]'
-              }`}
-            >
-              {order.sriStatus}
-            </span>
+            <span className="font-extrabold">ESTADO SRI:</span>
+            <span className="font-black uppercase">{order.sriStatus}</span>
           </div>
-          <p className="font-semibold text-[#18181B]">
+          <p className="font-extrabold">
             {order.sriAuthorizationNumber === order.accessKey
               ? 'CLAVE DE ACCESO / AUTORIZACIÓN SRI:'
               : 'CLAVE DE ACCESO SRI:'}
@@ -382,18 +372,18 @@ export function ReceiptModal({
           {order.sriAuthorizationNumber &&
             order.sriAuthorizationNumber !== order.accessKey && (
               <>
-                <p className="font-semibold text-[#18181B]">AUTORIZACIÓN SRI:</p>
+                <p className="font-extrabold">AUTORIZACIÓN SRI:</p>
                 <p>{order.sriAuthorizationNumber}</p>
               </>
             )}
           {order.sriErrorMessage && order.sriStatus !== 'autorizada' && (
-            <p className="text-[#B91C1C] font-sans">{order.sriErrorMessage}</p>
+            <p className="font-sans font-bold">{order.sriErrorMessage}</p>
           )}
         </div>
       )}
 
       {!isNotaVenta && footerNote && (
-        <p className="text-center text-[11px] text-[#57534E] pt-2 border-t border-dashed border-[#D6D3CD]">
+        <p className="text-center text-[11px] font-bold text-black pt-2 border-t border-dashed border-black">
           {footerNote}
         </p>
       )}
@@ -612,6 +602,29 @@ export function ReceiptModal({
       ? a4TicketSheet
       : thermalTicketSheet;
 
+  const shouldDuplicateThermalTicket = step === 'ticket' && paperFormat !== 'A4';
+  const printOutput = shouldDuplicateThermalTicket ? (
+    <div>
+      <div
+        className="pb-4 border-b-2 border-dashed border-black"
+        style={{ breakAfter: 'page', pageBreakAfter: 'always' }}
+      >
+        {thermalTicketSheet}
+        <p className="text-center font-mono text-[10px] font-extrabold uppercase text-black pb-1">
+          *** ORIGINAL · CLIENTE ***
+        </p>
+      </div>
+      <div className="pt-2">
+        {thermalTicketSheet}
+        <p className="text-center font-mono text-[10px] font-extrabold uppercase text-black pb-1">
+          *** COPIA · CAJA ***
+        </p>
+      </div>
+    </div>
+  ) : (
+    activeSheet
+  );
+
   return (
     <div
       role="dialog"
@@ -619,8 +632,8 @@ export function ReceiptModal({
       aria-labelledby="receipt-modal-title"
       className="fixed inset-0 z-50 bg-[#18181B]/50 flex items-center justify-center p-3 sm:p-4"
     >
-      {/* Portal exclusivo de impresión: imprime ÚNICAMENTE la vista activa en 80mm/58mm o A4 */}
-      <PrintPortal paperSize={paperFormat}>{activeSheet}</PrintPortal>
+      {/* Portal exclusivo de impresión: imprime ÚNICAMENTE la vista activa (Comanda x1; Factura/Nota de Venta térmica x2) */}
+      <PrintPortal paperSize={paperFormat}>{printOutput}</PrintPortal>
 
       <div
         className={`bg-white border border-[#E5E2DC] rounded-xl w-full max-h-[92dvh] flex flex-col overflow-hidden shadow-xl ${
@@ -737,7 +750,11 @@ export function ReceiptModal({
             >
               <Printer className="w-4 h-4" />
               <span>
-                {step === 'comanda' ? `Imprimir Comanda (${paperFormat})` : `Imprimir (${paperFormat})`}
+                {step === 'comanda'
+                  ? `Imprimir Comanda (${paperFormat})`
+                  : shouldDuplicateThermalTicket
+                  ? `Imprimir (${paperFormat} · 2 copias)`
+                  : `Imprimir (${paperFormat})`}
               </span>
             </button>
             {step === 'ticket' && !isNotaVenta && (

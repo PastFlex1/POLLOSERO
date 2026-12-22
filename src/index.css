@@ -81,4 +81,30 @@
   body:not(.has-print-root) #printable-purchase-ride * {
     visibility: visible;
   }
+
+  /* Impresión térmica 80mm / 58mm: texto negro puro y negrita nítida sin tonos opacos */
+  [data-print-sheet="80mm"],
+  [data-print-sheet="58mm"] {
+    color: #000000 !important;
+    font-weight: 700 !important;
+  }
+
+  [data-print-sheet="80mm"] *,
+  [data-print-sheet="58mm"] * {
+    color: #000000 !important;
+    border-color: #000000 !important;
+  }
+
+  [data-print-sheet="80mm"] p,
+  [data-print-sheet="80mm"] span,
+  [data-print-sheet="80mm"] div,
+  [data-print-sheet="80mm"] td,
+  [data-print-sheet="80mm"] th,
+  [data-print-sheet="58mm"] p,
+  [data-print-sheet="58mm"] span,
+  [data-print-sheet="58mm"] div,
+  [data-print-sheet="58mm"] td,
+  [data-print-sheet="58mm"] th {
+    font-weight: 700;
+  }
 }

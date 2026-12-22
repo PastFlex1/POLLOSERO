@@ -514,7 +514,7 @@ export function CashClosingTicketModal({
               </div>
             </div>
             ) : (
-            <div className="bg-white text-black mx-auto w-full max-w-[300px] p-4 print:p-0 text-[11px] leading-snug font-sans rounded-md shadow-md print:shadow-none">
+            <div className="bg-white text-black mx-auto w-full max-w-[300px] p-4 print:p-0 text-[11px] font-bold leading-snug font-sans rounded-md shadow-md print:shadow-none">
               <div className="text-center space-y-0.5">
                 <div className="font-bold text-[13px] uppercase">
                   {config.company.commercialName}
