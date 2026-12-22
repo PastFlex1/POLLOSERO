@@ -461,7 +461,7 @@ export function TablesView({
                           <span>{hasTicketItems ? 'Agregar' : 'Tomar pedido'}</span>
                         </button>
 
-                        {hasTicketItems && totals && totals.totalItems > 1 && onSplitTable && (
+                        {hasTicketItems && onSplitTable && (
                           <button
                             type="button"
                             onClick={() => onSplitTable(table)}

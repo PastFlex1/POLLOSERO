@@ -628,7 +628,7 @@ export function CheckoutModal({
 
           {/* Footer Actions */}
           <div className="pt-1 flex flex-wrap items-center justify-end gap-2.5 border-t border-[#F1EFEA]">
-            {!splitBadgeLabel && totals.totalItems > 1 && onOpenSplitBill && (
+            {!splitBadgeLabel && items.length > 0 && onOpenSplitBill && (
               <button
                 type="button"
                 onClick={onOpenSplitBill}

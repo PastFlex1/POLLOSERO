@@ -762,7 +762,7 @@ export function PosTerminal({
             </p>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
-            {totals.totalItems > 1 && onOpenSplitBill && (
+            {cart.length > 0 && onOpenSplitBill && (
               <button
                 type="button"
                 onClick={onOpenSplitBill}

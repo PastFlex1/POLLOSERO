@@ -175,6 +175,11 @@ export function SplitBillModal({
 
         {/* Body */}
         <div className="p-4 sm:p-5 space-y-4 flex-1 min-h-0 overflow-y-auto">
+          {items.reduce((s, i) => s + i.quantity, 0) <= 1 && (
+            <div className="rounded-xl bg-[#FFFBEB] border border-[#FDE68A] px-3.5 py-2.5 text-xs text-[#92400E] font-medium">
+              Esta cuenta tiene solo 1 unidad. Para separar cuentas entre varias personas, agrega más productos o unidades al pedido.
+            </div>
+          )}
           {/* Quick selection controls */}
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-bold uppercase tracking-wider text-[#6B7280]">
