@@ -35,7 +35,6 @@ interface ReceiptModalProps {
   initialStep?: 'comanda' | 'ticket';
   /** Contenido de la comanda si difiere del pedido completo (p. ej. solo lo agregado a la mesa). */
   comanda?: ComandaContent | null;
-  onComandaPrinted?: () => void;
   onClose: () => void;
 }
 
@@ -44,7 +43,6 @@ export function ReceiptModal({
   config,
   initialStep = 'ticket',
   comanda = null,
-  onComandaPrinted,
   onClose,
 }: ReceiptModalProps) {
   const [step, setStep] = useState<'comanda' | 'ticket'>(initialStep);
@@ -81,7 +79,7 @@ export function ReceiptModal({
     comanda?.kind === 'adicional'
       ? 'ADICIONAL · SOLO LO NUEVO'
       : comanda?.kind === 'reimpresion'
-      ? 'REIMPRESIÓN · PEDIDO COMPLETO'
+      ? 'PEDIDO COMPLETO'
       : null;
   const comandaTitle = isPreCuenta
     ? formatServiceLabel(order)
@@ -793,10 +791,7 @@ export function ReceiptModal({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => {
-                window.print();
-                if (step === 'comanda') onComandaPrinted?.();
-              }}
+              onClick={() => window.print()}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#18181B] bg-white border border-[#D6D3CD] hover:bg-[#F1EFEA] rounded-lg transition-colors cursor-pointer"
             >
               <Printer className="w-4 h-4" />

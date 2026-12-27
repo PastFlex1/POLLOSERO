@@ -570,17 +570,6 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
     setReceiptOrder(order);
   };
 
-  const handleComandaPrinted = () => {
-    const ticketId = receiptOrder?.id;
-    if (!posState.heldTickets.some((tk) => tk.id === ticketId)) return;
-    setPosState((prev) => ({
-      ...prev,
-      heldTickets: prev.heldTickets.map((tk) =>
-        tk.id === ticketId ? { ...tk, items: markComandaPrinted(tk.items) } : tk
-      ),
-    }));
-  };
-
   const handleSaveCurrentCartToTable = () => {
     if (cart.length === 0) return;
     const targetNum = Math.max(1, tableNumber || 1);
@@ -598,18 +587,14 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
       customerPhone,
       deliveryAddress,
       discountPercent,
-      // Si se quitaron unidades ya impresas, la marca baja con ellas.
-      items: cart.map((item) =>
-        item.comandaPrintedQty !== undefined && item.comandaPrintedQty > item.quantity
-          ? { ...item, comandaPrintedQty: item.quantity }
-          : item
-      ),
+      items: cart,
     };
 
     setPosState((prev) => ({
       ...prev,
       heldTickets: [
-        tableTicket,
+        // Al guardar se muestra la comanda: lo guardado ya no vuelve a salir al agregar más.
+        { ...tableTicket, items: markComandaPrinted(tableTicket.items) },
         ...prev.heldTickets.filter(
           (tk) => !(tk.serviceType === 'mesa' && tk.tableNumber === targetNum)
         ),
@@ -681,7 +666,13 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
     });
 
     if (tableTicket) {
-      setCart(tableTicket.items);
+      // Mesas guardadas ("held-mesa-") antes de existir la marca: su pedido ya pasó por comanda.
+      // Un pedido apartado sin guardar conserva sus productos pendientes para cocina.
+      setCart(
+        tableTicket.id.startsWith('held-mesa-')
+          ? markComandaPrinted(tableTicket.items)
+          : tableTicket.items
+      );
       setSelectedCustomerId(tableTicket.customerId || 'cust-cf');
       setCustomerName(tableTicket.customerName);
       setCustomerPhone(tableTicket.customerPhone);
@@ -2282,7 +2273,6 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
         config={posState.config}
         initialStep={receiptInitialStep}
         comanda={receiptComanda}
-        onComandaPrinted={handleComandaPrinted}
         onClose={() => setReceiptOrder(null)}
       />
 

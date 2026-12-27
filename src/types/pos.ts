@@ -65,7 +65,7 @@ export interface CartItem {
   note: string;
   variant?: string;
   supportsCutNotes?: boolean;
-  /** Unidades de esta línea que ya salieron impresas en una comanda de cocina. */
+  /** Unidades de esta línea que ya salieron en una comanda de cocina (al guardar la mesa). */
   comandaPrintedQty?: number;
 }
 

@@ -696,7 +696,7 @@ export function formatChickenCount(units: number): string {
 
 export interface ComandaContent {
   items: CartItem[];
-  /** completa: primera comanda; adicional: solo lo nuevo; reimpresion: todo ya se había impreso. */
+  /** completa: primera comanda; adicional: solo lo nuevo; reimpresion: todo ya había salido. */
   kind: 'completa' | 'adicional' | 'reimpresion';
 }
 
@@ -710,7 +710,7 @@ export function buildComandaContent(items: CartItem[]): ComandaContent {
   return { items: pending, kind: anyPrinted ? 'adicional' : 'completa' };
 }
 
-/** Marca todas las unidades actuales como impresas en cocina. */
+/** Marca todas las unidades actuales como ya enviadas en una comanda. */
 export function markComandaPrinted(items: CartItem[]): CartItem[] {
   return items.map((item) => ({ ...item, comandaPrintedQty: item.quantity }));
 }
