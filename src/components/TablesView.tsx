@@ -4,6 +4,7 @@ import {
   Layers,
   Pencil,
   Plus,
+  Printer,
   ReceiptText,
   ShoppingCart,
   Split,
@@ -33,6 +34,7 @@ interface TablesViewProps {
   onOpenTableInPos: (table: RestaurantTable) => void;
   onCheckoutTable: (table: RestaurantTable) => void;
   onSplitTable?: (table: RestaurantTable) => void;
+  onPrintTable: (table: RestaurantTable) => void;
 }
 
 function formatOccupiedSince(iso?: string): string {
@@ -64,6 +66,7 @@ export function TablesView({
   onOpenTableInPos,
   onCheckoutTable,
   onSplitTable,
+  onPrintTable,
 }: TablesViewProps) {
   const [filter, setFilter] = useState<'all' | 'libre' | 'ocupada'>('all');
   const [formOpen, setFormOpen] = useState(false);
@@ -460,6 +463,18 @@ export function TablesView({
                           <ShoppingCart className="w-3.5 h-3.5 text-[#6B7280]" aria-hidden="true" />
                           <span>{hasTicketItems ? 'Agregar' : 'Tomar pedido'}</span>
                         </button>
+
+                        {hasTicketItems && (
+                          <button
+                            type="button"
+                            onClick={() => onPrintTable(table)}
+                            title="Imprimir comanda o pre-cuenta"
+                            aria-label={`Imprimir comanda de ${table.name}`}
+                            className="inline-flex items-center justify-center py-1.5 px-2 text-[#18181B] bg-white border border-[#D1D5DB] hover:bg-[#F3F4F6] rounded-lg transition-colors cursor-pointer shrink-0"
+                          >
+                            <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        )}
 
                         {hasTicketItems && onSplitTable && (
                           <button

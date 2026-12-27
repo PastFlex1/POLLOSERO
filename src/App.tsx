@@ -60,6 +60,7 @@ import {
 import {
   addProductToCartTop,
   applyStockAdjustment,
+  buildPreCuentaOrder,
   calculatePurchaseTotals,
   effectiveChickenUnits,
   generateSriAccessKey,
@@ -541,6 +542,21 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
     showToast(`${target?.name || 'Mesa'} marcada como libre.`);
   };
 
+  /** Abre comanda / pre-cuenta de un pedido de mesa que todavía no se cobra. */
+  const openTablePrint = (ticket: HeldTicket) => {
+    setReceiptInitialStep('comanda');
+    setReceiptOrder(
+      buildPreCuentaOrder(ticket, {
+        promotions: posState.promotions,
+        documentType,
+        taxRate: activeTaxRate,
+        pricesIncludeTax: posState.config.admin.pricesIncludeTax !== false,
+        customerIdentification: posState.customers.find((c) => c.id === ticket.customerId)
+          ?.identification,
+      })
+    );
+  };
+
   const handleSaveCurrentCartToTable = () => {
     if (cart.length === 0) return;
     const targetNum = Math.max(1, tableNumber || 1);
@@ -578,6 +594,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
 
     handleClearCart();
     setServiceType('local');
+    openTablePrint(tableTicket);
     showToast(`Pedido guardado en Mesa ${targetNum}.`);
   };
 
@@ -1896,6 +1913,12 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
                 () => handleOpenTableInPos(tbl, true)
               )
             }
+            onPrintTable={(tbl) => {
+              const ticket = posState.heldTickets.find(
+                (tk) => tk.serviceType === 'mesa' && tk.tableNumber === tbl.number
+              );
+              if (ticket) openTablePrint(ticket);
+            }}
             onSplitTable={(tbl) => {
               const ticket = posState.heldTickets.find(
                 (tk) => tk.serviceType === 'mesa' && tk.tableNumber === tbl.number

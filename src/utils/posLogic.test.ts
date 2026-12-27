@@ -5,6 +5,7 @@ import { CartItem, Order } from '../types/pos';
 import {
   addProductToCartTop,
   applyStockAdjustment,
+  buildPreCuentaOrder,
   calculateCartTotals,
   calculateCashDiscrepancy,
   calculateChange,
@@ -656,4 +657,32 @@ test('formatStockQuantity y isProductVisibleInPos distinguen insumos no pollo y 
 
   assert.equal(validateNewProduct({ name: 'Queso', description: '', category: 'ingredientes', price: 0, chickenUnits: 0 }).valid, false);
   assert.equal(validateNewProduct({ name: 'Queso', description: '', category: 'ingredientes', price: 0, chickenUnits: 0, allowZeroPrice: true }).valid, true);
+});
+
+test('buildPreCuentaOrder: pedido de mesa imprimible, sin número de comprobante', () => {
+  const ticket = {
+    id: 'held-mesa-5-1',
+    label: 'Mesa 5',
+    createdAt: '2026-12-26T12:00:00.000Z',
+    serviceType: 'mesa' as const,
+    tableNumber: 5,
+    customerName: '',
+    customerPhone: '',
+    deliveryAddress: '',
+    items: sampleCart,
+    discountPercent: 10,
+  };
+  const opts = { promotions: [], taxRate: 15, pricesIncludeTax: false };
+  const totals = calculateCartTotals(sampleCart, 10);
+
+  const nota = buildPreCuentaOrder(ticket, { ...opts, documentType: '02' });
+  assert.equal(nota.invoiceNumber, '');
+  assert.equal(nota.accessKey, '');
+  assert.equal(nota.tableNumber, 5);
+  assert.equal(nota.items.length, sampleCart.length);
+  assert.equal(nota.taxAmount, 0);
+  assert.equal(nota.total, totals.total);
+
+  const factura = buildPreCuentaOrder(ticket, { ...opts, documentType: '01' });
+  assert.equal(factura.total, calculateInvoiceTax(totals.total, 15, false).grandTotal);
 });

@@ -1,6 +1,7 @@
 import {
   CartItem,
   CategoryId,
+  HeldTicket,
   KardexEntry,
   Order,
   PaymentMethod,
@@ -691,6 +692,53 @@ export function formatChickenCount(units: number): string {
   return `${
     rounded % 1 === 0 ? rounded.toFixed(0) : String(rounded)
   } pollos`;
+}
+
+/**
+ * Vista imprimible de un pedido abierto (mesa sin cobrar). No es una venta: va sin número de
+ * comprobante, folio ni clave de acceso; esos los asigna el servidor al cobrar.
+ */
+export function buildPreCuentaOrder(
+  ticket: HeldTicket,
+  opts: {
+    promotions: Promotion[];
+    documentType: '01' | '02';
+    taxRate: number;
+    pricesIncludeTax: boolean;
+    customerIdentification?: string;
+  }
+): Order {
+  const promo = calculateCartPromotions(ticket.items, opts.promotions);
+  const totals = calculateCartTotals(ticket.items, ticket.discountPercent, promo.totalPromoDiscount);
+  const taxRate = opts.documentType === '02' ? 0 : opts.taxRate;
+  const tax = calculateInvoiceTax(totals.total, taxRate, opts.pricesIncludeTax);
+  return {
+    id: ticket.id,
+    folio: 0,
+    documentType: opts.documentType,
+    invoiceNumber: '',
+    accessKey: '',
+    sriStatus: 'pendiente',
+    createdAt: ticket.createdAt,
+    serviceType: ticket.serviceType,
+    tableNumber: ticket.tableNumber,
+    customerId: ticket.customerId,
+    customerIdentification: opts.customerIdentification,
+    customerName: ticket.customerName.trim() || 'CONSUMIDOR FINAL',
+    customerPhone: ticket.customerPhone,
+    items: ticket.items,
+    subtotal: totals.subtotal,
+    discountPercent: ticket.discountPercent,
+    discountAmount: totals.discountAmount,
+    subtotalBeforeTax: tax.subtotalBeforeTax,
+    taxRate,
+    taxAmount: tax.taxAmount,
+    total: tax.grandTotal,
+    totalChickenUnits: totals.totalChickenUnits,
+    paymentMethod: 'efectivo',
+    status: 'preparando',
+    promotionName: promo.promotionName,
+  };
 }
 
 export function formatServiceLabel(

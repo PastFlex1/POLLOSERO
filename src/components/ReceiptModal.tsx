@@ -25,6 +25,8 @@ import { getTaxRegimeLabel } from '../utils/sriConfigLogic';
 import { PrintPaperSize, PrintPortal } from './PrintPortal';
 import { SriAccessKeyBarcode } from './SriAccessKeyBarcode';
 
+const PRE_CUENTA_NOTE = 'No válido como comprobante de venta. Se emite al cobrar.';
+
 interface ReceiptModalProps {
   order: Order | null;
   config?: SystemConfig;
@@ -61,7 +63,12 @@ export function ReceiptModal({
   const kitchenPrefix = config?.admin.kitchenPrefix || 'CMD';
   const comandaNumber = order.comandaNumber ?? order.folio;
   const isNotaVenta = order.documentType === '02';
-  const docLabel = isNotaVenta ? 'Nota de Venta' : 'Factura';
+  // Pedido de mesa aún sin cobrar: todavía no tiene número de comprobante ni de comanda.
+  const isPreCuenta = !order.invoiceNumber;
+  const docLabel = isPreCuenta ? 'Pre-cuenta' : isNotaVenta ? 'Nota de Venta' : 'Factura';
+  const comandaTitle = isPreCuenta
+    ? formatServiceLabel(order)
+    : `${kitchenPrefix}-${comandaNumber}`;
   const commercialName = config?.company.commercialName || 'MI EMPRESA';
   const legalName = config?.company.legalName || commercialName;
   const ruc = config?.company.ruc || 'Sin RUC configurado';
@@ -89,7 +96,7 @@ export function ReceiptModal({
           COMANDA DE COCINA
         </p>
         <p className="text-base font-extrabold tabular-nums text-black">
-          {kitchenPrefix}-{comandaNumber}
+          {comandaTitle}
         </p>
         <p className="text-[11px] font-bold text-black tabular-nums">{formattedDate}</p>
       </div>
@@ -111,10 +118,12 @@ export function ReceiptModal({
             <span className="font-bold text-right">{order.deliveryAddress}</span>
           </div>
         )}
-        <div className="flex justify-between">
-          <span>{docLabel}:</span>
-          <span className="font-extrabold tabular-nums">{order.invoiceNumber}</span>
-        </div>
+        {!isPreCuenta && (
+          <div className="flex justify-between">
+            <span>{docLabel}:</span>
+            <span className="font-extrabold tabular-nums">{order.invoiceNumber}</span>
+          </div>
+        )}
       </div>
 
       <div className="space-y-2.5 border-b-2 border-dashed border-black pb-3">
@@ -158,7 +167,7 @@ export function ReceiptModal({
         </div>
         <div className="text-right font-mono">
           <p className="text-2xl font-extrabold">
-            {kitchenPrefix}-{comandaNumber}
+            {comandaTitle}
           </p>
           <p className="text-xs text-neutral-700">{formattedDate}</p>
         </div>
@@ -175,7 +184,7 @@ export function ReceiptModal({
         </div>
         <div>
           <span className="block text-neutral-600">{docLabel}</span>
-          <strong className="font-mono">{order.invoiceNumber}</strong>
+          <strong className="font-mono">{isPreCuenta ? 'Sin cobrar' : order.invoiceNumber}</strong>
         </div>
         {order.deliveryAddress && (
           <div className="col-span-3">
@@ -247,14 +256,20 @@ export function ReceiptModal({
       </div>
 
       <div className="space-y-1 border-b border-dashed border-black pb-3 text-black">
-        <div className="flex justify-between">
-          <span>{isNotaVenta ? 'Nota de Venta:' : 'Factura:'}</span>
-          <span className="font-extrabold tabular-nums">{order.invoiceNumber}</span>
-        </div>
-        <div className="flex justify-between">
-          <span>Comanda:</span>
-          <span className="font-extrabold tabular-nums">#{comandaNumber}</span>
-        </div>
+        {isPreCuenta ? (
+          <p className="text-center font-black uppercase">Pre-cuenta</p>
+        ) : (
+          <>
+            <div className="flex justify-between">
+              <span>{docLabel}:</span>
+              <span className="font-extrabold tabular-nums">{order.invoiceNumber}</span>
+            </div>
+            <div className="flex justify-between">
+              <span>Comanda:</span>
+              <span className="font-extrabold tabular-nums">#{comandaNumber}</span>
+            </div>
+          </>
+        )}
         <div className="flex justify-between">
           <span>Servicio:</span>
           <span className="font-extrabold">{formatServiceLabel(order)}</span>
@@ -331,10 +346,14 @@ export function ReceiptModal({
           <span>TOTAL</span>
           <span className="tabular-nums">{formatCurrency(order.total)}</span>
         </div>
-        <div className="flex justify-between pt-1">
-          <span>Pago ({formatPaymentLabel(order.paymentMethod)})</span>
-          <span className="tabular-nums font-extrabold">{formatCurrency(order.cashReceived ?? order.total)}</span>
-        </div>
+        {isPreCuenta ? (
+          <p className="text-center text-[11px] font-bold pt-1">{PRE_CUENTA_NOTE}</p>
+        ) : (
+          <div className="flex justify-between pt-1">
+            <span>Pago ({formatPaymentLabel(order.paymentMethod)})</span>
+            <span className="tabular-nums font-extrabold">{formatCurrency(order.cashReceived ?? order.total)}</span>
+          </div>
+        )}
         {order.paymentBank && (
           <div className="flex justify-between gap-4 text-[11px]">
             <span>Banco / Entidad:</span>
@@ -349,7 +368,7 @@ export function ReceiptModal({
             </span>
           </div>
         )}
-        {order.paymentMethod === 'efectivo' && (
+        {!isPreCuenta && order.paymentMethod === 'efectivo' && (
           <div className="flex justify-between font-extrabold">
             <span>Cambio</span>
             <span className="tabular-nums">{formatCurrency(order.changeGiven ?? 0)}</span>
@@ -428,10 +447,14 @@ export function ReceiptModal({
         <div className="border border-black rounded-lg p-3.5 space-y-2 text-[11px]">
           <p className="text-sm font-bold">R.U.C.: {ruc}</p>
           <p className="text-base font-extrabold tracking-wide uppercase">
-            {isNotaVenta ? 'NOTA DE VENTA' : 'FACTURA'}
+            {docLabel}
           </p>
-          <p className="font-mono text-sm font-bold">No. {order.invoiceNumber}</p>
-          {!isNotaVenta && (
+          {isPreCuenta ? (
+            <p className="text-[11px]">{PRE_CUENTA_NOTE}</p>
+          ) : (
+            <p className="font-mono text-sm font-bold">No. {order.invoiceNumber}</p>
+          )}
+          {!isPreCuenta && !isNotaVenta && (
             <>
               <div>
                 <p className="font-bold text-[10px]">NÚMERO DE AUTORIZACIÓN:</p>
@@ -453,9 +476,9 @@ export function ReceiptModal({
               )}
             </>
           )}
-          {isNotaVenta && (
+          {(isPreCuenta || isNotaVenta) && (
             <p className="text-[11px] text-neutral-700 pt-2">
-              Fecha de emisión: <strong>{formattedDate}</strong>
+              {isPreCuenta ? 'Fecha' : 'Fecha de emisión'}: <strong>{formattedDate}</strong>
             </p>
           )}
         </div>
@@ -471,10 +494,11 @@ export function ReceiptModal({
           <strong className="font-mono">{order.customerIdentification || '9999999999999'}</strong>
         </p>
         <p>
-          <span className="font-semibold">Fecha Emisión:</span> {formattedShortDate}
+          <span className="font-semibold">{isPreCuenta ? 'Fecha:' : 'Fecha Emisión:'}</span> {formattedShortDate}
         </p>
         <p>
-          <span className="font-semibold">Comanda / Servicio:</span> #{comandaNumber} ·{' '}
+          <span className="font-semibold">{isPreCuenta ? 'Servicio:' : 'Comanda / Servicio:'}</span>{' '}
+          {isPreCuenta ? '' : `#${comandaNumber} · `}
           {formatServiceLabel(order)}
         </p>
         {order.deliveryAddress && (
@@ -523,7 +547,9 @@ export function ReceiptModal({
         <div className="md:col-span-7 border border-black p-3 text-[11px] space-y-1">
           <p className="font-bold border-b border-black pb-1 mb-1">Forma de Pago / Información Adicional</p>
           <p>
-            Pago: <strong>{formatPaymentLabel(order.paymentMethod)}</strong> ({formatCurrency(order.total)})
+            Pago:{' '}
+            <strong>{isPreCuenta ? 'Pendiente' : formatPaymentLabel(order.paymentMethod)}</strong> (
+            {formatCurrency(order.total)})
           </p>
           {order.paymentBank && <p>Banco / Entidad: {order.paymentBank}</p>}
           {order.paymentReference && <p>Comprobante: #{order.paymentReference}</p>}
@@ -602,7 +628,8 @@ export function ReceiptModal({
       ? a4TicketSheet
       : thermalTicketSheet;
 
-  const shouldDuplicateThermalTicket = step === 'ticket' && paperFormat !== 'A4';
+  const shouldDuplicateThermalTicket =
+    step === 'ticket' && paperFormat !== 'A4' && !isPreCuenta;
   const printOutput = shouldDuplicateThermalTicket ? (
     <div>
       <div
@@ -654,8 +681,8 @@ export function ReceiptModal({
                 className="text-base font-bold text-[#18181B] truncate"
               >
                 {step === 'comanda'
-                  ? `Comanda ${kitchenPrefix}-${comandaNumber}`
-                  : `${docLabel} ${order.invoiceNumber}`}
+                  ? `Comanda ${comandaTitle}`
+                  : `${docLabel} ${isPreCuenta ? comandaTitle : order.invoiceNumber}`}
               </h2>
             </div>
 
@@ -757,7 +784,7 @@ export function ReceiptModal({
                   : `Imprimir (${paperFormat})`}
               </span>
             </button>
-            {step === 'ticket' && !isNotaVenta && (
+            {step === 'ticket' && !isPreCuenta && !isNotaVenta && (
               <button
                 type="button"
                 onClick={() => downloadInvoiceRidePdf(order, config)}
