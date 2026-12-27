@@ -5,7 +5,10 @@ import { CartItem, Order } from '../types/pos';
 import {
   addProductToCartTop,
   applyStockAdjustment,
+  buildComandaContent,
   buildPreCuentaOrder,
+  markComandaPrinted,
+  splitCartItemsBySelection,
   calculateCartTotals,
   calculateCashDiscrepancy,
   calculateChange,
@@ -685,4 +688,29 @@ test('buildPreCuentaOrder: pedido de mesa imprimible, sin número de comprobante
 
   const factura = buildPreCuentaOrder(ticket, { ...opts, documentType: '01' });
   assert.equal(factura.total, calculateInvoiceTax(totals.total, 15, false).grandTotal);
+});
+
+test('buildComandaContent: solo lleva lo que cocina no ha recibido', () => {
+  const papas: CartItem = {
+    cartItemId: 'c1', productId: 'papas', name: 'Papas', unitPrice: 3.5, quantity: 2, chickenUnits: 0, note: '',
+  };
+  const cola: CartItem = { ...papas, cartItemId: 'c2', productId: 'cola', name: 'Cola', quantity: 1 };
+
+  assert.equal(buildComandaContent([papas]).kind, 'completa');
+
+  const printed = markComandaPrinted([papas]);
+  assert.equal(buildComandaContent(printed).kind, 'reimpresion');
+
+  // Mismo producto con una unidad más, y un producto nuevo.
+  const next = buildComandaContent([cola, { ...printed[0], quantity: 3 }]);
+  assert.equal(next.kind, 'adicional');
+  assert.deepEqual(next.items.map((i) => [i.name, i.quantity]), [['Cola', 1], ['Papas', 1]]);
+
+  // Dividir la cuenta conserva lo ya impreso: 3 unidades, 2 impresas.
+  const { selectedItems, remainingItems } = splitCartItemsBySelection(
+    [{ ...printed[0], quantity: 3 }],
+    { c1: 1 }
+  );
+  assert.equal(buildComandaContent(selectedItems).kind, 'reimpresion');
+  assert.equal(buildComandaContent(remainingItems).items[0].quantity, 1);
 });

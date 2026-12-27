@@ -60,11 +60,14 @@ import {
 import {
   addProductToCartTop,
   applyStockAdjustment,
+  buildComandaContent,
   buildPreCuentaOrder,
   calculatePurchaseTotals,
   effectiveChickenUnits,
   generateSriAccessKey,
   getProductPromotionPrice,
+  markComandaPrinted,
+  type ComandaContent,
   roundMoney,
 } from './utils/posLogic';
 import { computeShiftSummary, shouldRemindCloseCashShift } from './utils/cashShift';
@@ -211,6 +214,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
   const [checkoutOpen, setCheckoutOpen] = useState<boolean>(false);
   const [receiptOrder, setReceiptOrder] = useState<Order | null>(null);
   const [receiptInitialStep, setReceiptInitialStep] = useState<'comanda' | 'ticket'>('ticket');
+  const [receiptComanda, setReceiptComanda] = useState<ComandaContent | null>(null);
   const [creditNoteTargetOrderId, setCreditNoteTargetOrderId] = useState<string | null>(null);
   const [shiftModalOpen, setShiftModalOpen] = useState<boolean>(false);
   const [openTicketsModalOpen, setOpenTicketsModalOpen] = useState<boolean>(false);
@@ -545,6 +549,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
   /** Abre comanda / pre-cuenta de un pedido de mesa que todavía no se cobra. */
   const openTablePrint = (ticket: HeldTicket) => {
     setReceiptInitialStep('comanda');
+    setReceiptComanda(buildComandaContent(ticket.items));
     setReceiptOrder(
       buildPreCuentaOrder(ticket, {
         promotions: posState.promotions,
@@ -555,6 +560,25 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
           ?.identification,
       })
     );
+  };
+
+  /** Comprobante tras cobrar: la comanda solo lleva lo que cocina todavía no recibió. */
+  const showSaleReceipt = (order: Order, soldItems: CartItem[]) => {
+    const comanda = buildComandaContent(soldItems);
+    setReceiptInitialStep(comanda.kind === 'reimpresion' ? 'ticket' : 'comanda');
+    setReceiptComanda(comanda);
+    setReceiptOrder(order);
+  };
+
+  const handleComandaPrinted = () => {
+    const ticketId = receiptOrder?.id;
+    if (!posState.heldTickets.some((tk) => tk.id === ticketId)) return;
+    setPosState((prev) => ({
+      ...prev,
+      heldTickets: prev.heldTickets.map((tk) =>
+        tk.id === ticketId ? { ...tk, items: markComandaPrinted(tk.items) } : tk
+      ),
+    }));
   };
 
   const handleSaveCurrentCartToTable = () => {
@@ -574,7 +598,12 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
       customerPhone,
       deliveryAddress,
       discountPercent,
-      items: cart,
+      // Si se quitaron unidades ya impresas, la marca baja con ellas.
+      items: cart.map((item) =>
+        item.comandaPrintedQty !== undefined && item.comandaPrintedQty > item.quantity
+          ? { ...item, comandaPrintedQty: item.quantity }
+          : item
+      ),
     };
 
     setPosState((prev) => ({
@@ -594,8 +623,13 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
 
     handleClearCart();
     setServiceType('local');
-    openTablePrint(tableTicket);
-    showToast(`Pedido guardado en Mesa ${targetNum}.`);
+    const hasNewItems = buildComandaContent(tableTicket.items).kind !== 'reimpresion';
+    if (hasNewItems) openTablePrint(tableTicket);
+    showToast(
+      hasNewItems
+        ? `Pedido guardado en Mesa ${targetNum}.`
+        : `Pedido guardado en Mesa ${targetNum}. No hay productos nuevos para cocina.`
+    );
   };
 
   const handleOpenTableInPos = (
@@ -765,8 +799,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
         setPendingSplitCheckout(null);
         setCheckoutOpen(false);
         if (posState.config.register.autoPrintReceipt) {
-          setReceiptInitialStep('comanda');
-          setReceiptOrder(newOrder);
+          showSaleReceipt(newOrder, activeItems);
         }
         showToast(
           `${docLabel} ${newOrder.invoiceNumber} cobrada. Quedan ${remCount} artículo(s) pendientes${
@@ -803,8 +836,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
         setPendingSplitCheckout(null);
         setCheckoutOpen(false);
         if (posState.config.register.autoPrintReceipt) {
-          setReceiptInitialStep('comanda');
-          setReceiptOrder(newOrder);
+          showSaleReceipt(newOrder, activeItems);
         }
         showToast(
           effectiveServiceType === 'mesa' && effectiveTableNum
@@ -843,8 +875,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
 
     setCheckoutOpen(false);
     if (posState.config.register.autoPrintReceipt) {
-      setReceiptInitialStep('comanda');
-      setReceiptOrder(newOrder);
+      showSaleReceipt(newOrder, activeItems);
     }
     handleClearCart();
     if (serviceType === 'para_llevar') setServiceType('local');
@@ -1938,6 +1969,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
             config={posState.config}
             onViewReceipt={(o) => {
               setReceiptInitialStep('ticket');
+              setReceiptComanda(null);
               setReceiptOrder(o);
             }}
             onCancelOrder={(orderId) =>
@@ -1973,6 +2005,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
             onRetrySri={handleRetrySri}
             onViewReceipt={(o) => {
               setReceiptInitialStep('ticket');
+              setReceiptComanda(null);
               setReceiptOrder(o);
             }}
           />
@@ -2248,6 +2281,8 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
         order={receiptOrder}
         config={posState.config}
         initialStep={receiptInitialStep}
+        comanda={receiptComanda}
+        onComandaPrinted={handleComandaPrinted}
         onClose={() => setReceiptOrder(null)}
       />
 

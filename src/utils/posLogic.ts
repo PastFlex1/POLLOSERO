@@ -694,6 +694,27 @@ export function formatChickenCount(units: number): string {
   } pollos`;
 }
 
+export interface ComandaContent {
+  items: CartItem[];
+  /** completa: primera comanda; adicional: solo lo nuevo; reimpresion: todo ya se había impreso. */
+  kind: 'completa' | 'adicional' | 'reimpresion';
+}
+
+/** Qué debe llevar la comanda: solo lo que cocina aún no recibió o, si no hay nada nuevo, todo. */
+export function buildComandaContent(items: CartItem[]): ComandaContent {
+  const pending = items
+    .map((item) => ({ ...item, quantity: item.quantity - (item.comandaPrintedQty ?? 0) }))
+    .filter((item) => item.quantity > 0);
+  if (pending.length === 0) return { items, kind: 'reimpresion' };
+  const anyPrinted = items.some((item) => (item.comandaPrintedQty ?? 0) > 0);
+  return { items: pending, kind: anyPrinted ? 'adicional' : 'completa' };
+}
+
+/** Marca todas las unidades actuales como impresas en cocina. */
+export function markComandaPrinted(items: CartItem[]): CartItem[] {
+  return items.map((item) => ({ ...item, comandaPrintedQty: item.quantity }));
+}
+
 /**
  * Vista imprimible de un pedido abierto (mesa sin cobrar). No es una venta: va sin número de
  * comprobante, folio ni clave de acceso; esos los asigna el servidor al cobrar.
@@ -1473,11 +1494,19 @@ export function splitCartItemsBySelection(
       Math.min(item.quantity, Number.isFinite(rawQty) ? Math.floor(rawQty) : 0)
     );
     const rem = item.quantity - take;
+    // Lo ya impreso en cocina se reparte entre ambas cuentas sin duplicarse ni perderse.
+    const printed = Math.min(item.quantity, item.comandaPrintedQty ?? 0);
+    const takePrinted = Math.min(take, printed);
+    const withPrinted = (quantity: number, qty: number): CartItem => ({
+      ...item,
+      quantity,
+      ...(item.comandaPrintedQty !== undefined ? { comandaPrintedQty: qty } : {}),
+    });
     if (take > 0) {
-      selectedItems.push({ ...item, quantity: take });
+      selectedItems.push(withPrinted(take, takePrinted));
     }
     if (rem > 0) {
-      remainingItems.push({ ...item, quantity: rem });
+      remainingItems.push(withPrinted(rem, printed - takePrinted));
     }
   }
 

@@ -13,6 +13,8 @@ import {
 import { useEffect, useState } from 'react';
 import { Order, SystemConfig } from '../types/pos';
 import {
+  calculateCartTotals,
+  type ComandaContent,
   formatChickenCount,
   formatCurrency,
   formatPaymentLabel,
@@ -31,6 +33,9 @@ interface ReceiptModalProps {
   order: Order | null;
   config?: SystemConfig;
   initialStep?: 'comanda' | 'ticket';
+  /** Contenido de la comanda si difiere del pedido completo (p. ej. solo lo agregado a la mesa). */
+  comanda?: ComandaContent | null;
+  onComandaPrinted?: () => void;
   onClose: () => void;
 }
 
@@ -38,6 +43,8 @@ export function ReceiptModal({
   order,
   config,
   initialStep = 'ticket',
+  comanda = null,
+  onComandaPrinted,
   onClose,
 }: ReceiptModalProps) {
   const [step, setStep] = useState<'comanda' | 'ticket'>(initialStep);
@@ -66,6 +73,16 @@ export function ReceiptModal({
   // Pedido de mesa aún sin cobrar: todavía no tiene número de comprobante ni de comanda.
   const isPreCuenta = !order.invoiceNumber;
   const docLabel = isPreCuenta ? 'Pre-cuenta' : isNotaVenta ? 'Nota de Venta' : 'Factura';
+  const comandaItems = comanda?.items ?? order.items;
+  const comandaChickenUnits = comanda
+    ? calculateCartTotals(comanda.items, 0).totalChickenUnits
+    : order.totalChickenUnits;
+  const comandaKindLabel =
+    comanda?.kind === 'adicional'
+      ? 'ADICIONAL · SOLO LO NUEVO'
+      : comanda?.kind === 'reimpresion'
+      ? 'REIMPRESIÓN · PEDIDO COMPLETO'
+      : null;
   const comandaTitle = isPreCuenta
     ? formatServiceLabel(order)
     : `${kitchenPrefix}-${comandaNumber}`;
@@ -98,6 +115,9 @@ export function ReceiptModal({
         <p className="text-base font-extrabold tabular-nums text-black">
           {comandaTitle}
         </p>
+        {comandaKindLabel && (
+          <p className="text-sm font-black text-black">{comandaKindLabel}</p>
+        )}
         <p className="text-[11px] font-bold text-black tabular-nums">{formattedDate}</p>
       </div>
 
@@ -127,7 +147,7 @@ export function ReceiptModal({
       </div>
 
       <div className="space-y-2.5 border-b-2 border-dashed border-black pb-3">
-        {order.items.map((item) => (
+        {comandaItems.map((item) => (
           <div key={item.cartItemId} className="space-y-0.5">
             <div className="flex items-baseline gap-2.5 text-sm font-extrabold text-black">
               <span className="tabular-nums shrink-0">{item.quantity}x</span>
@@ -149,10 +169,10 @@ export function ReceiptModal({
         </div>
       )}
 
-      {order.totalChickenUnits > 0 && (
+      {comandaChickenUnits > 0 && (
         <div className="flex justify-between text-xs font-extrabold text-black pt-1">
           <span>Total horno:</span>
-          <span>{formatChickenCount(order.totalChickenUnits)}</span>
+          <span>{formatChickenCount(comandaChickenUnits)}</span>
         </div>
       )}
     </div>
@@ -163,6 +183,7 @@ export function ReceiptModal({
       <div className="flex items-start justify-between border-b-2 border-black pb-3">
         <div>
           <p className="text-xl font-black uppercase tracking-wide">COMANDA DE COCINA</p>
+          {comandaKindLabel && <p className="text-sm font-black">{comandaKindLabel}</p>}
           <p className="text-xs text-neutral-700">{commercialName}</p>
         </div>
         <div className="text-right font-mono">
@@ -203,7 +224,7 @@ export function ReceiptModal({
           </tr>
         </thead>
         <tbody>
-          {order.items.map((item) => (
+          {comandaItems.map((item) => (
             <tr key={item.cartItemId}>
               <td className="border border-black py-2 px-3 text-center font-mono font-bold text-base">
                 {item.quantity}x
@@ -220,8 +241,8 @@ export function ReceiptModal({
 
       <div className="flex items-center justify-between text-xs font-bold pt-2 border-t border-black">
         <span>{order.promotionName ? `PROMOCIÓN: ${order.promotionName}` : ''}</span>
-        {order.totalChickenUnits > 0 && (
-          <span>Total horno: {formatChickenCount(order.totalChickenUnits)}</span>
+        {comandaChickenUnits > 0 && (
+          <span>Total horno: {formatChickenCount(comandaChickenUnits)}</span>
         )}
       </div>
     </div>
@@ -772,7 +793,10 @@ export function ReceiptModal({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={() => {
+                window.print();
+                if (step === 'comanda') onComandaPrinted?.();
+              }}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#18181B] bg-white border border-[#D6D3CD] hover:bg-[#F1EFEA] rounded-lg transition-colors cursor-pointer"
             >
               <Printer className="w-4 h-4" />
