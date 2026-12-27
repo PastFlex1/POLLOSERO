@@ -15,6 +15,7 @@ import {
   calculateInvoiceTax,
   calculatePurchaseTotals,
   calculateShiftSummary,
+  findLastOrder,
   findProductByScanCode,
   formatSriInvoiceNumber,
   generateSqliteDump,
@@ -713,4 +714,19 @@ test('buildComandaContent: solo lleva lo que cocina no ha recibido', () => {
   );
   assert.equal(buildComandaContent(selectedItems).kind, 'reimpresion');
   assert.equal(buildComandaContent(remainingItems).items[0].quantity, 1);
+});
+
+test('findLastOrder: gana lo más reciente entre ventas no anuladas y mesas guardadas', () => {
+  const sale = (id: string, createdAt: string, status = 'preparando') =>
+    ({ id, createdAt, status }) as unknown as Order;
+  const mesa = {
+    id: 'held-mesa-1', label: 'Mesa 1', createdAt: '2026-12-26T12:05:00.000Z', serviceType: 'mesa' as const,
+    tableNumber: 1, customerName: '', customerPhone: '', deliveryAddress: '', items: sampleCart, discountPercent: 0,
+  };
+  const old = sale('a', '2026-12-26T12:00:00.000Z');
+  assert.equal(findLastOrder([], []), null);
+  assert.deepEqual(findLastOrder([old], [mesa]), { ticket: mesa });
+  const recent = sale('b', '2026-12-26T12:10:00.000Z');
+  assert.deepEqual(findLastOrder([recent, old], [mesa]), { sale: recent });
+  assert.deepEqual(findLastOrder([{ ...recent, status: 'cancelado' }, old], [mesa]), { ticket: mesa });
 });

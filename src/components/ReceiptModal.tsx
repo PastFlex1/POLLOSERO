@@ -11,10 +11,9 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Order, SystemConfig } from '../types/pos';
+import { ComandaContent, Order, SystemConfig } from '../types/pos';
 import {
   calculateCartTotals,
-  type ComandaContent,
   formatChickenCount,
   formatCurrency,
   formatPaymentLabel,

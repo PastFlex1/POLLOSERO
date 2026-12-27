@@ -146,6 +146,14 @@ export interface HeldTicket {
   deliveryAddress: string;
   items: CartItem[];
   discountPercent: number;
+  /** Última comanda mostrada al guardar la mesa, para poder volver a imprimirla igual. */
+  lastComanda?: ComandaContent;
+}
+
+export interface ComandaContent {
+  items: CartItem[];
+  /** completa: primera comanda; adicional: solo lo nuevo; reimpresion: todo ya había salido. */
+  kind: 'completa' | 'adicional' | 'reimpresion';
 }
 
 export interface OvenBatch {

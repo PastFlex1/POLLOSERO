@@ -39,6 +39,7 @@ import {
   CashMovementType,
   AppUser,
   CashShift,
+  ComandaContent,
   CreditNote,
   Customer,
   HeldTicket,
@@ -64,10 +65,10 @@ import {
   buildPreCuentaOrder,
   calculatePurchaseTotals,
   effectiveChickenUnits,
+  findLastOrder,
   generateSriAccessKey,
   getProductPromotionPrice,
   markComandaPrinted,
-  type ComandaContent,
   roundMoney,
 } from './utils/posLogic';
 import { computeShiftSummary, shouldRemindCloseCashShift } from './utils/cashShift';
@@ -547,9 +548,12 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
   };
 
   /** Abre comanda / pre-cuenta de un pedido de mesa que todavía no se cobra. */
-  const openTablePrint = (ticket: HeldTicket) => {
+  const openTablePrint = (
+    ticket: HeldTicket,
+    comanda: ComandaContent = buildComandaContent(ticket.items)
+  ) => {
     setReceiptInitialStep('comanda');
-    setReceiptComanda(buildComandaContent(ticket.items));
+    setReceiptComanda(comanda);
     setReceiptOrder(
       buildPreCuentaOrder(ticket, {
         promotions: posState.promotions,
@@ -560,6 +564,18 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
           ?.identification,
       })
     );
+  };
+
+  const lastOrder = findLastOrder(posState.orders, posState.heldTickets);
+  const handlePrintLastOrder = () => {
+    if (!lastOrder) return;
+    if ('ticket' in lastOrder) {
+      openTablePrint(lastOrder.ticket, lastOrder.ticket.lastComanda);
+      return;
+    }
+    setReceiptInitialStep('comanda');
+    setReceiptComanda(null);
+    setReceiptOrder(lastOrder.sale);
   };
 
   /** Comprobante tras cobrar: la comanda solo lleva lo que cocina todavía no recibió. */
@@ -589,12 +605,18 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
       discountPercent,
       items: cart,
     };
+    const comanda = buildComandaContent(tableTicket.items);
+    const hasNewItems = comanda.kind !== 'reimpresion';
 
     setPosState((prev) => ({
       ...prev,
       heldTickets: [
         // Al guardar se muestra la comanda: lo guardado ya no vuelve a salir al agregar más.
-        { ...tableTicket, items: markComandaPrinted(tableTicket.items) },
+        {
+          ...tableTicket,
+          items: markComandaPrinted(tableTicket.items),
+          ...(hasNewItems ? { lastComanda: comanda } : {}),
+        },
         ...prev.heldTickets.filter(
           (tk) => !(tk.serviceType === 'mesa' && tk.tableNumber === targetNum)
         ),
@@ -608,8 +630,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
 
     handleClearCart();
     setServiceType('local');
-    const hasNewItems = buildComandaContent(tableTicket.items).kind !== 'reimpresion';
-    if (hasNewItems) openTablePrint(tableTicket);
+    if (hasNewItems) openTablePrint(tableTicket, comanda);
     showToast(
       hasNewItems
         ? `Pedido guardado en Mesa ${targetNum}.`
@@ -1911,6 +1932,7 @@ function PosMain({ posState, server, session, onLogout, errorHandler }: PosMainP
             onSaveToTable={handleSaveCurrentCartToTable}
             onOpenSplitBill={() => setSplitModalTarget({ source: 'pos' })}
             onOpenHeldTickets={() => setOpenTicketsModalOpen(true)}
+            onPrintLastOrder={lastOrder ? handlePrintLastOrder : undefined}
             onScanNotFound={(code) =>
               showToast(`Código "${code}" no encontrado en el menú.`)
             }

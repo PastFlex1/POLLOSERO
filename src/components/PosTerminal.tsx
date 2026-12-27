@@ -1,7 +1,7 @@
 import {
   Minus,
   Plus,
-  ScanBarcode,
+  Printer,
   Search,
   ShoppingCart,
   Trash2,
@@ -79,6 +79,8 @@ interface PosTerminalProps {
   onOpenSplitBill?: () => void;
   onOpenHeldTickets: () => void;
   onScanNotFound: (code: string) => void;
+  /** Abre el último pedido para imprimirlo; sin definir si aún no hay pedidos. */
+  onPrintLastOrder?: () => void;
 }
 
 export function PosTerminal({
@@ -117,11 +119,10 @@ export function PosTerminal({
   onSaveToTable,
   onOpenSplitBill,
   onScanNotFound,
+  onPrintLastOrder,
 }: PosTerminalProps) {
   const [selectedCategory, setSelectedCategory] = useState<'todos' | CategoryId>('todos');
   const [searchQuery, setSearchQuery] = useState('');
-  const [scanOpen, setScanOpen] = useState(false);
-  const [scanCode, setScanCode] = useState('');
   const [quickSriId, setQuickSriId] = useState('');
   const [quickSriFeedback, setQuickSriFeedback] = useState('');
   const [variantModalProduct, setVariantModalProduct] = useState<Product | null>(null);
@@ -300,18 +301,8 @@ export function PosTerminal({
     if (filteredProducts.length === 1 && filteredProducts[0].available) {
       handleProductSelect(filteredProducts[0]);
       setSearchQuery('');
-    }
-  };
-
-  const handleScanSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const match = findProductByScanCode(posVisibleProducts, scanCode);
-    if (match) {
-      handleProductSelect(match);
-      setScanCode('');
-      setScanOpen(false);
-    } else if (scanCode.trim()) {
-      onScanNotFound(scanCode.trim());
+    } else if (filteredProducts.length === 0) {
+      onScanNotFound(trimmed);
     }
   };
 
@@ -338,7 +329,7 @@ export function PosTerminal({
 
   return (
     <div className="w-full min-h-[calc(100dvh-3.5rem)] bg-[#F4F5F7] flex flex-col lg:flex-row">
-      {/* LEFT WORKSPACE (~70%): Categories, Search+SCAN, Responsive Full-Bleed Tile Grid */}
+      {/* LEFT WORKSPACE (~70%): Categories, Search+Último pedido, Responsive Full-Bleed Tile Grid */}
       <section
         aria-label="Catálogo de productos"
         className="flex-1 min-w-0 px-3 sm:px-5 py-3.5 pb-24 lg:pb-5 space-y-3"
@@ -370,7 +361,7 @@ export function PosTerminal({
           })}
         </div>
 
-        {/* Row 2: Wide Search Input + Orange Search Button + SCAN Button */}
+        {/* Row 2: Wide Search Input + Orange Search Button + Último pedido */}
         <div className="flex items-stretch gap-2 min-w-0">
           <form onSubmit={handleSearchSubmit} className="flex-1 min-w-0 flex items-stretch gap-2">
             <div className="relative flex-1 min-w-0">
@@ -402,58 +393,16 @@ export function PosTerminal({
 
           <button
             type="button"
-            onClick={() => setScanOpen((prev) => !prev)}
-            aria-expanded={scanOpen}
-            aria-label="Escanear código SKU"
-            className={`px-2.5 sm:px-3.5 h-11 rounded-xl border text-xs font-bold flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer ${
-              scanOpen
-                ? 'bg-[#FFF3EC] border-[#F26B21] text-[#C2410C]'
-                : 'bg-white border-[#E5E7EB] text-[#4B5563] hover:border-[#D1D5DB]'
-            }`}
+            onClick={onPrintLastOrder}
+            disabled={!onPrintLastOrder}
+            aria-label="Imprimir último pedido"
+            title={onPrintLastOrder ? 'Imprimir último pedido' : 'Todavía no hay pedidos'}
+            className="px-2.5 sm:px-3.5 h-11 rounded-xl border text-xs font-bold flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer bg-white border-[#E5E7EB] text-[#4B5563] hover:border-[#F26B21] hover:text-[#C2410C] disabled:opacity-50 disabled:pointer-events-none"
           >
-            <ScanBarcode className="w-4 h-4" aria-hidden="true" />
-            <span className="hidden min-[400px]:inline">SCAN</span>
+            <Printer className="w-4 h-4" aria-hidden="true" />
+            <span className="hidden min-[400px]:inline">Último pedido</span>
           </button>
         </div>
-
-        {/* Inline Quick Scanner Bar when SCAN is toggled */}
-        {scanOpen && (
-          <form
-            onSubmit={handleScanSubmit}
-            className="bg-white border border-[#FDBA74] rounded-xl p-3 flex flex-col sm:flex-row sm:items-center gap-2.5"
-          >
-            <div className="flex-1">
-              <label htmlFor="pos-scan-input" className="sr-only">
-                Código rápido SKU del producto
-              </label>
-              <input
-                id="pos-scan-input"
-                type="text"
-                value={scanCode}
-                onChange={(e) => setScanCode(e.target.value)}
-                placeholder="Ingresa código SKU (101 = Pollo Entero, 102 = Medio Pollo, 103 = Combo Familiar...)"
-                autoFocus
-                className="w-full px-3 py-2 text-sm font-mono bg-[#FAF9F7] border border-[#E5E7EB] rounded-lg text-[#18181B] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#F26B21]"
-              />
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="submit"
-                className="px-4 py-2 text-xs font-semibold text-white bg-[#F26B21] hover:bg-[#EA580C] rounded-lg cursor-pointer"
-              >
-                Agregar código
-              </button>
-              <button
-                type="button"
-                onClick={() => setScanOpen(false)}
-                aria-label="Cerrar escáner"
-                className="p-2 text-[#6B7280] hover:text-[#18181B] rounded-lg hover:bg-[#F3F4F6] cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </form>
-        )}
 
         {/* Row 3: 5-Column Full-Bleed Visual Product Tiles */}
         {filteredProducts.length === 0 ? (

@@ -1,6 +1,7 @@
 import {
   CartItem,
   CategoryId,
+  ComandaContent,
   HeldTicket,
   KardexEntry,
   Order,
@@ -694,12 +695,6 @@ export function formatChickenCount(units: number): string {
   } pollos`;
 }
 
-export interface ComandaContent {
-  items: CartItem[];
-  /** completa: primera comanda; adicional: solo lo nuevo; reimpresion: todo ya había salido. */
-  kind: 'completa' | 'adicional' | 'reimpresion';
-}
-
 /** Qué debe llevar la comanda: solo lo que cocina aún no recibió o, si no hay nada nuevo, todo. */
 export function buildComandaContent(items: CartItem[]): ComandaContent {
   const pending = items
@@ -708,6 +703,26 @@ export function buildComandaContent(items: CartItem[]): ComandaContent {
   if (pending.length === 0) return { items, kind: 'reimpresion' };
   const anyPrinted = items.some((item) => (item.comandaPrintedQty ?? 0) > 0);
   return { items: pending, kind: anyPrinted ? 'adicional' : 'completa' };
+}
+
+/** Pedido más reciente: la última venta no anulada o la última mesa guardada sin cobrar. */
+export function findLastOrder(
+  orders: Order[],
+  heldTickets: HeldTicket[]
+): { sale: Order } | { ticket: HeldTicket } | null {
+  const latest = <T extends { createdAt: string }>(list: T[]): T | undefined =>
+    list.reduce<T | undefined>(
+      (best, x) => (!best || Date.parse(x.createdAt) > Date.parse(best.createdAt) ? x : best),
+      undefined
+    );
+  const sale = latest(orders.filter((o) => o.status !== 'cancelado'));
+  const ticket = latest(
+    heldTickets.filter((tk) => tk.serviceType === 'mesa' && tk.items.length > 0)
+  );
+  if (ticket && (!sale || Date.parse(ticket.createdAt) > Date.parse(sale.createdAt))) {
+    return { ticket };
+  }
+  return sale ? { sale } : null;
 }
 
 /** Marca todas las unidades actuales como ya enviadas en una comanda. */
